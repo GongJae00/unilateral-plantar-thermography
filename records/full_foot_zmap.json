@@ -1,0 +1,14 @@
+{
+  "decided": "2026-10-03, before any full-foot map or hotspot result was computed",
+  "definition": "The z at a foot location is the prediction for that location's centre pixel from a hole of fixed physical radius centred there; every hole-based mean reference (a, b1, b2, c, d) uses the identical holes.",
+  "hole_radius_cm": [1.5, 2.5, 3.5],
+  "radius_rule": "Each radius equals the surface FWHM of the hotspot scale it targets, so a centred hotspot leaves at most about 6% of its peak in the context ring.",
+  "hole_shape": "Ellipse on the 128 x 48 grid whose semi-axes are radius / grid_row_cm and radius / grid_col_cm of that foot (lab/stage1/foot_scale.py, 1.36 mm per CSV pixel).",
+  "lattice_stride_grid_px": [8, 4],
+  "regions": {
+    "toe_end": "grid rows 0-25 of the foot's bounding box",
+    "edge_band": "foot pixels within 3 grid px of the foot boundary, outside the toe end",
+    "interior": "all other foot pixels"
+  },
+  "training_holes": "Random ellipses with radius drawn uniformly from 0.8 x 1.5 cm to 1.2 x 3.5 cm, centred on random foot pixels; the pilot's quadrant family is not used."
+}

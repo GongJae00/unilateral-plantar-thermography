@@ -1,0 +1,40 @@
+[project]
+name = "plantar-thermal-reference"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.3",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.6",
+    "pillow>=12.3.0",
+    "rapidocr-onnxruntime>=1.4.4",
+    "scikit-image>=0.26.0",
+    "scipy>=1.18.1",
+    "torch>=2.11.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+# The SAM2-assisted tool that drew the STANDUP foot masks (records/standup_annotation_protocol.md).
+annotate = [
+    "accelerate>=1.15.0",
+    "gradio>=6.29.0",
+    "torchvision>=0.26.0",
+    "transformers>=4.56",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

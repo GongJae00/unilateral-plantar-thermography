@@ -1,0 +1,15 @@
+lab/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+proposal/
+paper/**/*.aux
+paper/**/*.log
+paper/**/*.fls
+paper/**/*.fdb_latexmk
+paper/**/*.spl
+paper/**/*.bbl
+paper/**/*.blg
+paper/**/*.out
+paper/**/build.log

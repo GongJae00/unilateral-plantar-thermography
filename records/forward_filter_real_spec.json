@@ -1,0 +1,11 @@
+{
+ "status": "frozen 2026-10-11 before any real-insertion z was computed",
+ "question": "The forward-model filter lowered the two-foot U-Net's MDA of 2 and 3 cm sources by 0.52 and 0.76 degC with hotspots inserted through the U-Net's linear response. Does the gain hold when the warmed foot is predicted again, and does the filter then undo the reversal against the tolerant rule, whose MDA was measured with real insertion?",
+ "insertion": "mechanism.forward_filter real: every control foot, the hotspot positions of the paper (seed 20261004), 1, 2 and 3 cm sources at 3 mm, the nine amplitudes; the target foot is warmed and every hole of the foot is predicted again by the same cross-fitted U-Nets (all three seeds), giving the adaptive map's z of every hole",
+ "statistics": "the pointwise statistic (largest z over hole radii) and the forward-model filter with the templates, template SDs and hotspot-free thresholds of the linear-response analysis, both read from the real-insertion z maps",
+ "check": "the pointwise statistic of this run reproduces the stored d_adaptive and c_adaptive insertion columns (s5/insertions_CG.csv) at the same hotspots, up to the floating-point difference of inference",
+ "endpoint": "per U-Net, source size and level (0.5 per foot and the six-site rule's rate): MDA of both statistics with 500 subject bootstrap resamples (seed 20261008, as the linear-response evaluation), the gain pointwise/filter, the filter minus the pointwise MDA, and the filter's MDA minus the tolerant rule's (results/detection.json primary, same positions)",
+ "expectation": "the filter's gain under real insertion is smaller than under linear response but above 1 for 2 and 3 cm sources at 0.5 per foot",
+ "reading": "a gain near 1 under real insertion means the linear-response gain came from the approximation; the comparison with the tolerant rule decides whether the paper may say the filter undoes the reversal",
+ "commands": "python -m mechanism.forward_filter real --reference d; python -m mechanism.forward_filter real --reference c; python -m mechanism.forward_filter evaluate --reference d --insertion real; python -m mechanism.forward_filter evaluate --reference c --insertion real"
+}
