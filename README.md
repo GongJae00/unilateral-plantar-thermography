@@ -24,7 +24,7 @@ The absorbed signal reappears in the residuals of neighbouring holes. In an anal
 
 At the clinical rate, the learned maps' advantages over the tolerant and single-foot rules are not resolved and the filter gives no gain; split-conformal thresholds, which bound the chance of any false alarm on a foot and are about as strict, give the same result. The learned map keeps the SD of z at 0.89–1.12 on diabetic feet. On the STANDUP smartphone images, in the pre-specified lowest-risk group, the two-foot U-Net's learned map keeps that SD and its alarm rate closer to their control values than the adaptive map does.
 
-The comparisons with the tolerant and single-foot rules keep their sign in every pre-specified robustness analysis except split-conformal thresholds, and only two intervals, within the smaller registration tertiles, reach zero. The table gives the rule's MDA minus the U-Net's, so a positive value favours the U-Net (`results/detection.json`, keys `tolerant_robustness` and `registration_tertiles_tolerant`).
+The comparisons with the tolerant and single-foot rules keep their sign in every sensitivity analysis of the original specification except split-conformal thresholds, and only two intervals, within the smaller registration tertiles, reach zero. These analyses were applied to the two rules after their primary results were known (`records/tolerant_robustness_spec.json`). The table gives the rule's MDA minus the U-Net's, so a positive value favours the U-Net (`results/detection.json`, keys `tolerant_robustness` and `registration_tertiles_tolerant`).
 
 | Analysis | Two-foot U-Net vs tolerant rule, 1 cm (°C) | 3 cm (°C) | One-foot U-Net vs range rule, 1 cm (°C) |
 |---|---|---|---|
@@ -41,7 +41,7 @@ The comparisons with the tolerant and single-foot rules keep their sign in every
 | Split-conformal thresholds, α = 0.1 | 0.00 [−0.69, 0.86] | 0.00 [−0.96, 0.00] | 0.56 [0.00, 1.19] |
 | Split-conformal thresholds, α = 0.2 | 0.01 [−0.75, 1.00] | −0.91 [−1.41, −0.12] | 1.05 [0.00, 1.64] |
 
-Under split-conformal thresholds the two-foot U-Net and the tolerant rule both reach the 4 °C ceiling or come close to it. Thresholds set on held-out control subjects give the same MDAs as thresholds set on the evaluated feet, to within 0.02 °C on average at 0.5 false alarms per foot and 0.07 °C at the clinical rate, so estimating both on the same feet does not favour any detector.
+Under split-conformal thresholds the two-foot U-Net and the tolerant rule both reach the 4 °C ceiling or come close to it. Thresholds set on held-out control subjects give the same MDAs as thresholds set on the evaluated feet, to within 0.02 °C on average at 0.5 false alarms per foot, so estimating both on the same feet does not favour any detector. Near the clinical rate (2 alarms on the 44 feet of a half) the difference stays below 0.07 °C, but most MDAs there reach the 4 °C ceiling.
 
 ## Records fixed before the analyses they govern
 
@@ -53,7 +53,7 @@ Each record was fixed before the analysis it governs was run, so a reader can te
 | `records/tolerant_rule_spec.json` | The tolerant rule and its tolerance, measured on hotspot-free feet |
 | `records/radius_matched_spec.json`, `seed_spec.json`, `shape_spec.json` | A radius-matched reference, single training seeds, and lesion shapes the influence maps had not seen |
 | `records/standup_spec.json` | The external check on STANDUP |
-| `records/tolerant_robustness_spec.json` | The robustness analyses in the table above |
+| `records/tolerant_robustness_spec.json` | The sensitivity analyses of `s5_spec` applied to the tolerant and single-foot rules (the table above) |
 | `records/held_out_threshold_spec.json` | Thresholds set on held-out control subjects |
 | `records/forward_filter_real_spec.json` | The forward-model filter with real insertion (not yet run) |
 
