@@ -152,8 +152,9 @@ def kriging_summary():
 def forward_filter_summary(reference, insertion='linear'):
     """MDA of the pointwise detector and the forward-model filter (mechanism.forward_filter) under the same insertions,
     linear-response or real, per inserted shape, at the primary level and at the six-site rule's rate. With real insertion
-    (records/forward_filter_real_spec.json) also the gain pointwise / filter, and the filter minus the tolerant rule at its
-    best tolerance paired by resample: detection.mda drew the same subjects for s5/mda_CG_filterdraws*.csv."""
+    (records/forward_filter_real_spec.json) also the gain pointwise / filter, and the pointwise statistic and the filter
+    minus the tolerant rule at its best tolerance, paired by resample: detection.mda drew the same subjects for
+    s5/mda_CG_filterdraws*.csv."""
     table = pd.read_csv(RUNS / (f'forward_filter_{reference}_CG.csv' if insertion == 'linear' else f'forward_filter_{reference}_real_CG.csv'),
                         dtype={'source': str})
     amplitudes = S5['hotspots']['amplitude_degC']
@@ -175,10 +176,11 @@ def forward_filter_summary(reference, insertion='linear'):
             gain = wide['pointwise'] / wide['filter']
             rule = tolerant[level]
             rule = rule[(rule['size'] == float(source)) & (rule.depth == depth)].set_index('resample').censored
-            filter_minus_rule = wide['filter'] - rule
             entry['gain'] = dict(ratio=round(float(gain.loc[-1]), 4), interval=np.percentile(gain[gain.index >= 0], [2.5, 97.5]).round(4).tolist())
-            entry['filter_minus_tolerant'] = dict(difference=round(float(filter_minus_rule.loc[-1]), 4),
-                                                  interval=np.percentile(filter_minus_rule[filter_minus_rule.index >= 0], [2.5, 97.5]).round(4).tolist())
+            for det in ['pointwise', 'filter']:
+                minus_rule = wide[det] - rule
+                entry[f'{det}_minus_tolerant'] = dict(difference=round(float(minus_rule.loc[-1]), 4),
+                                                      interval=np.percentile(minus_rule[minus_rule.index >= 0], [2.5, 97.5]).round(4).tolist())
     full = table[table['resample'] == -1].drop_duplicates(['level', 'detector']).set_index(['detector', 'level']).threshold
     levels = sorted(table.level.unique())
     out['threshold_ratio_strict_to_primary'] = {det: round(float(full[det, levels[0]] / full[det, levels[1]]), 4) for det in ['pointwise', 'filter']}
@@ -234,6 +236,7 @@ def main(out):
     result['variance_budget_controls'] = {k: round(float(v / budget['total']), 4) for k, v in budget.items() if k != 'total'}
     result['kriging'] = kriging_summary()
     result['forward_filter'] = {reference: forward_filter_summary(reference) for reference in ['d', 'c']}
+    result['forward_filter_real'] = {reference: forward_filter_summary(reference, 'real') for reference in ['d', 'c']}
 
     out.write_text(json.dumps(result, indent=1))
     print('saved', out)
