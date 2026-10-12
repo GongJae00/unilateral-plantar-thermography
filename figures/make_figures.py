@@ -59,7 +59,8 @@ def letter(ax, k, x=-0.02, y=1.02):
 
 
 def save(fig, name):
-    fig.savefig(OUT / f'{name}.pdf', bbox_inches='tight', pad_inches=0.02)
+    # No creation date in the PDF, so that a rerun reproduces the file byte for byte.
+    fig.savefig(OUT / f'{name}.pdf', bbox_inches='tight', pad_inches=0.02, metadata={'CreationDate': None})
     fig.savefig(OUT / f'{name}.png', dpi=300, bbox_inches='tight', pad_inches=0.02, facecolor='white')
     plt.close(fig)
 
@@ -477,7 +478,7 @@ def graphical_abstract():
     ax.legend(loc='upper left', fontsize=7)
     ax.set_title('The learned gain reverses as lesions widen\n(0.5 false alarms per foot)', fontsize=7, pad=3)
     fig.savefig(OUT / 'graphical_abstract.png', dpi=600, facecolor='white')
-    fig.savefig(OUT / 'graphical_abstract.pdf')
+    fig.savefig(OUT / 'graphical_abstract.pdf', metadata={'CreationDate': None})
     plt.close(fig)
 
 
