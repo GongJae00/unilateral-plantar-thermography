@@ -15,6 +15,7 @@ import pandas as pd
 from scipy import stats
 
 from detection.alarms import S5
+from detection.summary import runs
 from mechanism.influence import RING_CM
 from reference.crossfit import EXPERIMENTS
 from reference.holes import RADII_CM, REPO
@@ -148,22 +149,36 @@ def kriging_summary():
     return out
 
 
-def forward_filter_summary(reference):
-    """MDA of the pointwise detector and the forward-model filter (mechanism.forward_filter) under the same linear-response
-    insertions, per inserted shape, at the primary level and at the six-site rule's rate."""
-    table = pd.read_csv(RUNS / f'forward_filter_{reference}_CG.csv')
+def forward_filter_summary(reference, insertion='linear'):
+    """MDA of the pointwise detector and the forward-model filter (mechanism.forward_filter) under the same insertions,
+    linear-response or real, per inserted shape, at the primary level and at the six-site rule's rate. With real insertion
+    (records/forward_filter_real_spec.json) also the gain pointwise / filter, and the filter minus the tolerant rule at its
+    best tolerance paired by resample: detection.mda drew the same subjects for s5/mda_CG_filterdraws*.csv."""
+    table = pd.read_csv(RUNS / (f'forward_filter_{reference}_CG.csv' if insertion == 'linear' else f'forward_filter_{reference}_real_CG.csv'),
+                        dtype={'source': str})
     amplitudes = S5['hotspots']['amplitude_degC']
     table['censored'] = table.mda.clip(min(amplitudes), max(amplitudes))
+    if insertion == 'real':
+        tolerant = {level: runs('mda_CG_filterdraws.csv' if level == PRIMARY else 'mda_CG_filterdraws_sitelevel.csv', level)
+                    .query('detector == "pixel_tol_best"') for level in table.level.unique()}
     out = {}
     for (level, source, depth), g in table.groupby(['level', 'source', 'depth']):
         wide = g.pivot_table(index='resample', columns='detector', values='censored')
         boot = wide[wide.index >= 0]
         name = f'{float(source):g}cm_{depth:g}mm' if source[0].isdigit() else f'{source}_{depth:g}mm'
-        out.setdefault(f'{level:.4g}', {})[name] = dict(
+        entry = out.setdefault(f'{level:.4g}', {})[name] = dict(
             **{det: dict(mda=round(float(wide.loc[-1, det]), 4), interval=np.percentile(boot[det], [2.5, 97.5]).round(4).tolist())
                for det in ['pointwise', 'filter']},
             filter_minus_pointwise=dict(difference=round(float(wide.loc[-1, 'filter'] - wide.loc[-1, 'pointwise']), 4),
                                         interval=np.percentile(boot['filter'] - boot['pointwise'], [2.5, 97.5]).round(4).tolist()))
+        if insertion == 'real':
+            gain = wide['pointwise'] / wide['filter']
+            rule = tolerant[level]
+            rule = rule[(rule['size'] == float(source)) & (rule.depth == depth)].set_index('resample').censored
+            filter_minus_rule = wide['filter'] - rule
+            entry['gain'] = dict(ratio=round(float(gain.loc[-1]), 4), interval=np.percentile(gain[gain.index >= 0], [2.5, 97.5]).round(4).tolist())
+            entry['filter_minus_tolerant'] = dict(difference=round(float(filter_minus_rule.loc[-1]), 4),
+                                                  interval=np.percentile(filter_minus_rule[filter_minus_rule.index >= 0], [2.5, 97.5]).round(4).tolist())
     full = table[table['resample'] == -1].drop_duplicates(['level', 'detector']).set_index(['detector', 'level']).threshold
     levels = sorted(table.level.unique())
     out['threshold_ratio_strict_to_primary'] = {det: round(float(full[det, levels[0]] / full[det, levels[1]]), 4) for det in ['pointwise', 'filter']}
