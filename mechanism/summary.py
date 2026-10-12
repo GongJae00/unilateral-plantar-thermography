@@ -193,7 +193,9 @@ def template_control_summary(reference):
     """The filter template control (records/filter_template_control_spec.json), with real insertion on the same
     resamples: each template bank's filter MDA and its difference from the pointwise statistic's, and the paired
     differences positive minus forward (what the template's opposite-sign entries add) and direct minus positive (what
-    weighting the holes on the source by their absorption-reduced rise adds)."""
+    weighting the holes on the source by their absorption-reduced rise adds). Each bank's MDA minus the tolerant rule's
+    at its best tolerance, on the same resamples (s5/mda_CG_filterdraws*.csv), was added after the control's results and
+    is not in its record."""
     banks = []
     for template in TEMPLATE_VARIANTS:
         table = pd.read_csv(RUNS / (f'forward_filter_{reference}_real' + ('' if template == 'forward' else f'_{template}') + '_CG.csv'),
@@ -203,9 +205,13 @@ def template_control_summary(reference):
     table = pd.concat(banks)
     amplitudes = S5['hotspots']['amplitude_degC']
     table['censored'] = table.mda.clip(min(amplitudes), max(amplitudes))
+    tolerant = {level: runs('mda_CG_filterdraws.csv' if level == PRIMARY else 'mda_CG_filterdraws_sitelevel.csv', level)
+                .query('detector == "pixel_tol_best"') for level in table.level.unique()}
     out = {}
     for (level, source, depth), g in table.groupby(['level', 'source', 'depth']):
         wide = g.pivot_table(index='resample', columns='detector', values='censored')
+        rule = tolerant[level]
+        wide['tolerant'] = rule[(rule['size'] == float(source)) & (rule.depth == depth)].set_index('resample').censored
         boot = wide[wide.index >= 0]
 
         def paired(minuend, subtrahend):
@@ -213,7 +219,8 @@ def template_control_summary(reference):
                         interval=np.percentile(boot[minuend] - boot[subtrahend], [2.5, 97.5]).round(4).tolist())
 
         out.setdefault(f'{level:.4g}', {})[f'{float(source):g}cm_{depth:g}mm'] = dict(
-            **{template: dict(mda=round(float(wide.loc[-1, template]), 4), minus_pointwise=paired(template, 'pointwise'))
+            **{template: dict(mda=round(float(wide.loc[-1, template]), 4), minus_pointwise=paired(template, 'pointwise'),
+                              minus_tolerant=paired(template, 'tolerant'))
                for template in TEMPLATE_VARIANTS},
             positive_minus_forward=paired('positive', 'forward'),
             direct_minus_positive=paired('direct', 'positive'))
