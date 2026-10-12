@@ -1,6 +1,7 @@
 """Every mechanism number the paper reports, from the stored runs of mechanism.retention, mechanism.oracle (scored by
 detection.mda), mechanism.influence, mechanism.radius_sweep, mechanism.scales, mechanism.kriging and
-mechanism.forward_filter, written to results/mechanism.json.
+mechanism.forward_filter (with the template control of records/filter_template_control_spec.json), written to
+results/mechanism.json.
 
 The factors of MDA ~ (z* + z_0.9) sigma / (rho h) are medians over control feet and sites at the lattice point nearest
 the hotspot centre, with the adaptive map, whose sigma is a temperature and whose z is linear in the residual.
@@ -16,6 +17,7 @@ from scipy import stats
 
 from detection.alarms import S5
 from detection.summary import runs
+from mechanism.forward_filter import TEMPLATE_VARIANTS
 from mechanism.influence import RING_CM
 from reference.crossfit import EXPERIMENTS
 from reference.holes import RADII_CM, REPO
@@ -187,6 +189,37 @@ def forward_filter_summary(reference, insertion='linear'):
     return out
 
 
+def template_control_summary(reference):
+    """The filter template control (records/filter_template_control_spec.json), with real insertion on the same
+    resamples: each template bank's filter MDA and its difference from the pointwise statistic's, and the paired
+    differences positive minus forward (what the template's opposite-sign entries add) and direct minus positive (what
+    weighting the holes on the source by their absorption-reduced rise adds)."""
+    banks = []
+    for template in TEMPLATE_VARIANTS:
+        table = pd.read_csv(RUNS / (f'forward_filter_{reference}_real' + ('' if template == 'forward' else f'_{template}') + '_CG.csv'),
+                            dtype={'source': str})
+        detectors = ['pointwise', 'filter'] if template == 'forward' else ['filter']
+        banks.append(table[table.detector.isin(detectors)].replace({'detector': {'filter': template}}))
+    table = pd.concat(banks)
+    amplitudes = S5['hotspots']['amplitude_degC']
+    table['censored'] = table.mda.clip(min(amplitudes), max(amplitudes))
+    out = {}
+    for (level, source, depth), g in table.groupby(['level', 'source', 'depth']):
+        wide = g.pivot_table(index='resample', columns='detector', values='censored')
+        boot = wide[wide.index >= 0]
+
+        def paired(minuend, subtrahend):
+            return dict(difference=round(float(wide.loc[-1, minuend] - wide.loc[-1, subtrahend]), 4),
+                        interval=np.percentile(boot[minuend] - boot[subtrahend], [2.5, 97.5]).round(4).tolist())
+
+        out.setdefault(f'{level:.4g}', {})[f'{float(source):g}cm_{depth:g}mm'] = dict(
+            **{template: dict(mda=round(float(wide.loc[-1, template]), 4), minus_pointwise=paired(template, 'pointwise'))
+               for template in TEMPLATE_VARIANTS},
+            positive_minus_forward=paired('positive', 'forward'),
+            direct_minus_positive=paired('direct', 'positive'))
+    return out
+
+
 def main(out):
     spread = pd.read_csv(RUNS / 'mda_CG_null_spread.csv')
     z_star = {m: spread[(spread.detector == f'{m}_adaptive') & (spread.level == PRIMARY)].threshold.iloc[0] for m in FACTOR_REFERENCES}
@@ -237,6 +270,7 @@ def main(out):
     result['kriging'] = kriging_summary()
     result['forward_filter'] = {reference: forward_filter_summary(reference) for reference in ['d', 'c']}
     result['forward_filter_real'] = {reference: forward_filter_summary(reference, 'real') for reference in ['d', 'c']}
+    result['filter_template_control'] = {reference: template_control_summary(reference) for reference in ['d', 'c']}
 
     out.write_text(json.dumps(result, indent=1))
     print('saved', out)

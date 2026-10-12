@@ -17,10 +17,15 @@ templates were not built for (2 cm, 10 mm deep, and the test shapes of records/s
 needs the template to match the lesion. With real insertion (records/forward_filter_real_spec.json) the warmed foot is
 predicted again, hole by hole, so both statistics read the z map the reference actually produces.
 
+The control of records/filter_template_control_spec.json changes only the template: 'positive' sets its negative
+entries, the absorbed signal reappearing in neighbouring holes, to zero; 'direct' drops the absorption term and keeps
+s(p_j) / sigma_j.
+
     python -m mechanism.forward_filter cache --reference d    # influence maps of every hole, GPU
     python -m mechanism.forward_filter evaluate --reference d
     python -m mechanism.forward_filter real --reference d     # z of every hole with each hotspot inserted, GPU
     python -m mechanism.forward_filter evaluate --reference d --insertion real
+    python -m mechanism.forward_filter evaluate --reference d --insertion real --template positive
 """
 
 import argparse
@@ -45,6 +50,7 @@ TEMPLATES = [(1.0, 3.0), (3.0, 3.0)]
 INSERTED = [(1.0, 3.0), (3.0, 3.0), (2.0, 3.0), (1.0, 10.0), (3.0, 10.0), ('gauss1.5', 3.0), ('ring', 3.0), ('elongated', 3.0)]
 # The strata evaluated with real insertion.
 REAL_INSERTED = [(1.0, 3.0), (2.0, 3.0), (3.0, 3.0)]
+TEMPLATE_VARIANTS = ['forward', 'positive', 'direct']
 AMPLITUDES = np.array(S5['hotspots']['amplitude_degC'])
 PRIMARY = S5['false_alarm']['primary_level']
 SEED = 20261004
@@ -126,10 +132,11 @@ def real_insertion(reference, device):
             print('foot', i, 'inserted', flush=True)
 
 
-def foot_quantities(i, pairs, scale, profiles, reference, insertion='linear'):
+def foot_quantities(i, pairs, scale, profiles, reference, insertion='linear', template='forward'):
     """For one control foot: the hotspot-free pointwise and filter statistics at the candidate points, and for every
     inserted hotspot its detection zone and the per-unit-amplitude gain of the z map and of each filter; with real
-    insertion, the z map of every amplitude instead (REAL_INSERTED strata only)."""
+    insertion, the z map of every amplitude instead (REAL_INSERTED strata only). `template` chooses the filter's
+    template bank; the hotspot's own response is always the forward model."""
     f = np.load(cache_dir(reference) / f'foot{i}.npz')
     real = np.load(real_dir(reference) / f'foot{i}.npz') if insertion == 'real' else None
     centres, z, sigma, J = f['centres'], f['z'], f['sigma'], f['J']
@@ -144,11 +151,17 @@ def foot_quantities(i, pairs, scale, profiles, reference, insertion='linear'):
         """dz_j of every hole for unit hotspots given as columns (H*W, m)."""
         return (shapes[flat] - J @ shapes) / sigma[:, None]
 
+    def template_columns(shapes):
+        if template == 'direct':
+            return shapes[flat] / sigma[:, None]
+        dz = response(shapes)
+        return np.maximum(dz, 0) if template == 'positive' else dz
+
     def layer_of(centre):
         return 'heel' if centre[0] >= 0.75 * mask.shape[0] else 'forefoot'
 
-    templates = [response(np.stack([unit_shape(tuple(q), source, depth, layer_of(q), row_cm, col_cm, mask, profiles).ravel()
-                                    for q in candidates], 1)) for source, depth in TEMPLATES]
+    templates = [template_columns(np.stack([unit_shape(tuple(q), source, depth, layer_of(q), row_cm, col_cm, mask, profiles).ravel()
+                                            for q in candidates], 1)) for source, depth in TEMPLATES]
     norms = [np.linalg.norm(t, axis=0) for t in templates]
 
     def pointwise(z_map):
@@ -185,11 +198,11 @@ def statistics(q, template_sd, key=None, amplitude=0.0):
                 filter=np.max([(v + amplitude * g) / sd for v, g, sd in zip(q['null_filter'], gain['filter_gain'], template_sd)], 0))
 
 
-def evaluate(reference, insertion='linear'):
+def evaluate(reference, insertion='linear', template='forward'):
     pairs, scale = load()
     controls = np.where(pairs['group'] == 'CG')[0]
     profiles = hotspot_profiles([1.0, 2.0, 3.0], [3.0, 10.0], ['gauss1.5', 'ring', 'elongated'])
-    feet = {i: foot_quantities(i, pairs, scale, profiles, reference, insertion) for i in controls}
+    feet = {i: foot_quantities(i, pairs, scale, profiles, reference, insertion, template) for i in controls}
     template_sd = [np.concatenate([q['null_filter'][n] for q in feet.values()]).std() for n in range(len(TEMPLATES))]
     detectors = ['pointwise', 'filter']
     # The clinical rate is the six-site rule's own false-alarm rate on the control feet.
@@ -230,7 +243,8 @@ def evaluate(reference, insertion='linear'):
                     guess = np.average(hit[zero], weights=gw[zero])
                     mda = minimum_detectable_amplitude(g.amplitude.to_numpy()[~zero], hit[~zero], guess, SENSITIVITY, gw[~zero])
                     table.append(dict(level=level, resample=b - 1, source=source, depth=depth, detector=det, threshold=thresholds[det], mda=mda))
-    out = RUNS / (f'forward_filter_{reference}_CG.csv' if insertion == 'linear' else f'forward_filter_{reference}_real_CG.csv')
+    stem = f'forward_filter_{reference}' + ('_real' if insertion == 'real' else '') + ('' if template == 'forward' else f'_{template}')
+    out = RUNS / f'{stem}_CG.csv'
     pd.DataFrame(table).to_csv(out, index=False)
     print('saved', out, 'template SD', np.round(template_sd, 4))
 
@@ -241,10 +255,11 @@ if __name__ == '__main__':
     parser.add_argument('--reference', default='d', choices=['c', 'd'])
     parser.add_argument('--device', default='cuda')
     parser.add_argument('--insertion', default='linear', choices=['linear', 'real'], help='how evaluate inserts hotspots')
+    parser.add_argument('--template', default='forward', choices=TEMPLATE_VARIANTS, help="evaluate's template bank")
     args = parser.parse_args()
     if args.step == 'cache':
         cache(args.reference, args.device)
     elif args.step == 'real':
         real_insertion(args.reference, args.device)
     else:
-        evaluate(args.reference, args.insertion)
+        evaluate(args.reference, args.insertion, args.template)

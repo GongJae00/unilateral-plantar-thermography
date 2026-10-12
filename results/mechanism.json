@@ -2455,5 +2455,571 @@
     "filter": 1.6836
    }
   }
+ },
+ "filter_template_control": {
+  "d": {
+   "0.05556": {
+    "1cm_3mm": {
+     "forward": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 1.1104,
+       "interval": [
+        0.0165,
+        1.2124
+       ]
+      }
+     },
+     "positive": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 1.1104,
+       "interval": [
+        0.1048,
+        1.1972
+       ]
+      }
+     },
+     "direct": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 1.1104,
+       "interval": [
+        0.3165,
+        1.2977
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.0,
+      "interval": [
+       -0.2316,
+       0.4233
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0,
+      "interval": [
+       0.0,
+       0.5793
+      ]
+     }
+    },
+    "2cm_3mm": {
+     "forward": {
+      "mda": 3.7911,
+      "minus_pointwise": {
+       "difference": 0.3173,
+       "interval": [
+        -0.7678,
+        0.597
+       ]
+      }
+     },
+     "positive": {
+      "mda": 3.644,
+      "minus_pointwise": {
+       "difference": 0.1703,
+       "interval": [
+        -0.7581,
+        0.5394
+       ]
+      }
+     },
+     "direct": {
+      "mda": 3.6948,
+      "minus_pointwise": {
+       "difference": 0.2211,
+       "interval": [
+        -0.559,
+        0.5931
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": -0.147,
+      "interval": [
+       -0.4431,
+       0.5051
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0508,
+      "interval": [
+       -0.2,
+       0.4534
+      ]
+     }
+    },
+    "3cm_3mm": {
+     "forward": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        -0.6715,
+        0.0
+       ]
+      }
+     },
+     "positive": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        -0.5673,
+        0.0
+       ]
+      }
+     },
+     "direct": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        -0.4133,
+        0.0
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.0,
+      "interval": [
+       -0.3059,
+       0.233
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0,
+      "interval": [
+       -0.3022,
+       0.3252
+      ]
+     }
+    }
+   },
+   "0.5": {
+    "1cm_3mm": {
+     "forward": {
+      "mda": 1.9706,
+      "minus_pointwise": {
+       "difference": 0.0647,
+       "interval": [
+        -0.0739,
+        0.3499
+       ]
+      }
+     },
+     "positive": {
+      "mda": 2.1114,
+      "minus_pointwise": {
+       "difference": 0.2055,
+       "interval": [
+        0.0337,
+        0.4189
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.3939,
+      "minus_pointwise": {
+       "difference": 0.4879,
+       "interval": [
+        0.2424,
+        0.7501
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.1408,
+      "interval": [
+       -0.0875,
+       0.2157
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.2824,
+      "interval": [
+       0.14,
+       0.4595
+      ]
+     }
+    },
+    "2cm_3mm": {
+     "forward": {
+      "mda": 1.7273,
+      "minus_pointwise": {
+       "difference": -0.497,
+       "interval": [
+        -0.6583,
+        -0.2712
+       ]
+      }
+     },
+     "positive": {
+      "mda": 1.8395,
+      "minus_pointwise": {
+       "difference": -0.3848,
+       "interval": [
+        -0.55,
+        -0.1758
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.0484,
+      "minus_pointwise": {
+       "difference": -0.1759,
+       "interval": [
+        -0.4504,
+        -0.0007
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.1122,
+      "interval": [
+       -0.0729,
+       0.2176
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.2089,
+      "interval": [
+       0.0092,
+       0.2951
+      ]
+     }
+    },
+    "3cm_3mm": {
+     "forward": {
+      "mda": 1.9385,
+      "minus_pointwise": {
+       "difference": -0.692,
+       "interval": [
+        -0.8841,
+        -0.4303
+       ]
+      }
+     },
+     "positive": {
+      "mda": 2.0049,
+      "minus_pointwise": {
+       "difference": -0.6257,
+       "interval": [
+        -0.8379,
+        -0.3802
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.1823,
+      "minus_pointwise": {
+       "difference": -0.4482,
+       "interval": [
+        -0.7275,
+        -0.2434
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.0663,
+      "interval": [
+       -0.1596,
+       0.2069
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.1775,
+      "interval": [
+       -0.0453,
+       0.2801
+      ]
+     }
+    }
+   }
+  },
+  "c": {
+   "0.05556": {
+    "1cm_3mm": {
+     "forward": {
+      "mda": 3.9466,
+      "minus_pointwise": {
+       "difference": 0.7629,
+       "interval": [
+        0.3566,
+        1.0991
+       ]
+      }
+     },
+     "positive": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.8164,
+       "interval": [
+        0.3524,
+        1.0905
+       ]
+      }
+     },
+     "direct": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.8164,
+       "interval": [
+        0.4584,
+        1.1323
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.0534,
+      "interval": [
+       -0.3508,
+       0.2878
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0,
+      "interval": [
+       0.0,
+       0.4805
+      ]
+     }
+    },
+    "2cm_3mm": {
+     "forward": {
+      "mda": 3.627,
+      "minus_pointwise": {
+       "difference": -0.3178,
+       "interval": [
+        -0.5953,
+        0.3905
+       ]
+      }
+     },
+     "positive": {
+      "mda": 3.9202,
+      "minus_pointwise": {
+       "difference": -0.0247,
+       "interval": [
+        -0.5596,
+        0.3934
+       ]
+      }
+     },
+     "direct": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0552,
+       "interval": [
+        -0.2157,
+        0.4682
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.2932,
+      "interval": [
+       -0.3736,
+       0.5378
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0798,
+      "interval": [
+       0.0,
+       0.4921
+      ]
+     }
+    },
+    "3cm_3mm": {
+     "forward": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        -0.0236,
+        0.0
+       ]
+      }
+     },
+     "positive": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        -0.0014,
+        0.0
+       ]
+      }
+     },
+     "direct": {
+      "mda": 4.0,
+      "minus_pointwise": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.0,
+      "interval": [
+       0.0,
+       0.0047
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.0,
+      "interval": [
+       0.0,
+       0.0053
+      ]
+     }
+    }
+   },
+   "0.5": {
+    "1cm_3mm": {
+     "forward": {
+      "mda": 2.3354,
+      "minus_pointwise": {
+       "difference": 0.1366,
+       "interval": [
+        0.0103,
+        0.3968
+       ]
+      }
+     },
+     "positive": {
+      "mda": 2.4986,
+      "minus_pointwise": {
+       "difference": 0.2997,
+       "interval": [
+        0.065,
+        0.6141
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.7832,
+      "minus_pointwise": {
+       "difference": 0.5844,
+       "interval": [
+        0.3993,
+        1.0081
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.1632,
+      "interval": [
+       -0.094,
+       0.3894
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.2846,
+      "interval": [
+       0.1481,
+       0.5173
+      ]
+     }
+    },
+    "2cm_3mm": {
+     "forward": {
+      "mda": 2.1775,
+      "minus_pointwise": {
+       "difference": -0.4868,
+       "interval": [
+        -0.693,
+        -0.2049
+       ]
+      }
+     },
+     "positive": {
+      "mda": 2.3211,
+      "minus_pointwise": {
+       "difference": -0.3432,
+       "interval": [
+        -0.6082,
+        -0.1132
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.5512,
+      "minus_pointwise": {
+       "difference": -0.1131,
+       "interval": [
+        -0.3265,
+        0.1521
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.1436,
+      "interval": [
+       -0.0928,
+       0.3431
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.2301,
+      "interval": [
+       0.0901,
+       0.4232
+      ]
+     }
+    },
+    "3cm_3mm": {
+     "forward": {
+      "mda": 2.5436,
+      "minus_pointwise": {
+       "difference": -0.6676,
+       "interval": [
+        -0.9031,
+        -0.3151
+       ]
+      }
+     },
+     "positive": {
+      "mda": 2.6987,
+      "minus_pointwise": {
+       "difference": -0.5125,
+       "interval": [
+        -0.8135,
+        -0.196
+       ]
+      }
+     },
+     "direct": {
+      "mda": 2.8892,
+      "minus_pointwise": {
+       "difference": -0.3221,
+       "interval": [
+        -0.539,
+        0.1725
+       ]
+      }
+     },
+     "positive_minus_forward": {
+      "difference": 0.1551,
+      "interval": [
+       -0.1187,
+       0.3701
+      ]
+     },
+     "direct_minus_positive": {
+      "difference": 0.1904,
+      "interval": [
+       0.0115,
+       0.5575
+      ]
+     }
+    }
+   }
+  }
  }
 }
