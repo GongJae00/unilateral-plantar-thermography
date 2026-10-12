@@ -3,9 +3,10 @@
 At a lattice point near a hotspot of amplitude A, a reference's residual rises by A * h(c) * rho, where
 h(c) is the hotspot shape at that point and rho the fraction the reference does not absorb into its
 prediction (signal retention; the rest leaks in through the hole's context). The z rises by that much
-over the point's noise scale sigma (the variance map times the per-radius z scale, in degC), and an
-alarm needs z to pass the threshold z*. So, to first order, MDA ~ z* sigma / (rho h(c)), and the log
-MDA ratio between two detectors splits into a threshold term, a noise term and a retention term.
+over the point's noise scale sigma (the variance map times the per-radius z scale, in degC), and 90%
+sensitivity needs z to pass the threshold z* by the normal 90% quantile z_0.9. So, to first order,
+MDA ~ (z* + z_0.9) sigma / (rho h(c)), and the log MDA ratio between two detectors splits into a threshold
+term, a noise term and a retention term.
 
 For each control foot, site and source size at the headline depth, rho and sigma are read at the
 lattice point nearest the hotspot centre, for every hole radius, with the adaptive variance map.
