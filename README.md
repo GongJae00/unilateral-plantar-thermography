@@ -111,6 +111,8 @@ uv run python -m mechanism.retention --null $S5/null_maps_lr.npz --test-shapes g
 uv run python -m detection.insert --test-shapes gauss1.5 ring elongated --depths 3 --references c d l r --null $S5/null_maps_lr.npz --out $S5/insertions_shapes_CG.csv
 uv run python -m detection.mda --n-boot 500 --null $S5/null_maps_lr.npz --insertions $S5/insertions_shapes_CG.csv --out $S5/mda_shapes_CG.csv
 uv run python -m mechanism.shapes evaluate
+uv run python -m detection.mda --seed 20261008 --n-boot 500 --out $S5/mda_CG_filterdraws.csv   # the filter's resamples, for the paired comparison
+uv run python -m detection.mda --seed 20261008 --n-boot 500 --level 0.05556 --out $S5/mda_CG_filterdraws_sitelevel.csv
 uv run python -m mechanism.forward_filter real --reference d && uv run python -m mechanism.forward_filter evaluate --reference d --insertion real   # not yet run
 ```
 
