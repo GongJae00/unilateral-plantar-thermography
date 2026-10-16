@@ -20,7 +20,8 @@ from detection import hotspots as H
 from detection.alarms import EROSION_PX, S5, alarm_region
 from detection.insert import hotspot_profiles, site_centre
 from detection.zmap import centre_table, fit_null, zscore
-from mechanism.forward_filter import SEED, cache_dir, unit_shape
+from detection.footprint import unit_shape
+from mechanism.forward_filter import SEED, cache_dir
 from mechanism.influence import RING_CM
 from reference.crossfit import EXPERIMENTS
 from reference.holes import REPO, holes, lattice

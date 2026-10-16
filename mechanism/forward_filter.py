@@ -34,8 +34,8 @@ import numpy as np
 import pandas as pd
 
 from data.inaoe import load
-from detection import hotspots as H
 from detection.alarms import EROSION_PX, S5, alarm_region, local_maxima, neighbours, threshold
+from detection.footprint import FOOTPRINTS, layer_of, unit_shape
 from detection.insert import HS, hotspot_profiles, site_centre
 from detection.mda import SENSITIVITY, minimum_detectable_amplitude
 from detection.zmap import centre_table, fit_null, raw_z, z_scale, zscore
@@ -45,7 +45,6 @@ from reference.holes import holes
 from reference.unet import NETS, load_nets, unet_at
 
 RUNS = EXPERIMENTS / 's5'
-TEMPLATES = [(1.0, 3.0), (3.0, 3.0)]
 # (source, depth): the strata the templates were built for, then strata they were not.
 INSERTED = [(1.0, 3.0), (3.0, 3.0), (2.0, 3.0), (1.0, 10.0), (3.0, 10.0), ('gauss1.5', 3.0), ('ring', 3.0), ('elongated', 3.0)]
 # The strata evaluated with real insertion.
@@ -88,11 +87,6 @@ def cache(reference, device):
                           NETS[reference]['both_feet'], device)
             np.savez(cache_dir(reference) / f'foot{i}.npz', centres=centres, z=z[k], sigma=sigma[k], J=J.reshape(len(k), -1))
         print('fold', fo, 'cached', flush=True)
-
-
-def unit_shape(centre, source, depth, layer, row_cm, col_cm, mask, profiles):
-    layers, stretch = profiles[source, depth]
-    return H.insert(np.zeros(mask.shape), centre, 1.0, layers[layer], row_cm, col_cm, stretch) * mask
 
 
 def real_insertion(reference, device):
@@ -157,11 +151,8 @@ def foot_quantities(i, pairs, scale, profiles, reference, insertion='linear', te
         dz = response(shapes)
         return np.maximum(dz, 0) if template == 'positive' else dz
 
-    def layer_of(centre):
-        return 'heel' if centre[0] >= 0.75 * mask.shape[0] else 'forefoot'
-
-    templates = [template_columns(np.stack([unit_shape(tuple(q), source, depth, layer_of(q), row_cm, col_cm, mask, profiles).ravel()
-                                            for q in candidates], 1)) for source, depth in TEMPLATES]
+    templates = [template_columns(np.stack([unit_shape(tuple(q), source, depth, layer_of(q, mask.shape), row_cm, col_cm, mask, profiles).ravel()
+                                            for q in candidates], 1)) for source, depth in FOOTPRINTS]
     norms = [np.linalg.norm(t, axis=0) for t in templates]
 
     def pointwise(z_map):
@@ -203,7 +194,7 @@ def evaluate(reference, insertion='linear', template='forward'):
     controls = np.where(pairs['group'] == 'CG')[0]
     profiles = hotspot_profiles([1.0, 2.0, 3.0], [3.0, 10.0], ['gauss1.5', 'ring', 'elongated'])
     feet = {i: foot_quantities(i, pairs, scale, profiles, reference, insertion, template) for i in controls}
-    template_sd = [np.concatenate([q['null_filter'][n] for q in feet.values()]).std() for n in range(len(TEMPLATES))]
+    template_sd = [np.concatenate([q['null_filter'][n] for q in feet.values()]).std() for n in range(len(FOOTPRINTS))]
     detectors = ['pointwise', 'filter']
     # The clinical rate is the six-site rule's own false-alarm rate on the control feet.
     six_site_level = pd.read_csv(RUNS / 'mda_CG_fixed_rules.csv', index_col=0).control_rate['site_point_alarms']

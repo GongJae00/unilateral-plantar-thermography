@@ -155,3 +155,48 @@ def test_held_out_thresholds_come_only_from_the_other_half():
     first, second = [1.0, 1.1, 1.2, 1.3], [10.4, 10.5, 10.6, 10.7]
     assert rows[rows.thresholds == 'held_out'].threshold.unique() == threshold(np.array(second), 4, 0.5)
     assert rows[rows.thresholds == 'same_feet'].threshold.unique() == threshold(np.array(first), 4, 0.5)
+
+
+def footprint_setup():
+    from detection.insert import hotspot_profiles
+    rr, cc, mask, _ = foot()
+    region = mask & (((rr - 32) / 27) ** 2 + ((cc - 16) / 11) ** 2 <= 1)
+    candidates = np.argwhere(region)[::37]
+    return mask, region, candidates, hotspot_profiles([1.0, 3.0], [3.0])
+
+
+def test_contrast_templates_read_no_offset_and_are_unit_norm():
+    from detection.footprint import contrast_difference, contrast_templates
+    mask, region, candidates, profiles = footprint_setup()
+    bank = contrast_templates(candidates, region, mask, ROW_CM, COL_CM, profiles)
+    temp = 30 + np.random.default_rng(0).normal(scale=0.3, size=mask.shape)
+    shifted = contrast_difference(temp, temp - 1.7, mask, region, 0.15, ROW_CM, COL_CM)
+    for t in bank:
+        np.testing.assert_allclose(np.linalg.norm(t, axis=0), 1.0)
+        np.testing.assert_allclose(t.sum(0), 0.0, atol=1e-10)
+        np.testing.assert_allclose(t.T @ shifted, 0.0, atol=1e-10)
+
+
+def test_contrast_evidence_of_an_inserted_hotspot_is_null_plus_amplitude_times_gain():
+    from detection.footprint import contrast_difference, contrast_templates, unit_shape
+    mask, region, candidates, profiles = footprint_setup()
+    bank = contrast_templates(candidates, region, mask, ROW_CM, COL_CM, profiles)
+    rng = np.random.default_rng(1)
+    temp, ref = 30 + rng.normal(scale=0.3, size=mask.shape), 30 + rng.normal(scale=0.3, size=mask.shape)
+    h = unit_shape((30, 15), 3.0, 3.0, 'forefoot', ROW_CM, COL_CM, mask, profiles)
+    null = contrast_difference(temp, ref, mask, region, 0.35, ROW_CM, COL_CM)
+    warmed = contrast_difference(temp + 2.0 * h, ref, mask, region, 0.35, ROW_CM, COL_CM)
+    for t in bank:
+        np.testing.assert_allclose(t.T @ warmed, t.T @ null + 2.0 * (t.T @ h[region]), atol=1e-9)
+
+
+def test_forward_template_without_influence_is_the_direct_template():
+    from detection.footprint import forward_templates
+    mask, region, candidates, profiles = footprint_setup()
+    centres = np.repeat(np.argwhere(region)[::11], 3, axis=0)
+    sigma = np.random.default_rng(2).uniform(0.2, 0.5, len(centres))
+    J = np.zeros((len(centres), mask.size))
+    forward = forward_templates(candidates, centres, J, sigma, mask, ROW_CM, COL_CM, profiles)
+    direct = forward_templates(candidates, centres, J, sigma, mask, ROW_CM, COL_CM, profiles, absorption=False)
+    for f, d in zip(forward, direct):
+        np.testing.assert_allclose(f, d)
