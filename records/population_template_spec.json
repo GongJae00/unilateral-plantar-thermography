@@ -1,0 +1,13 @@
+{
+ "status": "frozen 2026-10-16 before this reference was computed; the one-foot U-Net's MDAs on these insertions and draws were known (results/detection.json, s5/mda_CG_filterdraws.csv)",
+ "question": "Is the one-foot U-Net's small-lesion detection, and with it its bilateral result, a property of any same-foot reference, or does it need the learned spatial prediction? The decisive non-learned alternative is a population template: the expected temperature at each pixel from other people's feet on the common grid.",
+ "references": {
+  "population_template": "for each control foot, the mean over the feet of the other cross-fitting folds (all groups, as the U-Nets were trained) of each foot's temperature minus its mean over its alarm region, per pixel of the common grid; residual = (target temperature minus its mean over the alarm region) minus that template; z = residual divided by the per-pixel SD of the same out-of-fold residuals",
+  "population_template_no_offset": "the same without removing each foot's mean (absolute template)"
+ },
+ "detector": "peaks of z inside the alarm region with the 1.5 cm non-maximum suppression of the pixel rules; thresholds on hotspot-free control feet; a target-only hotspot adds A (h minus its region mean) to the residual, exactly (A h without offset removal)",
+ "insertions": "the primary hotspot positions (seed 20261004), 1, 2 and 3 cm sources at 3 mm, the nine amplitudes; zone = pixels of the alarm region with h at least 0.5 of its maximum, as for the pixel rules",
+ "endpoint": "MDA at 0.5 false peaks per control foot and at the six-site rule's rate on the 500 draws of seed 20261008, paired with c_learned and c_template from s5/mda_CG_filterdraws*.csv",
+ "prediction": "population_template needs at least 0.5 degC more than c_learned for 1 cm sources at 0.5 per foot (paired interval above zero)",
+ "reading": "if it holds, the learned prediction carries the small-lesion and bilateral result; if population_template comes within 0.5 degC of c_learned, the bilateral result is a property of same-foot references in general and the paper says so"
+}
