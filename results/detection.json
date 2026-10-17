@@ -12281,6 +12281,536 @@
       }
      }
     }
+   },
+   "bilateral": {
+    "0.5": {
+     "mda": {
+      "pixel_tol_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "pooled_contrast_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "d_learned": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "d_adaptive": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         3.8134,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "union_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      }
+     },
+     "pooled_contrast_best_vs_pixel_tol_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_pixel_tol_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "pooled_contrast_best_vs_d_learned": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_pooled_contrast_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_d_learned": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     }
+    },
+    "0.05556": {
+     "mda": {
+      "pixel_tol_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "pooled_contrast_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "d_learned": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "d_adaptive": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      },
+      "union_best": {
+       "1": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "2": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       },
+       "3": {
+        "mda": ">4",
+        "interval": [
+         4.0,
+         4.0
+        ]
+       }
+      }
+     },
+     "pooled_contrast_best_vs_pixel_tol_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_pixel_tol_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "pooled_contrast_best_vs_d_learned": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_pooled_contrast_best": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     },
+     "union_best_vs_d_learned": {
+      "1": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "2": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      },
+      "3": {
+       "difference": 0.0,
+       "interval": [
+        0.0,
+        0.0
+       ],
+       "share_positive": 0.0,
+       "share_tied": 1.0
+      }
+     }
+    }
    }
   },
   "one_foot": {

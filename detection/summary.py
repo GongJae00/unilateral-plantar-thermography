@@ -271,10 +271,11 @@ def false_peak_density(heights, labels, pairs, scale, thresholds):
 # The fused detector (detection.detector): the left-right contrast evidence and its union with the two-foot U-Net's
 # learned map, each at its best tolerance per resample (records/pooled_contrast_spec.json), and the one-foot union
 # (records/onefoot_union_spec.json). Insertion sets: primary positions (explored there), new positions a and b and the
-# unseen shapes (the confirmation), diabetic backgrounds with control or diabetic thresholds (the latter post hoc).
+# unseen shapes (the confirmation), diabetic backgrounds with control or diabetic thresholds (the latter post hoc), and
+# the same hotspot in both feet (post hoc; the left-right evidence recomputed through the tolerance, detection.detector).
 DETECTOR_RUNS = {'primary': 'detector_two_foot_CG.csv', 'new_positions_a': 'detector_two_foot_seed2.csv', 'new_positions_b': 'detector_two_foot_seed3.csv',
                  'unseen_shapes': 'detector_two_foot_shapes.csv', 'diabetic_backgrounds': 'detector_two_foot_DM.csv',
-                 'diabetic_backgrounds_diabetic_thresholds': 'detector_two_foot_DM_dmthr.csv'}
+                 'diabetic_backgrounds_diabetic_thresholds': 'detector_two_foot_DM_dmthr.csv', 'bilateral': 'detector_two_foot_bilateral.csv'}
 ONE_FOOT_RUNS = {'primary': 'detector_one_foot_CG.csv', 'new_positions_a': 'detector_one_foot_seed2.csv'}
 TWO_FOOT = ['pixel_tol_best', 'pooled_contrast_best', 'd_learned', 'd_adaptive', 'union_best']
 ONE_FOOT = ['c_learned', 'c_template', 'onefoot_forward', 'onefoot_direct', 'onefoot_union', 'pixel_tol_best']
