@@ -16,6 +16,7 @@ real, or lab runs at other positions); a target-only hotspot adds A h to the lef
 
     python -m detection.detector two_foot --insertions $S5/insertions_CG_seed2.csv --out $S5/detector_two_foot_seed2.csv
     python -m detection.detector two_foot --insertions $S5/insertions_DM.csv --threshold-group DM --out $S5/detector_two_foot_DM_dmthr.csv
+    python -m detection.detector two_foot --insertions $S5/insertions_bilateral_CG.csv --insertion-mode bilateral --out $S5/detector_two_foot_bilateral.csv
     python -m detection.detector one_foot --real $S5/forward_filter_c_real --insertions $S5/insertions_CG.csv --out $S5/detector_one_foot_CG.csv
     python -m detection.detector alarm_rates --out $S5/detector_alarm_rates.csv
     python -m detection.detector example    # one foot's maps for the detector figure
@@ -32,7 +33,7 @@ from data.inaoe import load
 from detection import mda
 from detection.alarms import EROSION_PX, TOLERANCES_CM, alarm_region, local_maxima, neighbours
 from detection.footprint import FOOTPRINTS, contrast_difference, contrast_templates, evidence, forward_templates, unit_shape
-from detection.insert import HS, hotspot_profiles, site_centre
+from detection.insert import HS, MODES, hotspot_profiles, site_centre
 from detection.zmap import centre_table, fit_null, raw_z, z_scale, zscore
 from reference.crossfit import EXPERIMENTS
 
@@ -95,7 +96,7 @@ def scored(heights, insertions, controls, pairs, levels, by, n_boot, seed):
     return pd.concat(tables)
 
 
-def two_foot(insertions_path, out, threshold_group='CG', levels=(PRIMARY,), by=(), n_boot=500, seed=POSITIONS_SEED, rules_path=None):
+def two_foot(insertions_path, out, threshold_group='CG', levels=(PRIMARY,), by=(), n_boot=500, seed=POSITIONS_SEED, rules_path=None, insertion_mode='target'):
     pairs, scale = load()
     null = dict(np.load(RUNS / 'null_maps.npz'))
     points = lattice_points(null)
@@ -129,6 +130,7 @@ def two_foot(insertions_path, out, threshold_group='CG', levels=(PRIMARY,), by=(
         keys = ['foot', 'site', 'size', 'depth', 'amplitude']
         insertions = insertions.merge(rules[keys + [c for c in rules.columns if c not in insertions.columns]], on=keys)
     insertions = insertions[insertions.depth == 3.0].reset_index(drop=True)
+    on_target, on_reference = MODES[insertion_mode]
     pooled = {t: np.zeros(len(insertions)) for t in TOLERANCES_CM}
     for i, of_foot in insertions.groupby('foot').groups.items():
         f = feet[i] if i in feet else contrast_foot(i, pairs, scale, points[i], profiles)
@@ -140,7 +142,16 @@ def two_foot(insertions_path, out, threshold_group='CG', levels=(PRIMARY,), by=(
             gains = [b.T @ h[f['region']] for b in f['bank']]
             for t in TOLERANCES_CM:
                 for k, amplitude in zip(g, rows.amplitude):
-                    pooled[t][k] = evidence([v + amplitude * gn for v, gn in zip(f['null'][t], gains)], sd[t])[zone].max(initial=-np.inf)
+                    if on_reference:
+                        # A hotspot on the contralateral foot passes through the tolerance's maximum filter, which is
+                        # not linear, so the difference is recomputed; a target-only hotspot adds amplitude * gain.
+                        ref_mask = pairs['ref_mask'][i]
+                        difference = contrast_difference(pairs['temp'][i] + on_target * amplitude * h, pairs['ref_temp'][i] + amplitude * h * ref_mask,
+                                                         ref_mask, f['region'], t, *f['scale'])
+                        correlations = [b.T @ difference for b in f['bank']]
+                    else:
+                        correlations = [v + amplitude * gn for v, gn in zip(f['null'][t], gains)]
+                    pooled[t][k] = evidence(correlations, sd[t])[zone].max(initial=-np.inf)
     for t in TOLERANCES_CM:
         insertions[f'pooled_contrast{t:g}'] = pooled[t]
         insertions[f'union{t:g}'] = np.maximum(pooled[t], insertions['d_learned'])
@@ -275,10 +286,11 @@ def example(foot_index=3, amplitude=2.0, tolerance=0.55, device='cpu'):
     f = contrast_foot(i, pairs, scale, points[i], profiles)
     mask, ref_mask, (row_cm, col_cm) = f['mask'], pairs['ref_mask'][i], f['scale']
     sites = {'MTH1': 1.0, 'heel': 3.0}
-    hotspot = np.zeros(mask.shape)
+    hotspot, spot_centres = np.zeros(mask.shape), {}
     for s, site in enumerate(HS['sites']):
         if site in sites:
             centre = site_centre(site, f['region'], row_cm, col_cm, np.random.default_rng([POSITIONS_SEED, i, s]))
+            spot_centres[site] = centre
             hotspot += unit_shape(centre, sites[site], 3.0, HS['site_layers'][site], row_cm, col_cm, mask, profiles)
     warmed = (pairs['temp'][i] + amplitude * hotspot).astype(np.float32)
     hole_stack = holes(mask, centres, null['radius'][k], row_cm, col_cm)
@@ -321,14 +333,24 @@ def example(foot_index=3, amplitude=2.0, tolerance=0.55, device='cpu'):
     forward = evidence([b.T @ z['c', 'template'] for b in own_bank], sd_forward)
     image = np.full(mask.shape, np.nan)
     image[f['region']] = difference
+    # The 3 cm template of each bank at the candidate nearest the heel hotspot: local contrast over the region's pixels,
+    # forward model over the holes.
+    nearest = np.argmin(np.hypot(*(f['candidates'] - np.array(spot_centres['heel'])).T))
+    contrast_template = np.full(mask.shape, np.nan)
+    contrast_template[f['region']] = f['bank'][1][:, nearest]
+
     def threshold_of(name, det):
         table = pd.read_csv(RUNS / name)
         return table[(table['resample'] == -1) & (table.level == PRIMARY) & (table.detector == det)].threshold.iloc[0]
 
     out = RUNS / f'detector_example_foot{foot_index}.npz'
     np.savez(out, temp=warmed, mask=mask, region=f['region'], hotspot=hotspot, scale=np.array([row_cm, col_cm]), candidates=f['candidates'],
-             difference=image, contrast=contrast, d_learned=over_radii(z['d', 'learned']), c_learned=over_radii(z['c', 'learned']), onefoot_forward=forward,
-             threshold_two_foot=threshold_of('detector_two_foot_CG.csv', f'union{tolerance:g}'), threshold_one_foot=threshold_of('detector_one_foot_CG.csv', 'onefoot_union'), amplitude=amplitude, tolerance=tolerance)
+             spot_sites=np.array(list(spot_centres)), spot_centres=np.array(list(spot_centres.values())),
+             difference=image, contrast=contrast, d_learned=over_radii(z['d', 'learned']),
+             c_learned=over_radii(z['c', 'learned']), c_template=over_radii(z['c', 'template']), onefoot_forward=forward,
+             contrast_template=contrast_template, forward_template=own_bank[1][:, nearest], hole_centres=centres, hole_radius=null['radius'][k],
+             threshold_two_foot=threshold_of('detector_two_foot_CG.csv', f'union{tolerance:g}'),
+             threshold_one_foot=threshold_of('detector_one_foot_CG.csv', 'onefoot_union'), amplitude=amplitude, tolerance=tolerance)
     print('saved', out)
 
 
@@ -338,6 +360,7 @@ if __name__ == '__main__':
     parser.add_argument('--insertions', default=None)
     parser.add_argument('--real', default=None, help='one-foot mode: directory of real-insertion z of every hole')
     parser.add_argument('--rules', default=None, help='two-foot mode: rules-only insertions at the same positions, merged in')
+    parser.add_argument('--insertion-mode', default='target', choices=list(MODES), help='two-foot mode: which feet the insertion file warmed')
     parser.add_argument('--out', default=None)
     parser.add_argument('--threshold-group', default='CG', choices=['CG', 'DM'])
     parser.add_argument('--levels', type=float, nargs='*', default=[PRIMARY])
@@ -350,6 +373,6 @@ if __name__ == '__main__':
     elif args.mode == 'alarm_rates':
         alarm_rates(args.out)
     elif args.mode == 'two_foot':
-        two_foot(args.insertions, args.out, args.threshold_group, args.levels, tuple(args.by), args.n_boot, rules_path=args.rules)
+        two_foot(args.insertions, args.out, args.threshold_group, args.levels, tuple(args.by), args.n_boot, rules_path=args.rules, insertion_mode=args.insertion_mode)
     else:
         one_foot(Path(args.real), args.insertions, args.out, args.levels, args.n_boot)

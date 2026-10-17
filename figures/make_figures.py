@@ -11,13 +11,14 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib import font_manager
+from matplotlib import font_manager, patheffects
 from matplotlib.patches import Ellipse
+from scipy import ndimage
 from scipy.interpolate import griddata
 
 from data.inaoe import load
 from detection import hotspots as H
-from detection.alarms import EROSION_PX, S5, alarm_region
+from detection.alarms import EROSION_PX, S5, alarm_region, local_maxima, neighbours
 from detection.insert import hotspot_profiles, site_centre
 from detection.zmap import centre_table, fit_null, zscore
 from detection.footprint import unit_shape
@@ -442,6 +443,165 @@ def joint_test_figure():
     save(fig, 'fig_joint')
 
 
+def detector_figure():
+    """The fused detector in both modes on the method figure's control foot, with a 1 cm source at MTH1 and a 3 cm source
+    at the heel inserted together at 2 degC (detection.detector example), and the MDA of each part against source size
+    on new positions a at 0.5 false alarms per foot. Each mode reads one residual with its footprint templates (the
+    correlation with each template divided by its hotspot-free SD, the larger over the bank), keeps the larger of that
+    evidence and the learned z at each lattice point, and alarms at peaks above the threshold set on hotspot-free
+    control feet. Values beside the hotspots are each part's largest value in the hotspot's zone."""
+    ex = np.load(EXPERIMENTS / 's5/detector_example_foot3.npz')
+    det = RESULTS['detection']['detector']
+    row_cm, col_cm = ex['scale']
+    candidates, region, hotspot = ex['candidates'], ex['region'], ex['hotspot']
+    rr, cc = np.mgrid[:128, :48]
+
+    def lattice_image(values, points=candidates):
+        return np.where(region, griddata(points, values, (rr, cc), method='linear'), np.nan)
+
+    zone = ndimage.label(hotspot >= 0.5)[0][candidates[:, 0], candidates[:, 1]]
+    near = neighbours(candidates[:, 0], candidates[:, 1], row_cm, col_cm)
+    on_holes = ex['hole_radius'] == 2.5   # the forward template drawn on the middle hole radius
+    heel = slice(84, 128)
+    modes = [
+        dict(name='Two-foot mode', y=3.5, residual=(ex['difference'], -1.5, 1.5, 'Left\u2013right\ndifference'),
+             template=(ex['contrast_template'][heel], 'Local-contrast\ntemplates'), evidence=('contrast', 'Left\u2013right\nevidence'),
+             learned=('d_learned', 'Learned z,\ntwo-foot U-Net'), threshold=float(ex['threshold_two_foot']), mda=det['two_foot']['new_positions_a']['0.5']['mda'],
+             lines=[('pixel_tol_best', 'Tolerant rule', C_TOL, 'D', '--'), ('pooled_contrast_best', 'Left\u2013right evidence', C_FILTER, 's', '-'),
+                    ('d_learned', 'Learned z', C_D, 'o', '-'), ('union_best', 'Fused', INK, 'o', '-')]),
+        dict(name='One-foot mode', y=0.62, residual=(lattice_image(ex['c_template']), -4, 4, 'Residual,\none-foot U-Net'),
+             template=(lattice_image(ex['forward_template'][on_holes], ex['hole_centres'][on_holes])[heel], 'Forward-model\ntemplates'),
+             evidence=('onefoot_forward', 'Forward-model\nevidence'), learned=('c_learned', 'Learned z,\none-foot U-Net'),
+             threshold=float(ex['threshold_one_foot']), mda=det['one_foot']['new_positions_a']['0.5']['mda'],
+             lines=[('pixel_tol_best', 'Tolerant rule,\ntwo feet', C_TOL, 'D', '--'), ('onefoot_forward', 'Forward-model\nevidence', C_FILTER, 's', '-'),
+                    ('c_learned', 'Learned z', C_C, 'o', '-'), ('onefoot_union', 'Fused', INK, 'o', '-')]),
+    ]
+
+    width, height, foot_w = PAGE, 5.7, 0.66
+    foot_h = foot_w * 142 * row_cm / (52 * col_cm)
+    fig = plt.figure(figsize=(width, height))
+
+    def axes_at(x, y, w, h):
+        return fig.add_axes([x / width, y / height, w / width, h / height])
+
+    def arrow(start, end, **style):
+        fig.add_artist(matplotlib.patches.FancyArrowPatch([start[0] / width, start[1] / height], [end[0] / width, end[1] / height],
+                                                          transform=fig.transFigure, arrowstyle='-|>', mutation_scale=6, lw=0.7, color=INK, **style))
+
+    def line(xs, ys):
+        fig.add_artist(plt.Line2D(np.array(xs) / width, np.array(ys) / height, transform=fig.transFigure, lw=0.7, color=INK))
+
+    def contour(ax, color):
+        ax.contour(hotspot, [0.5], colors=color, linewidths=0.5, linestyles=[(0, (2, 1.5))])
+
+    def zone_values(ax, values):
+        for z, (row, col) in enumerate(ex['spot_centres'], start=1):
+            ax.text(col + 9, row, f'{values[zone == z].max():.1f}', fontsize=6.5, ha='left', va='center', color=INK,
+                    path_effects=[patheffects.withStroke(linewidth=1.6, foreground='white')])
+
+    target_y = (modes[1]['y'] + modes[0]['y'] + foot_h) / 2 - foot_h / 2
+    ax = axes_at(0.0, target_y, foot_w, foot_h)
+    temp = np.where(ex['mask'], ex['temp'], np.nan)
+    lo, hi = np.nanpercentile(temp, [1, 99.5])
+    im = foot_image(ax, temp, lo, hi, row_cm, col_cm, scale_bar=True)
+    contour(ax, 'white')
+    for site, (row, col) in zip(ex['spot_sites'], ex['spot_centres']):
+        ax.text(col + 9, row, {'MTH1': '1 cm', 'heel': '3 cm'}[site], fontsize=6.5, color=INK, ha='left', va='center',
+                path_effects=[patheffects.withStroke(linewidth=1.6, foreground='white')])
+    ax.set_title('(a) Target foot,\ntwo lesions at 2 \u00b0C', fontsize=7.5, pad=3, va='bottom')
+    horizontal_colorbar(fig, im, [0.08 / width, (target_y - 0.25) / height, 0.54 / width, 0.05 / height], 'Temperature (\u00b0C)',
+                        [round(lo + 0.5), round(hi - 0.5)])
+    line([foot_w + 0.03, 0.88], [target_y + foot_h / 2] * 2)
+    line([0.88, 0.88], [modes[1]['y'] + foot_h / 2, modes[0]['y'] + foot_h / 2])
+
+    x = dict(residual=1.0, box=1.76, evidence=2.3, learned=3.2, node=4.03, fused=4.3, mda=5.45)
+    letters = iter('bcdefghijk')
+    for mode in modes:
+        y, mid = mode['y'], mode['y'] + foot_h / 2
+        fig.text(x['residual'] / width, (y + foot_h + 0.36) / height, mode['name'], fontsize=8.5, fontweight='bold', ha='left', va='bottom')
+        arrow((0.88, mid), (x['residual'] - 0.02, mid))
+
+        image, lo, hi, title = mode['residual']
+        ax = axes_at(x['residual'], y, foot_w, foot_h)
+        residual_im = foot_image(ax, image, lo, hi, row_cm, col_cm, cmap='RdBu_r')
+        contour(ax, INK)
+        ax.set_title(f'({next(letters)}) {title}', fontsize=7.5, pad=3, va='bottom')
+        if hi < 4:   # the left-right difference is in degC, the z maps share the colour bar at the bottom
+            horizontal_colorbar(fig, residual_im, [(x['residual'] + 0.1) / width, (y - 0.13) / height, 0.5 / width, 0.04 / height],
+                                'Difference (\u00b0C)', [-1.5, 0, 1.5])
+            fig.axes[-1].set_xticklabels(['\u22121.5', '0', '1.5'])
+
+        # The footprint operator: the same in both modes; only the residual and the template bank differ.
+        box_w, box_h = 0.48, 1.12
+        box_y = mid - box_h / 2
+        fig.add_artist(matplotlib.patches.FancyBboxPatch(((x['box'] - 0.02) / width, box_y / height), box_w / width, box_h / height,
+                                                         boxstyle='round,pad=0,rounding_size=0.012', transform=fig.transFigure,
+                                                         fc='#f4f5f7', ec=FAINT, lw=0.6, zorder=-1))
+        template, kind = mode['template']
+        bound = np.nanmax(np.abs(template))
+        thumb = axes_at(x['box'] + 0.04, box_y + 0.36, 0.36, 0.36 * 44 * row_cm / (48 * col_cm))
+        foot_image(thumb, template, -bound, bound, row_cm, col_cm, cmap='RdBu_r')
+        thumb.set_ylim(44, 0), thumb.set_xlim(0, 47), thumb.patch.set_visible(False)
+        fig.text((x['box'] + 0.22) / width, (box_y + box_h - 0.07) / height, kind, fontsize=6.3, ha='center', va='top', linespacing=1.1)
+        fig.text((x['box'] + 0.22) / width, (box_y + 0.18) / height, r'$\mathrm{max}_k\,\langle T_k, r\rangle/\sigma_k$', fontsize=6.5, ha='center', va='center')
+        arrow((x['residual'] + foot_w - 0.02, mid), (x['box'] - 0.03, mid))
+        arrow((x['box'] + box_w - 0.01, mid), (x['evidence'] - 0.02, mid))
+
+        for key, part in [('evidence', mode['evidence']), ('learned', mode['learned'])]:
+            name, title = part
+            ax = axes_at(x[key], y, foot_w, foot_h)
+            z_im = foot_image(ax, lattice_image(ex[name]), -4, 4, row_cm, col_cm, cmap='RdBu_r')
+            contour(ax, INK)
+            zone_values(ax, ex[name])
+            ax.set_title(f'({next(letters)}) {title}', fontsize=7.5, pad=3, va='bottom')
+
+        # Fusion: the larger of the two parts at each lattice point, then peaks above the threshold.
+        node_r = 0.14
+        fig.add_artist(Ellipse((x['node'] / width, mid / height), 2 * node_r / width, 2 * node_r / height, transform=fig.transFigure,
+                               fc='white', ec=INK, lw=0.7))
+        fig.text(x['node'] / width, mid / height, 'max', fontsize=6.5, ha='center', va='center')
+        arrow((x['learned'] + foot_w - 0.02, mid), (x['node'] - node_r, mid))
+        below = y + 0.07
+        line([x['evidence'] + foot_w / 2] * 2, [y + 0.2, below])
+        line([x['evidence'] + foot_w / 2, x['node']], [below, below])
+        arrow((x['node'], below), (x['node'], mid - node_r))
+        arrow((x['node'] + node_r, mid), (x['fused'] - 0.02, mid))
+
+        fused = np.maximum(ex[mode['evidence'][0]], ex[mode['learned'][0]])
+        ax = axes_at(x['fused'], y, foot_w, foot_h)
+        foot_image(ax, lattice_image(fused), -4, 4, row_cm, col_cm, cmap='RdBu_r')
+        contour(ax, INK)
+        alarms = local_maxima(fused, near) & (fused > mode['threshold'])
+        ax.plot(candidates[alarms, 1], candidates[alarms, 0], 'o', ms=7, mfc='none', mec=INK, mew=0.9)
+        ax.text(24, 136, f'threshold {mode["threshold"]:.2f}', fontsize=6.5, ha='center', va='center', color=MUTED)
+        ax.set_title(f'({next(letters)}) Fused map,\nalarms', fontsize=7.5, pad=3, va='bottom')
+
+        ax = axes_at(x['mda'], y + 0.3, 1.0, foot_h - 0.45)
+        sizes = [1, 2, 3]
+        ends = []
+        for k, (key, label, color, marker, style) in enumerate(mode['lines']):
+            dx = (k - 1.5) * 0.05
+            values = [value(mode['mda'][key][str(s)]['mda']) for s in sizes]
+            for s, v in zip(sizes, values):
+                interval_bar(ax, s + dx, v, *mode['mda'][key][str(s)]['interval'], color)
+            ax.plot(np.array(sizes) + dx, values, ls=style, marker=marker, color=color, ms=3.4, mfc='white' if style == '--' else color,
+                    lw=1.8 if color == INK else 1.1, zorder=3)
+            ends.append([values[-1], label, color])
+        ends.sort()
+        for n in range(1, len(ends)):   # direct labels, kept apart by their line counts (0.08 degC per half line)
+            lines_between = ends[n][1].count('\n') + ends[n - 1][1].count('\n') + 2
+            ends[n][0] = max(ends[n][0], ends[n - 1][0] + 0.08 * lines_between + 0.03)
+        for v, label, color in ends:
+            ax.text(3.22, v, label, fontsize=6.5, color=color, ha='left', va='center', linespacing=1.0)
+        ax.set_xlim(0.8, 3.15), ax.set_xticks(sizes, [f'{s} cm' for s in sizes]), ax.set_xlabel('Source size (FWHM)')
+        ax.set_ylim(1.3, 3.8), ax.set_yticks([1.5, 2, 2.5, 3, 3.5]), ax.set_ylabel('MDA (\u00b0C)')
+        ax.yaxis.grid(True, color=GRID, lw=0.5), ax.set_axisbelow(True)
+        ax.set_title(f'({next(letters)}) MDA by source size', fontsize=7.5, pad=3, va='bottom', loc='left')
+
+    horizontal_colorbar(fig, z_im, [(x['residual'] + 0.4) / width, 0.3 / height, 2.4 / width, 0.05 / height], 'z', [-4, -2, 0, 2, 4])
+    save(fig, 'fig_detector')
+
+
 def graphical_abstract():
     """Left: a control foot with a 1.5 cm hole, the ring of context next to its edge that the two-foot U-Net reads most,
     and a 3 cm hotspot whose tail falls on that ring. Right: MDA against source size for the two U-Nets and the
@@ -484,6 +644,6 @@ def graphical_abstract():
 
 
 if __name__ == '__main__':
-    for make in [method_figure, geometry_figure, detection_figure, absorption_figure, joint_test_figure, site_figure, graphical_abstract]:
+    for make in [method_figure, geometry_figure, detection_figure, absorption_figure, joint_test_figure, site_figure, detector_figure, graphical_abstract]:
         make()
         print('saved', make.__name__)
