@@ -17,6 +17,8 @@ real, or lab runs at other positions); a target-only hotspot adds A h to the lef
     python -m detection.detector two_foot --insertions $S5/insertions_CG_seed2.csv --out $S5/detector_two_foot_seed2.csv
     python -m detection.detector two_foot --insertions $S5/insertions_DM.csv --threshold-group DM --out $S5/detector_two_foot_DM_dmthr.csv
     python -m detection.detector one_foot --real $S5/forward_filter_c_real --insertions $S5/insertions_CG.csv --out $S5/detector_one_foot_CG.csv
+    python -m detection.detector alarm_rates --out $S5/detector_alarm_rates.csv
+    python -m detection.detector example    # one foot's maps for the detector figure
 """
 
 import argparse
@@ -223,19 +225,131 @@ def one_foot(real_dir, insertions_path, out, levels=(PRIMARY,), n_boot=500, seed
     print('saved', out)
 
 
+def alarm_rates(out):
+    """False peaks per hotspot-free foot of each group at the thresholds set on control feet (0.5 per control foot), for
+    every two-foot detector: does a threshold set on healthy feet keep its false-alarm rate on diabetic feet?"""
+    pairs, scale = load()
+    null = dict(np.load(RUNS / 'null_maps.npz'))
+    points = lattice_points(null)
+    profiles = hotspot_profiles(SIZES, [3.0])
+    top = learned_top(null, pairs, scale, 'd')
+    groups = {g: np.where(pairs['group'] == g)[0] for g in ['CG', 'DM']}
+    keep = [*(f'pixel_tol{t:g}_matched' for t in TOLERANCES_CM), 'd_learned', 'd_adaptive', 'c_learned', 'c_adaptive', 'site_point_matched']
+    heights = {g: {d: h[d] for d in keep} for g, h in ((g, mda.null_peaks(pairs, scale, null, g)) for g in groups)}
+    controls = {i: contrast_foot(i, pairs, scale, points[i], profiles) for i in groups['CG']}
+    sd = {t: [np.concatenate([f['null'][t][n] for f in controls.values()]).std() for n in range(len(FOOTPRINTS))] for t in TOLERANCES_CM}
+    for g, feet in groups.items():
+        for i in feet:
+            f = controls[i] if g == 'CG' else contrast_foot(i, pairs, scale, points[i], profiles)
+            for t in TOLERANCES_CM:
+                pooled = evidence(f['null'][t], sd[t])
+                heights[g].setdefault(f'pooled_contrast{t:g}', {})[i] = peaks(pooled, f)
+                heights[g].setdefault(f'union{t:g}', {})[i] = peaks(np.maximum(pooled, at_candidates(top, i, f['candidates'])), f)
+    rows = []
+    for det in heights['CG']:
+        thr = mda.threshold(np.concatenate(list(heights['CG'][det].values())), len(groups['CG']), PRIMARY)
+        rows.append(dict(detector=det, threshold=thr, **{f'per_foot_{g}': np.mean([(h >= thr).sum() for h in heights[g][det].values()]) for g in groups}))
+    pd.DataFrame(rows).to_csv(out, index=False)
+    print('saved', out)
+
+
+def example(foot_index=3, amplitude=2.0, tolerance=0.55, device='cpu'):
+    """Every map of both modes for one control foot (the method figures' foot) with a 1 cm source at MTH1 and a 3 cm
+    source at the heel inserted together at `amplitude`, both feet predicted again; for the detector figure. Thresholds
+    are the full-sample ones at 0.5 false peaks per control foot from the stored detector runs."""
+    import torch
+    from reference.crossfit import SEEDS
+    from reference.holes import holes
+    from reference.unet import NETS, load_nets, unet_at
+    pairs, scale = load()
+    null = dict(np.load(RUNS / 'null_maps.npz'))
+    i = np.where(pairs['group'] == 'CG')[0][foot_index]
+    k = np.where(null['foot'] == i)[0]
+    centres = np.stack([null['row'][k], null['col'][k]], 1)
+    at_all = centre_table(pairs, scale, null)
+    fit = fit_null(null['target'], null, at_all, null['group'][null['foot']] == 'CG')
+    at = {key: v[k] for key, v in at_all.items()}
+    n = len(null['foot'])
+    profiles = hotspot_profiles(SIZES, [3.0])
+    points = lattice_points(null)
+    f = contrast_foot(i, pairs, scale, points[i], profiles)
+    mask, ref_mask, (row_cm, col_cm) = f['mask'], pairs['ref_mask'][i], f['scale']
+    sites = {'MTH1': 1.0, 'heel': 3.0}
+    hotspot = np.zeros(mask.shape)
+    for s, site in enumerate(HS['sites']):
+        if site in sites:
+            centre = site_centre(site, f['region'], row_cm, col_cm, np.random.default_rng([POSITIONS_SEED, i, s]))
+            hotspot += unit_shape(centre, sites[site], 3.0, HS['site_layers'][site], row_cm, col_cm, mask, profiles)
+    warmed = (pairs['temp'][i] + amplitude * hotspot).astype(np.float32)
+    hole_stack = holes(mask, centres, null['radius'][k], row_cm, col_cm)
+    fold = null['fold'][i]
+    z = {}
+    with torch.no_grad():
+        for reference in ['c', 'd']:
+            nets = load_nets(EXPERIMENTS / 'stage1/nets_student_t', fold, SEEDS, 'student_t', device, [reference])[reference]
+            per_net = [unet_at(net, warmed, mask, pairs['ref_temp'][i], ref_mask, hole_stack, centres, NETS[reference]['both_feet'], device) for net in nets]
+            pred = {f'{reference}_{q}': np.stack([p[m] for p in per_net], 1) for m, q in enumerate(['mean', 'var', 'df'])}
+            target = warmed[centres[:, 0], centres[:, 1]].astype(np.float64)
+            z[reference, 'learned'] = zscore(fit, (reference, 'learned'), target, pred, at)
+            z[reference, 'template'] = zscore(fit, (reference, 'template'), target, pred, at)
+    unique, point_of = np.unique(centres, axis=0, return_inverse=True)
+    inside = f['region'][unique[:, 0], unique[:, 1]]
+
+    def over_radii(values):
+        out = np.full(len(unique), -np.inf)
+        np.maximum.at(out, point_of, values)
+        return out[inside]
+
+    # The one-foot forward evidence, standardised as in one_foot(): template SDs over the control feet's hotspot-free maps.
+    z_template_null = zscore(fit, ('c', 'template'), null['target'], null, at_all)
+    sigma_template = per_unit_z(fit, ('c', 'template'), at_all, n)
+    controls = np.where(pairs['group'] == 'CG')[0]
+    forward_null, contrast_null = [], []
+    for j in controls:
+        kj = np.where(null['foot'] == j)[0]
+        cache = np.load(RUNS / 'forward_filter_c' / f'foot{j}.npz')
+        fj = contrast_foot(j, pairs, scale, points[j], profiles) if j != i else f
+        bank = forward_templates(fj['candidates'], cache['centres'], cache['J'], sigma_template[kj], fj['mask'], *fj['scale'], profiles)
+        forward_null.append([b.T @ z_template_null[kj] for b in bank])
+        contrast_null.append(fj['null'][tolerance])
+        if j == i:
+            own_bank = bank
+    sd_forward = [np.concatenate([c[m] for c in forward_null]).std() for m in range(len(FOOTPRINTS))]
+    sd_contrast = [np.concatenate([c[m] for c in contrast_null]).std() for m in range(len(FOOTPRINTS))]
+    difference = contrast_difference(warmed, pairs['ref_temp'][i], ref_mask, f['region'], tolerance, row_cm, col_cm)
+    contrast = evidence([b.T @ difference for b in f['bank']], sd_contrast)
+    forward = evidence([b.T @ z['c', 'template'] for b in own_bank], sd_forward)
+    image = np.full(mask.shape, np.nan)
+    image[f['region']] = difference
+    def threshold_of(name, det):
+        table = pd.read_csv(RUNS / name)
+        return table[(table['resample'] == -1) & (table.level == PRIMARY) & (table.detector == det)].threshold.iloc[0]
+
+    out = RUNS / f'detector_example_foot{foot_index}.npz'
+    np.savez(out, temp=warmed, mask=mask, region=f['region'], hotspot=hotspot, scale=np.array([row_cm, col_cm]), candidates=f['candidates'],
+             difference=image, contrast=contrast, d_learned=over_radii(z['d', 'learned']), c_learned=over_radii(z['c', 'learned']), onefoot_forward=forward,
+             threshold_two_foot=threshold_of('detector_two_foot_CG.csv', f'union{tolerance:g}'), threshold_one_foot=threshold_of('detector_one_foot_CG.csv', 'onefoot_union'), amplitude=amplitude, tolerance=tolerance)
+    print('saved', out)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['two_foot', 'one_foot'])
-    parser.add_argument('--insertions', required=True)
+    parser.add_argument('mode', choices=['two_foot', 'one_foot', 'alarm_rates', 'example'])
+    parser.add_argument('--insertions', default=None)
     parser.add_argument('--real', default=None, help='one-foot mode: directory of real-insertion z of every hole')
     parser.add_argument('--rules', default=None, help='two-foot mode: rules-only insertions at the same positions, merged in')
-    parser.add_argument('--out', required=True)
+    parser.add_argument('--out', default=None)
     parser.add_argument('--threshold-group', default='CG', choices=['CG', 'DM'])
     parser.add_argument('--levels', type=float, nargs='*', default=[PRIMARY])
     parser.add_argument('--by', nargs='*', default=[])
     parser.add_argument('--n-boot', type=int, default=500)
+    parser.add_argument('--device', default='cpu', help='example mode: where the U-Nets predict the warmed foot')
     args = parser.parse_args()
-    if args.mode == 'two_foot':
+    if args.mode == 'example':
+        example(device=args.device)
+    elif args.mode == 'alarm_rates':
+        alarm_rates(args.out)
+    elif args.mode == 'two_foot':
         two_foot(args.insertions, args.out, args.threshold_group, args.levels, tuple(args.by), args.n_boot, rules_path=args.rules)
     else:
         one_foot(Path(args.real), args.insertions, args.out, args.levels, args.n_boot)

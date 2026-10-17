@@ -268,6 +268,63 @@ def false_peak_density(heights, labels, pairs, scale, thresholds):
     return out
 
 
+# The fused detector (detection.detector): the left-right contrast evidence and its union with the two-foot U-Net's
+# learned map, each at its best tolerance per resample (records/pooled_contrast_spec.json), and the one-foot union
+# (records/onefoot_union_spec.json). Insertion sets: primary positions (explored there), new positions a and b and the
+# unseen shapes (the confirmation), diabetic backgrounds with control or diabetic thresholds (the latter post hoc).
+DETECTOR_RUNS = {'primary': 'detector_two_foot_CG.csv', 'new_positions_a': 'detector_two_foot_seed2.csv', 'new_positions_b': 'detector_two_foot_seed3.csv',
+                 'unseen_shapes': 'detector_two_foot_shapes.csv', 'diabetic_backgrounds': 'detector_two_foot_DM.csv',
+                 'diabetic_backgrounds_diabetic_thresholds': 'detector_two_foot_DM_dmthr.csv'}
+ONE_FOOT_RUNS = {'primary': 'detector_one_foot_CG.csv', 'new_positions_a': 'detector_one_foot_seed2.csv'}
+TWO_FOOT = ['pixel_tol_best', 'pooled_contrast_best', 'd_learned', 'd_adaptive', 'union_best']
+ONE_FOOT = ['c_learned', 'c_template', 'onefoot_forward', 'onefoot_direct', 'onefoot_union', 'pixel_tol_best']
+
+
+def detector_runs(name, level=PRIMARY):
+    """A detector run at one level, with each tolerance-swept detector also at its best tolerance per resample."""
+    frame = pd.read_csv(RUNS / name, dtype={'size': str})
+    frame = frame[np.isclose(frame.level, level, atol=1e-4)]
+    keys = [c for c in frame.columns if c not in ('detector', 'threshold', 'guess', 'mda')]
+    for prefix, best in [('pixel_tol', 'pixel_tol_best'), ('pooled_contrast', 'pooled_contrast_best'), ('union', 'union_best')]:
+        swept = frame[frame.detector.str.match(rf'{prefix}[0-9.]+(_matched)?$')]
+        if len(swept):
+            frame = pd.concat([frame, swept.groupby(keys).mda.min().reset_index().assign(detector=best)], ignore_index=True)
+    return frame.assign(censored=frame.mda.clip(FLOOR, CENSOR))
+
+
+def detector_set(frame, detectors, comparisons):
+    sizes = sorted(frame['size'].unique())
+    present = [d for d in detectors if d in set(frame.detector)]
+    return dict(mda={d: {size: mda_with_interval(frame, d, size=size) for size in sizes} for d in present},
+                **{f'{a}_vs_{b}': {size: difference(frame, a, b, size=size) for size in sizes}
+                   for a, b in comparisons if a in present and b in present})
+
+
+def detector_summary(six_site_level):
+    two = [('pooled_contrast_best', 'pixel_tol_best'), ('union_best', 'pixel_tol_best'), ('pooled_contrast_best', 'd_learned'),
+           ('union_best', 'pooled_contrast_best'), ('union_best', 'd_learned')]
+    one = [('onefoot_union', 'c_learned'), ('onefoot_forward', 'onefoot_direct'), ('onefoot_union', 'pixel_tol_best'), ('onefoot_forward', 'c_template')]
+    out = {'two_foot': {}, 'one_foot': {}}
+    for name, file in DETECTOR_RUNS.items():
+        levels = [PRIMARY] if 'diabetic_thresholds' in name else [PRIMARY, six_site_level]
+        out['two_foot'][name] = {f'{level:.4g}': detector_set(detector_runs(file, level), TWO_FOOT, two) for level in levels}
+    for name, file in ONE_FOOT_RUNS.items():
+        if (RUNS / file).exists():
+            out['one_foot'][name] = {f'{level:.4g}': detector_set(detector_runs(file, level), ONE_FOOT, one) for level in [PRIMARY, six_site_level]}
+    # MDA against the false-alarm rate on new positions a (full sample): how the comparisons move toward clinical rates.
+    out['curves_new_positions_a'] = {}
+    for level in sorted(pd.read_csv(RUNS / 'detector_two_foot_seed2.csv', usecols=['level']).level.unique()):
+        full = detector_runs('detector_two_foot_seed2.csv', level)
+        full = full[full['resample'] == -1]
+        out['curves_new_positions_a'][f'{level:.4g}'] = {d: {row['size']: shown(row.mda) for _, row in full[full.detector == d].iterrows()} for d in TWO_FOOT}
+    by_site = detector_runs('detector_two_foot_seed2_site.csv')
+    out['by_site_new_positions_a'] = {site: detector_set(g, ['site_point_matched', *TWO_FOOT], [('union_best', 'site_point_matched'), ('union_best', 'pixel_tol_best')])
+                                      for site, g in by_site.groupby('site')}
+    crossover = pd.read_csv(RUNS / 'crossover_CG.csv')
+    out['crossover_first_order'] = {str(source): round(float(g.first_order_mda.min()), 4) for source, g in crossover.groupby('source')}
+    return out
+
+
 def main(out):
     pairs, scale = load()
     coarse = coarse_export(pairs)
@@ -409,6 +466,8 @@ def main(out):
         row.detector: round(row.per_foot, 4) for row in controls_rates[controls_rates.group == 'other'].itertuples() if row.detector in REFERENCES}
 
     result['held_out_thresholds'] = {f'{PRIMARY:g}': held_out('mda_CG_heldout.csv'), f'{six_site_level:.4g}': held_out('mda_CG_heldout_sitelevel.csv')}
+
+    result['detector'] = detector_summary(six_site_level)
 
     out.write_text(json.dumps(result, indent=1))
     print('saved', out)
