@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from data.inaoe import load
+from data.inaoe import coarse_export, load
 from detection import mda
 from detection.alarms import EROSION_PX, TOLERANCES_CM, alarm_region, local_maxima, neighbours
 from detection.footprint import FOOTPRINTS, contrast_difference, contrast_templates, evidence, forward_templates, unit_shape
@@ -240,13 +240,16 @@ def one_foot(real_dir, insertions_path, out, levels=(PRIMARY,), n_boot=500, seed
 
 def alarm_rates(out):
     """False peaks per hotspot-free foot of each group at the thresholds set on control feet (0.5 per control foot), for
-    every two-foot detector: does a threshold set on healthy feet keep its false-alarm rate on diabetic feet?"""
+    every two-foot detector: does a threshold set on healthy feet keep its false-alarm rate on diabetic feet? Diabetic
+    feet are also counted per acquisition block (data.inaoe.coarse_export), since only the fine-export block matches
+    the controls' export."""
     pairs, scale = load()
     null = dict(np.load(RUNS / 'null_maps.npz'))
     points = lattice_points(null)
     profiles = hotspot_profiles(SIZES, [3.0])
     top = learned_top(null, pairs, scale, 'd')
     groups = {g: np.where(pairs['group'] == g)[0] for g in ['CG', 'DM']}
+    coarse = coarse_export(pairs)
     keep = [*(f'pixel_tol{t:g}_matched' for t in TOLERANCES_CM), 'd_learned', 'd_adaptive', 'c_learned', 'c_adaptive', 'site_point_matched']
     heights = {g: {d: h[d] for d in keep} for g, h in ((g, mda.null_peaks(pairs, scale, null, g)) for g in groups)}
     controls = {i: contrast_foot(i, pairs, scale, points[i], profiles) for i in groups['CG']}
@@ -261,7 +264,10 @@ def alarm_rates(out):
     rows = []
     for det in heights['CG']:
         thr = mda.threshold(np.concatenate(list(heights['CG'][det].values())), len(groups['CG']), PRIMARY)
-        rows.append(dict(detector=det, threshold=thr, **{f'per_foot_{g}': np.mean([(h >= thr).sum() for h in heights[g][det].values()]) for g in groups}))
+        alarms = {g: {i: (h >= thr).sum() for i, h in heights[g][det].items()} for g in groups}
+        rows.append(dict(detector=det, threshold=thr, **{f'per_foot_{g}': np.mean(list(alarms[g].values())) for g in groups},
+                         per_foot_DM_fine=np.mean([n for i, n in alarms['DM'].items() if not coarse[i]]),
+                         per_foot_DM_coarse=np.mean([n for i, n in alarms['DM'].items() if coarse[i]])))
     pd.DataFrame(rows).to_csv(out, index=False)
     print('saved', out)
 
