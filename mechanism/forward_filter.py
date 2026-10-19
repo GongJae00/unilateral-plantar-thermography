@@ -24,6 +24,7 @@ s(p_j) / sigma_j.
     python -m mechanism.forward_filter cache --reference d    # influence maps of every hole, GPU
     python -m mechanism.forward_filter evaluate --reference d
     python -m mechanism.forward_filter real --reference d     # z of every hole with each hotspot inserted, GPU
+    python -m mechanism.forward_filter real --reference c --seed 20261005   # new positions a, read by detection.detector one_foot
     python -m mechanism.forward_filter evaluate --reference d --insertion real
     python -m mechanism.forward_filter evaluate --reference d --insertion real --template positive
 """
@@ -60,8 +61,8 @@ def cache_dir(reference):
     return RUNS / f'forward_filter_{reference}'
 
 
-def real_dir(reference):
-    return RUNS / f'forward_filter_{reference}_real'
+def real_dir(reference, seed=SEED):
+    return RUNS / (f'forward_filter_{reference}_real' if seed == SEED else f'forward_filter_{reference}_real_seed{seed}')
 
 
 def cache(reference, device):
@@ -89,17 +90,18 @@ def cache(reference, device):
         print('fold', fo, 'cached', flush=True)
 
 
-def real_insertion(reference, device):
+def real_insertion(reference, device, seed=SEED, limit=None):
     """Per control foot: the adaptive map's z of every hole after each hotspot of REAL_INSERTED is added to the target
-    foot at every amplitude and the foot is predicted again, at the hotspot positions of the paper (GPU)."""
+    foot at every amplitude and the foot is predicted again, at the hotspot positions drawn with `seed` (the paper's,
+    or another insertion set's), stored with the z maps (GPU)."""
     pairs, scale = load()
     null = dict(np.load(RUNS / 'null_maps.npz'))
     at_all = centre_table(pairs, scale, null)
     fit = fit_null(null['target'], null, at_all, null['group'][null['foot']] == 'CG')
     cell = (reference, 'adaptive')
     profiles = hotspot_profiles(sorted({source for source, _ in REAL_INSERTED}), sorted({depth for _, depth in REAL_INSERTED}))
-    real_dir(reference).mkdir(exist_ok=True)
-    controls = np.where(pairs['group'] == 'CG')[0]
+    real_dir(reference, seed).mkdir(exist_ok=True)
+    controls = np.where(pairs['group'] == 'CG')[0][:limit]
     for fo in np.unique(null['fold'][controls]):
         nets = load_nets(EXPERIMENTS / 'stage1/nets_student_t', fo, SEEDS, 'student_t', device, [reference])[reference]
         for i in controls[null['fold'][controls] == fo]:
@@ -109,9 +111,10 @@ def real_insertion(reference, device):
             at = {key: v[k] for key, v in at_all.items()}
             mask, ref_mask, (row_cm, col_cm) = pairs['mask'][i], pairs['ref_mask'][i], scale[i]
             region = alarm_region(mask, ref_mask, EROSION_PX)
-            z_real = {}
+            z_real, centre_of = {}, {}
             for s, site in enumerate(HS['sites']):
-                centre = site_centre(site, region, row_cm, col_cm, np.random.default_rng([SEED, i, s]))
+                centre = site_centre(site, region, row_cm, col_cm, np.random.default_rng([seed, i, s]))
+                centre_of[f'centre_{site}'] = np.array(centre)
                 for source, depth in REAL_INSERTED:
                     h = unit_shape(centre, source, depth, HS['site_layers'][site], row_cm, col_cm, mask, profiles)
                     by_amplitude = []
@@ -122,7 +125,7 @@ def real_insertion(reference, device):
                         pred = {f'{reference}_{q}': np.stack([p[n] for p in per_net], 1) for n, q in enumerate(['mean', 'var', 'df'])}
                         by_amplitude.append(zscore(fit, cell, null['target'][k] + amplitude * h[centres[:, 0], centres[:, 1]], pred, at))
                     z_real[f'{site}_{source:g}_{depth:g}'] = np.array(by_amplitude)
-            np.savez(real_dir(reference) / f'foot{i}.npz', **z_real)
+            np.savez(real_dir(reference, seed) / f'foot{i}.npz', **z_real, **centre_of)
             print('foot', i, 'inserted', flush=True)
 
 
@@ -247,10 +250,12 @@ if __name__ == '__main__':
     parser.add_argument('--device', default='cuda')
     parser.add_argument('--insertion', default='linear', choices=['linear', 'real'], help='how evaluate inserts hotspots')
     parser.add_argument('--template', default='forward', choices=TEMPLATE_VARIANTS, help="evaluate's template bank")
+    parser.add_argument('--seed', type=int, default=SEED, help="real: the hotspot positions' seed")
+    parser.add_argument('--limit', type=int, default=None, help='real: first n control feet only (smoke test)')
     args = parser.parse_args()
     if args.step == 'cache':
         cache(args.reference, args.device)
     elif args.step == 'real':
-        real_insertion(args.reference, args.device)
+        real_insertion(args.reference, args.device, args.seed, args.limit)
     else:
         evaluate(args.reference, args.insertion, args.template)

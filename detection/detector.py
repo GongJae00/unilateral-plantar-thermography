@@ -12,12 +12,14 @@ larger at each lattice point of the alarm region.
 Thresholds come from the peaks of the fused map on hotspot-free feet; the MDA and its subject bootstrap are those of
 detection.mda (seed 20261004). The U-Net values under insertion are the stored zone maxima of real insertion
 (detection.insert) and, for the forward-model evidence, the real-insertion z of every hole (mechanism.forward_filter
-real, or lab runs at other positions); a target-only hotspot adds A h to the left-right difference exactly.
+real, with --seed for another insertion set's positions); a target-only hotspot adds A h to the left-right difference
+exactly.
 
     python -m detection.detector two_foot --insertions $S5/insertions_CG_seed2.csv --out $S5/detector_two_foot_seed2.csv
     python -m detection.detector two_foot --insertions $S5/insertions_DM.csv --threshold-group DM --out $S5/detector_two_foot_DM_dmthr.csv
     python -m detection.detector two_foot --insertions $S5/insertions_bilateral_CG.csv --insertion-mode bilateral --out $S5/detector_two_foot_bilateral.csv
     python -m detection.detector one_foot --real $S5/forward_filter_c_real --insertions $S5/insertions_CG.csv --out $S5/detector_one_foot_CG.csv
+    python -m detection.detector one_foot --real $S5/forward_filter_c_real_seed20261005 --insertions $S5/insertions_CG_seed2.csv --out $S5/detector_one_foot_seed2.csv
     python -m detection.detector alarm_rates --out $S5/detector_alarm_rates.csv
     python -m detection.detector example    # one foot's maps for the detector figure
 """
