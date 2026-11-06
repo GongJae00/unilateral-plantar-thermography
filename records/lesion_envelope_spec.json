@@ -16,5 +16,9 @@
     "framing_rule": "Decided on the clinic-visit, not-threshold-selected tag where one exists; otherwise the report states that the check covers privileged moments only. If at least half of those lesions' converted peaks lie in the 1.2-3.2 °C band, the abstract states the expected gain per 100 lesions. If most lie above 3.2 °C, the paper places the gain on small or early lesions caught before their maximum and states the share of reported lesions it changes. If most lie below 1.2 °C, neither detector finds them, and the paper says so. This sets the framing and is reported to the next rating; it is not a stop rule by itself.",
     "pattern_rule": "If the counted sources describe a third or more of pre-ulcerative sites as focal on wider regional warmth or as diffuse, claim 3 is not extended to them until the explore probes of the round (a peak on a 6-8 cm raised region; a uniform one-foot offset and a forefoot plateau; LOG, Next) read; both references read a lesion against its own surround, the comparator does not, so the sign of the gain there is open.",
     "code": "lab/lesion_envelope.py fa396a17d677562e05bbbc60f4037823b6772d64e016a55ca908814a1d7fd8be; lab/lesion_envelope_catch_dm.csv f4cfd71f0ae8411f2aa49a5baaeda0424d3487c5cbedcbb658d53e8c4e185c21; lab/lesion_envelope_inserted.txt 7a63a2f7c10396727d9f41976f4d86fe03d4ba4469742b883552a172531b4e8e; "
+  },
+  "addendum_2": {
+    "when": "2026-11-07 06:16, before any lesion source is read.",
+    "readout_by_width": "Where a source gives an extent, its converted peaks are also read through the width-matched catch curves (lab/lesion_envelope_catch_dm.csv, the source width whose half-maximum diameter is nearest the lesion's extent) beside the all-widths curves."
   }
 }
