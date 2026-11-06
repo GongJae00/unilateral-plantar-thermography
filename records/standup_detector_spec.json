@@ -21,5 +21,11 @@
     "added_predictions": "(b) calibrated_max minus sum_adaptive at worst width above 0 at the rule's share (INAOE diabetic +0.29 [+0.16, +0.58]). (d) the sum's threshold over the pooled plus learned thresholds between 0.85 and 0.93 at the rule's share (INAOE diabetic 0.887), with the spatial factor (sum threshold over the k-th largest of pooled plus learned image peaks; INAOE 0.924) below 1 by more than the image-rank factor (k-th largest of pooled plus learned image peaks over the two thresholds added; INAOE 0.960) in logs. The two new sums: no direction predicted; reported whatever they show.",
     "rule": "No detector chosen by ranking variants on INAOE enters this spec after this addendum.",
     "code": "lab/standup_detector.py sha256 84f7b91b17d2e650fe5ede2a535e7240ea2e62d2bb05fe6c6eb7742cd2a1a742, lab/branch_sum.py ec331d33a9c123d447e5dc68f7628b8678a16720193d6e4558e8665d07b29767 (adds target_sums and add_target_sums; the existing detectors' computation unchanged), lab/real_insertion_standup.py unchanged; copies and SHA256SUMS_addendum1 in standup_detector_2026-11-07/."
+  },
+  "addendum_2026-11-07_2": {
+    "when": "2026-11-07 05:17, before any STANDUP insertion output was read.",
+    "change": "lab/real_insertion_standup.py skips a site whose jitter disc (site_jitter_cm around the nominal position, to each pixel's nearest edge) holds no alarm-region pixel, since detection.insert.site_centre redraws until it lands in the region and never ends there. The first run stalled at foot 90 for this reason (04:56-05:16) and was stopped; the resumed run keeps the 18 feet already written, none of which has an unreachable site, and every reachable site draws from the same seeded stream as before.",
+    "effect": "8 of the 485 (foot, site) insertions on the 97 inserted feet are skipped: hallux on feet 3, 33, 66, 69, 90, 210, 249 and MTH1 on foot 69 (23 of the 1450 over all 290 feet). The scorer already skips a site with no stored centre, so the analysis is otherwise unchanged; the report states the skipped sites.",
+    "code": "lab/real_insertion_standup.py sha256 4dc63f4a16abe325fecbe1c4c0a5c6c2c5f4bdda316f94db5797add4eaae911e; the other two unchanged from addendum 1; SHA256SUMS_addendum2 in standup_detector_2026-11-07/."
   }
 }
