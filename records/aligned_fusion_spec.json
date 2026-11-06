@@ -1,0 +1,19 @@
+{
+  "status": "frozen 2026-11-06 11:55 KST after exploring fusion variants on the primary insertions only (union, fixed offsets 0.25 / 0.5 / 1.0, aligned, split budget, 3 cm footprint only, at tolerances 0.15 and 0.35 cm), before any of the sets below was scored with it. New positions a and b reuse the 45 control subjects whose hotspot-free peaks set the thresholds and the offset, so they test new positions, not new subjects; the diabetic backgrounds are the only feet the rule never saw.",
+  "question": "Does a fused detector whose two branches are aligned to alarm at the same height keep the better of the left-right and learned references at every width, removing the 3 cm cost of the plain maximum (P4 of pooled_contrast_spec)?",
+  "aligned_fusion": "max(P, L - c): P is the pooled left-right contrast evidence at tolerance 0.35 cm (pooled_contrast_spec), L the two-foot U-Net's learned z (largest over hole radii); c is the threshold of L alone minus the threshold of P alone at 0.5 false peaks per foot on the 90 hotspot-free control feet (0.802 on these data). Peaks, alarm region and thresholds as in detection.detector; the fused map's own threshold is set at 0.5 false peaks per foot as for every detector.",
+  "choice": "Tolerance 0.35 cm: the aligned rule's lower worst-width MDA on the primary insertions (1.79 against 1.86 at 0.15). The fixed offset 1.0 at 0.35 cm had a slightly lower worst width (1.78) but was picked from a grid by MDA; the aligned offset comes from hotspot-free peaks alone.",
+  "primary_explore": "MDA 1.79 / 1.74 / 1.74 degC at 1 / 2 / 3 cm; minus pooled 0.35: -0.45 [-0.67, -0.30] / 0.00 [-0.13, 0.11] / +0.12 [-0.01, 0.25]; minus d_learned: -0.17 [-0.39, 0.08] / -0.55 / -1.02; worst width minus pooled 0.35: -0.45 [-0.64, -0.30]. Diversity control max(d_learned, c_learned) minus d_learned: -0.04 / -0.04 / +0.06, none resolved (lab/fusion_probe_primary.csv, 200 resamples).",
+  "insertion_sets": {
+    "new_positions_a": "s5/insertions_CG_seed2.csv, thresholds on control feet",
+    "new_positions_b": "s5/insertions_CG_seed3.csv, thresholds on control feet",
+    "diabetic_backgrounds": "s5/insertions_DM.csv, thresholds on control feet (realized alarm rates differ by detector) and, separately, on diabetic feet"
+  },
+  "endpoint": "MDA at 0.5 false peaks per foot, 3 mm sources of 1, 2, 3 cm; subject bootstrap (seed 20261004, 200 resamples, the first 200 draws of the stored detector runs, so differences against their tolerant rule pair resample by resample); worst width = the largest MDA over the three widths in each resample.",
+  "predictions": {
+    "A1": "On a and b, the aligned fusion is within 0.15 degC of the better of pooled 0.35 and d_learned at every width (point estimate), and its 3 cm cost against pooled 0.35 is smaller than the plain union's.",
+    "A2": "On a and b, its worst-width MDA is lower than pooled 0.35's, d_learned's and the tolerant rule's at 0.55 cm, each interval clear of zero.",
+    "A3": "On diabetic backgrounds with diabetic-feet thresholds, its worst-width MDA is no higher than the better branch's worst width (interval includes or favours it)."
+  },
+  "reading": "A1 and A2 holding on a and b make the aligned fusion the detector the paper reports, with a and b described as new positions on the same subjects; A3 decides whether that holds on subjects the rule never saw. A1 failing leaves the fused detector as an observation, as P4 did."
+}
