@@ -9,6 +9,7 @@ rebuild_inaoe), which moves some of their values by one ulp; so each stored valu
 or that parser's reading of it. The readout columns of rows.csv (six_site, tolerant, smoothed, six_offset, one_range)
 belong to the comparison stage and are not built here.
 """
+import json
 import os
 import multiprocessing
 from pathlib import Path
@@ -126,3 +127,52 @@ def test_warming_stays_on_tissue(targets):
     h, _, cooling, valid_share, _ = lesion_field(spec, temp, mask, valid, centre, HS['site_layers'].get('toes2_5', 'forefoot'), pixel_mm, rng)
     assert h.max() == 1.0 and not h[~valid].any() and not cooling[~valid].any()
     assert 0 < valid_share <= 1
+
+
+KINDS = json.loads(Path('configs/lesion_kinds.json').read_text())
+
+
+def test_without_kinds_a_lesion_has_no_kind():
+    assert 'kind' not in lesion_spec('MTH1', np.random.default_rng(3))
+
+
+def test_each_kind_follows_its_laws(monkeypatch):
+    monkeypatch.setitem(CONFIG, 'kinds', KINDS['kinds'])
+    seen = {}
+    for seed in range(400):
+        zone = ['MTH1', 'hallux', 'heel', 'toes2_5'][seed % 4]
+        spec = lesion_spec(zone, np.random.default_rng(seed))
+        seen.setdefault(spec['kind'], []).append((zone, spec))
+    assert set(seen) == set(KINDS['kinds'])
+    assert min(len(v) for v in seen.values()) > 50                       # equally likely kinds
+    for kind, drawn in seen.items():
+        law = KINDS['kinds'][kind]
+        for zone, spec in drawn:
+            toe = zone in ('hallux', 'toes2_5')
+            if kind == 'focal':
+                assert not toe or spec['field_ratio'] == 0
+                assert zone != 'hallux' or law['hallux_diameter_cm'][0] <= spec['diameter_cm'] <= law['hallux_diameter_cm'][1]
+                continue
+            low, high = law['toe_diameter_cm' if toe and 'toe_diameter_cm' in law else 'diameter_cm']
+            assert low <= spec['diameter_cm'] <= high and spec['field_ratio'] == 0
+            if 'depth_mm' in law:
+                assert law['depth_mm'][0] <= spec['depth_mm'] <= law['depth_mm'][1] and spec['depth_class'] == 'dermal'
+                assert spec['thick_mm'] <= 2 * spec['depth_mm'] - 0.6
+
+
+def test_kind_sources_have_their_shape(monkeypatch):
+    """A ring's source is empty at its centre and peaks on its radius; a diffuse source is flat inside half its radius;
+    separate spots lie further from the first than their own width."""
+    from lesions.field import DX_M, N_FINE, lobes
+    monkeypatch.setitem(CONFIG, 'kinds', KINDS['kinds'])
+    centre = N_FINE // 2
+    base = dict(orientation=0.0, aspect=1.0, roughness=0.0, rough_scale_cm=0.3, lobe_spread=0.6, n_lobes=1)
+    ring = lobes(base | dict(kind='ring', diameter_cm=2.0, ring_width_cm=0.4), np.random.default_rng(0))
+    assert ring[centre, centre] < 0.01 and ring[centre, centre + int(0.01 / DX_M)] == pytest.approx(1.0, abs=0.01)
+    diffuse = lobes(base | dict(kind='diffuse', diameter_cm=6.0), np.random.default_rng(0))
+    assert diffuse[centre, centre + int(0.015 / DX_M)] > 0.95 and diffuse[centre, centre + int(0.03 / DX_M)] == pytest.approx(0.5, abs=0.02)
+    spots = lobes(base | dict(kind='multifocal', diameter_cm=1.0, n_lobes=3), np.random.default_rng(0))
+    peaks = np.argwhere((spots == ndimage.maximum_filter(spots, 15)) & (spots > 0.5))
+    assert len(peaks) == 3
+    distances = np.hypot(*(peaks - [centre, centre]).T) * DX_M / 0.005
+    assert sorted(distances)[1] >= KINDS['kinds']['multifocal']['distance_radii'][0] - 0.1

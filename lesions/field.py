@@ -6,6 +6,9 @@ transfer depends only on |k|, so any in-plane source is a 2-D FFT times that tra
 has a physical cause:
 - shape: one to three anisotropic lobes per lesion, oriented by the zone's anatomy, with an irregular boundary from a
   smoothed random field; equivalent diameter and depth drawn per lesion (lesion_spec, configs/lesions.json);
+- kind: with configs/lesion_kinds.json laid over the configuration (lesions/build.py --kinds), a lesion is focal as
+  above, or a diffuse area, a band, separate spots or a ring (lesion_kind), since real warm areas are not all round
+  spots; without it every lesion is focal, as the tables of lesion_v3_reading were built;
 - inflammation as perfusion: a rise dw in the lesion volume adds the source dw rho_b c_b (T_art - T(x, y, z)), first
   order in dw, so tissue further below arterial temperature, such as a cool toe, warms more for the same inflammation.
   T below the skin follows the 1-D layered deficit profile scaled by each point's observed skin deficit T_art - T_skin;
@@ -66,6 +69,41 @@ def lesion_spec(zone, rng):
     spec['field_diameter_cm'] = rng.uniform(*field['diameter_cm'])
     spec['field_offset_cm'] = rng.normal(0, field['offset_sd_fraction'] * spec['field_diameter_cm'] / 2, 2)
     spec['field_ratio'] = rng.uniform(*field['surface_ratio']) if present else 0.0
+    return lesion_kind(spec, zone, np.random.default_rng(rng.integers(2 ** 63))) if 'kinds' in CONFIG else spec
+
+
+def lesion_kind(spec, zone, rng):
+    """The lesion as one of the kinds of configs/lesion_kinds.json, each equally likely, with the kind's own shape laws
+    in place of the focal draw's; depth, callus and the rest stay as drawn unless the kind sets them.
+      focal       the draw above; on a toe without a preferred direction or a warm field, since a toe is warm from edge
+                  to edge, and on the hallux no wider than the toe
+      diffuse     one flat-topped dermal warm area several cm across
+      band        a streak, across the foot at the metatarsal heads and in any direction elsewhere
+      multifocal  two or three dermal spots, each further from the first than they are wide
+      ring        a dermal annulus of callus size; conduction fills its centre, so the skin shows a plateau with a dip"""
+    kinds = CONFIG['kinds']
+    kind = spec['kind'] = str(rng.choice(list(kinds)))
+    law, toe = kinds[kind], zone in ('hallux', 'toes2_5')
+    log_uniform = lambda low, high: float(np.exp(rng.uniform(np.log(low), np.log(high))))
+    if kind == 'focal':
+        if toe:
+            spec |= dict(orientation=rng.uniform(0, np.pi), aspect=rng.uniform(*law['toe_aspect']), field_ratio=0.0)
+        if zone == 'hallux':
+            spec['diameter_cm'] = log_uniform(*law['hallux_diameter_cm'])
+        return spec
+    spec |= dict(field_ratio=0.0, n_lobes=1, roughness=spec['roughness'] if kind == 'band' else 0.0, diameter_cm=rng.uniform(*law['toe_diameter_cm' if toe and 'toe_diameter_cm' in law else 'diameter_cm']))
+    if kind == 'diffuse':
+        spec['aspect'] = rng.uniform(*law['aspect'])
+    elif kind == 'band':
+        spec |= dict(aspect=rng.uniform(*law['aspect']),
+                     orientation=rng.normal(np.pi / 2, law['across_sd_rad']) if zone.startswith('MTH') else rng.uniform(0, np.pi))
+    elif kind == 'multifocal':
+        spec |= dict(aspect=1.0, n_lobes=int(rng.integers(law['spots'][0], law['spots'][1] + 1)))
+    elif kind == 'ring':
+        spec |= dict(aspect=1.0, ring_width_cm=rng.uniform(*law['width_cm']))
+    if 'depth_mm' in law:
+        spec |= dict(depth_mm=rng.uniform(*law['depth_mm']), depth_class='dermal')
+        spec['thick_mm'] = min(spec['thick_mm'], 2 * spec['depth_mm'] - 0.6)
     return spec
 
 
@@ -140,9 +178,26 @@ def callus_cooling(layers, callus_mm, skin_temp, h=H.H_SURFACE):
 
 
 def lobes(spec, rng):
-    """In-plane source shape on the fine plane: 1-3 anisotropic Gaussian lobes and an irregular boundary. Diameter in
-    cm is the equivalent half-maximum diameter; orientation 0 runs along the foot; the lobe spread is a fraction of it."""
+    """In-plane source shape on the fine plane, peak 1: for a focal lesion or a band, 1-3 anisotropic Gaussian lobes and an
+    irregular boundary; for the other kinds of lesion_kind, a flat-topped area, separate round spots, or an annulus.
+    Diameter in cm is the equivalent half-maximum diameter (a ring's, that of its ridge); orientation 0 runs along the
+    foot; the lobe spread is a fraction of the radius."""
     radius = spec['diameter_cm'] / 200
+    kind = spec.get('kind', 'focal')
+    if kind in ('diffuse', 'ring'):
+        theta = spec['orientation']
+        u, v = X_ROW * np.cos(theta) + X_COL * np.sin(theta), -X_ROW * np.sin(theta) + X_COL * np.cos(theta)
+        r = np.hypot(u / np.sqrt(spec['aspect']), v * np.sqrt(spec['aspect']))
+        if kind == 'diffuse':
+            return np.exp(-np.log(2) * (r / radius) ** 4)          # flat top, half maximum at the radius
+        return np.exp(-0.5 * ((r - radius) / (spec['ring_width_cm'] / 100 / 2.355)) ** 2)
+    if kind == 'multifocal':
+        law, field = CONFIG['kinds']['multifocal'], np.zeros((N_FINE, N_FINE))
+        for j in range(spec['n_lobes']):
+            distance, angle = (0.0, 0.0) if j == 0 else (rng.uniform(*law['distance_radii']) * radius, rng.uniform(0, 2 * np.pi))
+            a, b = X_ROW - distance * np.cos(angle), X_COL - distance * np.sin(angle)
+            field += (1.0 if j == 0 else rng.uniform(*law['weight'])) * np.exp(-0.5 * (a ** 2 + b ** 2) / (radius / 1.1774) ** 2)
+        return field / field.max()
     s_major = radius * np.sqrt(spec['aspect']) / 1.1774          # half-maximum radius -> sigma
     s_minor = radius / np.sqrt(spec['aspect']) / 1.1774
     field = np.zeros((N_FINE, N_FINE))

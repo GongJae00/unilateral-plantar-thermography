@@ -12,13 +12,14 @@ written by layer/cells.py), the stored pair's cell size kept. External: the foot
 whose outlines agree (data.external) is the target on its consensus outline; the lesion-free cells of both feet on
 the consensus and the given outlines are kept too, each foot as a target against the other.
 
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python lesions/build.py --out <dir> [--workers 16]
+    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python lesions/build.py --out <dir> [--workers 16] [--kinds configs/lesion_kinds.json]
 Outputs in <dir>: rows.csv, one row per read (read 'free' or 'lesion'; cache_row its row in the foot's cache), with the
 lesion's zone, k, draws used, parameters, dw_per_degc, valid_share, fine_edge_share, centre, cell peak and zone size;
 cache/<dataset>_<foot>.npz, the reads' cells (temp, mask, zone, cm, ref) and the other feet they are read against
 (ref_temp, ref_mask); excluded.csv, the captures left out. The comparison stage reads the rules and the nets on them.
 """
 import argparse
+import json
 from itertools import groupby
 from multiprocessing import Pool
 from operator import itemgetter
@@ -140,6 +141,13 @@ def external_capture(foot, capture, cache):
     return rows + more
 
 
+def with_kinds(overlay):
+    """configs/lesion_kinds.json laid over the configuration, in this process (the parent and each worker call it)."""
+    CONFIG.update(overlay)
+    if 'kinds' in overlay and 'kind' not in SPEC_FIELDS:
+        SPEC_FIELDS.append('kind')
+
+
 def job(item):
     return (inaoe_foot if item[0] == 'INAOE' else external_capture)(*item[1:])
 
@@ -148,7 +156,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--workers', type=int, default=16)
+    parser.add_argument('--kinds', type=Path, help='configs/lesion_kinds.json: lesion kinds and their amplitudes over configs/lesions.json')
     a = parser.parse_args()
+    overlay = json.loads(a.kinds.read_text()) if a.kinds else {}
+    with_kinds(overlay)
     cache = a.out / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
 
@@ -157,7 +168,7 @@ if __name__ == '__main__':
              for i in np.where(pairs['group'] == 'DM')[0]]
     external = (('external', foot, capture, cache) for _, group in groupby(captures(), itemgetter('dataset'))
                 for foot, capture in enumerate(group))
-    with Pool(a.workers, maxtasksperchild=8) as pool:
+    with Pool(a.workers, maxtasksperchild=8, initializer=with_kinds, initargs=(overlay,)) as pool:
         table = pd.DataFrame([r for part in pool.imap_unordered(job, [*external, *inaoe]) for r in part])
     table[table.read == 'excluded'].to_csv(a.out / 'excluded.csv', index=False)
     table[table.read != 'excluded'].to_csv(a.out / 'rows.csv', index=False)
