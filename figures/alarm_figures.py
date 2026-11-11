@@ -27,8 +27,8 @@ plt.rcParams.update({'font.family': 'Malgun Gothic', 'axes.unicode_minus': False
 NAMES = {'literal': '6점 규칙 2.2 °C', 'matched': '6점 규칙 (경보 빈도 맞춤)', 'offset': '6점 규칙 (발 평균 차 제거)',
          'tolerant': '전체 픽셀 규칙 (어긋남 허용)', 'anatomic': '6점 규칙 (해부학 위치)', 'anatomic_literal': '6점 규칙 (해부학 위치, 2.2 °C)',
          'final': '제안 방법'}
-ZONES_KO = {'hallux': '엄지', 'toes2_5': '2~5 발가락', 'MTH1': '1번 머리', 'MTH2': '2번 머리', 'MTH3_4': '3~4번 머리',
-            'MTH5': '5번 머리', 'midfoot_central': '발 중간', 'midfoot_lateral': '발 중간 바깥', 'heel': '뒤꿈치'}
+ZONES_KO = {'hallux': '엄지발가락', 'toes2_5': '제2–5\n발가락', 'MTH1': '제1\n중족골두', 'MTH2': '제2\n중족골두', 'MTH3_4': '제3–4\n중족골두',
+            'MTH5': '제5\n중족골두', 'midfoot_central': '중족부\n중앙', 'midfoot_lateral': '중족부\n외측', 'heel': '발뒤꿈치'}
 
 
 RULE, ALARM, FAINT = '0.55', '#b5371f', '0.8'     # the rule in grey, the alarm in one accent colour
