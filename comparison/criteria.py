@@ -29,7 +29,7 @@ rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<fold
     PYTHONPATH=. uv run python -m alarm.score --recipe two_foot --tables <dir>
     PYTHONPATH=. uv run python -m alarm.score --recipe one_foot --tables <dir>
     PYTHONPATH=. uv run python comparison/sessions.py --tables <dir>
-    PYTHONPATH=. uv run python -m comparison.criteria --tables <dir>
+    PYTHONPATH=. uv run python -m comparison.criteria --tables <dir> [--kinds <dir built with lesions/build.py --kinds and scored the same way>]
     PYTHONPATH=. uv run python -m figures.alarm_figures
 The default <dir> holds lesion_v3's reads (lab/lesion_v3.py; lesions/build.py reproduces them) with the rule statistics
 and net readouts over the layer's reading region.
@@ -53,6 +53,7 @@ SHARE = CONFIG['alarm_share']
 TOE_SHARE = {'final': CONFIG['two_foot']['toe_share'], 'one_net': CONFIG['one_foot']['toe_share']}   # each net's toe share of the units
 NETS = {name: Path(CONFIG[name]['nets']).parent.name for name in ['two_foot', 'one_foot']}
 TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3_reading'
+KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds'
 RESULTS = Path('results/alarm.json')
 
 AMPLITUDE = 2.0          # degC, the peak rise the criteria read
@@ -365,6 +366,23 @@ def toe_budget(table):
     return out
 
 
+def lesion_kinds(directory):
+    """The generator stress: both nets against their rules on tables built with lesions/build.py --kinds, by lesion
+    kind, at +AMPLITUDE degC and at the largest rise built; thresholds from these tables' own lesion-free INAOE feet."""
+    table = tables(directory)
+    free = free_units(table, 'INAOE')
+    out = {}
+    for amplitude in [AMPLITUDE, float(table.amplitude.max())]:
+        lesions = lesion_reads(table, 'INAOE', amplitude)
+        toes = lesions.zone.isin(['hallux', 'toes2_5'])
+        groups = {'all': np.ones(len(lesions), bool), 'ulcer sites': ulcer_weights(lesions)}
+        for kind in sorted(lesions.kind.unique()):
+            groups |= {kind: (lesions.kind == kind).to_numpy(), f'{kind} toes': ((lesions.kind == kind) & toes).to_numpy()}
+        out[f'{amplitude:g}'] = dict(lesions=len(lesions), two_foot=comparison(free, lesions, lambda f: SHARE, groups, 'final', RULES),
+                                     one_foot=comparison(free, lesions, lambda f: SHARE, groups, 'one_net', ONE_FOOT_RULES))
+    return out
+
+
 def plain(value):
     """numpy scalars as Python numbers, for JSON."""
     if isinstance(value, dict):
@@ -374,10 +392,10 @@ def plain(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def criteria(directory):
+def criteria(directory, kinds=None):
     table = tables(directory)
     curve = catch_by_amplitude(table)
-    return plain(dict(nets=NETS, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
+    return plain((dict(lesion_kinds=lesion_kinds(kinds)) if kinds else {}) | dict(nets=NETS, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
                       in_source=in_source(table), C5=carried_over(table), C6=one_foot(table), C4=own_threshold(table),
                       catch_by_amplitude=curve, rises=rises(curve), share_dependence=share_dependence(table), toe_budget=toe_budget(table)))
 
@@ -385,8 +403,9 @@ def criteria(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--tables', type=Path, default=TABLES)
+    parser.add_argument('--kinds', type=Path, default=KINDS_TABLES, help='tables built with lesions/build.py --kinds, scored like --tables')
     a = parser.parse_args()
-    result = criteria(a.tables)
+    result = criteria(a.tables, a.kinds)
     RESULTS.write_text(json.dumps(result, indent=1) + '\n')
     s = result['in_source']
     print(f"C2 final {s['C2']['method']:.3f} vs {s['C2']['rule']} {s['C2']['best']:.3f}: {s['C2']['gap']:+.3f} [{s['C2']['low']:+.3f}, {s['C2']['high']:+.3f}]")
