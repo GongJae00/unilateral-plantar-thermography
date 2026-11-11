@@ -1,0 +1,17 @@
+{
+  "seed": 20261111,
+  "dataset_codes": {"INAOE": 0, "IAC": 1, "malh12": 2},
+  "lesions_per_zone": 2,
+  "amplitudes_c": [1.0, 1.5, 2.0, 3.0, 4.0],
+  "diameter_cm": {"hallux": [0.8, 4.0], "toes2_5": [0.6, 1.5], "MTH1": [0.8, 4.0], "MTH2": [0.8, 4.0], "MTH3_4": [0.8, 4.0],
+                  "MTH5": [0.8, 4.0], "midfoot_central": [1.5, 5.0], "midfoot_lateral": [1.0, 4.0], "heel": [1.0, 5.0]},
+  "deep_top_mm": {"hallux": 6.0, "toes2_5": 4.0, "MTH1": 6.0, "MTH2": 6.0, "MTH3_4": 6.0,
+                  "MTH5": 6.0, "midfoot_central": 6.0, "midfoot_lateral": 6.0, "heel": 10.0},
+  "callus": {
+    "p": {"hallux": 0.5, "toes2_5": 0.3, "MTH1": 0.5, "MTH2": 0.5, "MTH3_4": 0.5,
+          "MTH5": 0.5, "midfoot_central": 0.5, "midfoot_lateral": 0.3, "heel": 0.3},
+    "thickness_mm": [0.5, 2.0],
+    "diameter_cm": [1.5, 3.0]
+  },
+  "warm_field": {"p": 0.5, "diameter_cm": [4.0, 8.0], "offset_sd_fraction": 0.25, "surface_ratio": [0.2, 0.6]}
+}

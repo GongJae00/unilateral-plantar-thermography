@@ -63,7 +63,9 @@ def trimmed_outline(temp, mask, pixel_mm):
     return ndimage.binary_fill_holes(keep)[2 * band:-2 * band, 2 * band:-2 * band]
 
 
-def reliability(temp, outline, pixel_mm):
+def reliability(temp, outline, pixel_mm, gate_drop_c=GATE_DROP_C):
+    """gate_drop_c: the layer reads at GATE_DROP_C; lesion placement reads at 0, which also cuts a toe a little colder
+    than its surround (lesions/placement.py)."""
     inside = np.clip(ndimage.distance_transform_edt(outline) * pixel_mm / EDGE_MM, 0, 1)
 
     gradient = np.hypot(*np.gradient(ndimage.gaussian_filter(temp, 1)))          # smoothed over one pixel
@@ -72,7 +74,7 @@ def reliability(temp, outline, pixel_mm):
     sigma = SURROUND_MM / pixel_mm
     surround = (ndimage.gaussian_filter(np.where(outline, temp, 0), sigma)
                 / np.maximum(ndimage.gaussian_filter(outline.astype(float), sigma), 1e-6))
-    return inside * ~(steep & (temp < surround - GATE_DROP_C))
+    return inside * ~(steep & (temp < surround - gate_drop_c))
 
 
 def cell_temperatures(temp, outline, pixel_mm, cells):
