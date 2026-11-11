@@ -1,0 +1,19 @@
+{
+  "alarm_share": 0.3197,
+  "toe_share": 0.12,
+  "two_foot": {
+    "nets": "experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/layer_net_toe_tolerant/layer",
+    "other_foot": "toe_tolerant",
+    "toe_window": 5,
+    "camera_augmentation": false,
+    "steps": 6000,
+    "seeds": [0, 1, 2]
+  },
+  "one_foot": {
+    "nets": "experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/layer_net_pop_ref_camera_aug/layer",
+    "other_foot": "population",
+    "camera_augmentation": true,
+    "steps": 6000,
+    "seeds": [0, 1, 2]
+  }
+}

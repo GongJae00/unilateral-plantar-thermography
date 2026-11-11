@@ -1,0 +1,119 @@
+"""The learned alarm on the measurement layer's cells. A U-Net reads the target foot's cells and a reference for them,
+and returns at every cell the rise in degC it attributes to a hotspot, scaled by its own spread on held-out lesion-free
+feet. A foot alarms when the largest output over its toe rows, or over the rest of its alarm region, reaches that
+output's threshold (alarm/thresholds.py): the toe cells are noisier and would otherwise raise the one threshold every
+site shares (N150, N151).
+
+The reference is a recipe's choice (configs/alarm.json, 'other_foot'):
+  plain         the other foot on the same cells, as layer.cells.net_inputs gives it;
+  toe_tolerant  the same, but in the toe rows the other foot is read as its warmest valid cell within a toe_window wide
+                square, because the layer does not resolve single toes and a toe is compared with the other foot's
+                toe wherever the atlas put it (N157, N158);
+  zeroed        no other foot: its two planes are zero, for a patient with one foot (N155);
+  population    no other foot: its planes hold, per cell, the mean and SD of the deviation from the foot's own mean over
+                the training folds' INAOE feet, inside the target's own valid cells (N172).
+Without the other foot the alarm region is the target's own eroded cells; with it, the cells both feet cover.
+"""
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from detection.alarms import EROSION_PX, alarm_region
+from layer.cells import net_inputs
+from reference.unet import UNet
+
+TOE_ROWS = 32               # atlas rows of the toes (row 0 at the toe tip; a quarter of the 128 rows)
+OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
+READS_OTHER_FOOT = {'plain', 'toe_tolerant'}
+POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
+SEEDS = [0, 1, 2]
+WIDTH = 16
+
+
+def toe_tolerant(planes, window):
+    """planes with the other foot read, in the toe rows, as its warmest valid cell within window x window cells, and
+    valid there wherever any cell of that window is."""
+    other, other_valid = planes[:, 2], planes[:, 3] > 0
+    warmest = F.max_pool2d(torch.where(other_valid, other, torch.full_like(other, -1e3))[:, None], window, stride=1, padding=window // 2)[:, 0]
+    near = F.max_pool2d(other_valid[:, None].float(), window, stride=1, padding=window // 2)[:, 0] > 0
+    toes = torch.zeros_like(other_valid)
+    toes[:, :TOE_ROWS] = True
+    planes[:, 2] = torch.where(toes & near, warmest, other) * torch.where(toes, near, other_valid)
+    planes[:, 3] = torch.where(toes, near, other_valid).float()
+    return planes
+
+
+def population_reference(temp, mask, device):
+    """(mean, SD) per cell of the deviation from each foot's own mean over the given feet' valid cells, zero on cells
+    fewer than POPULATION_MIN_FEET feet cover."""
+    temp = temp.astype(np.float64)
+    deviation = np.where(mask, temp - (temp * mask).sum((1, 2), keepdims=True) / mask.sum((1, 2), keepdims=True), np.nan)
+    covered = mask.sum(0) >= POPULATION_MIN_FEET
+    mean, sd = np.nan_to_num(np.nanmean(deviation, 0)), np.nan_to_num(np.nanstd(deviation, 0))
+    return tuple(torch.tensor(v * covered, dtype=torch.float32, device=device) for v in (mean, sd))
+
+
+def alarm_planes(temp, mask, ref_temp, ref_mask, row_cm, col_cm, recipe, population=None):
+    """The six input planes of a batch of pairs (tensors, batch first) under the recipe's reference."""
+    planes = net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm)
+    if recipe['other_foot'] == 'toe_tolerant':
+        return toe_tolerant(planes, recipe['toe_window'])
+    if recipe['other_foot'] == 'zeroed':
+        planes[:, OTHER_FOOT] = 0
+    if recipe['other_foot'] == 'population':
+        mean, sd = population
+        planes[:, 2], planes[:, 3] = mean * planes[:, 1], sd * planes[:, 1]
+    return planes
+
+
+def foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, recipe, population=None, device='cpu'):
+    """alarm_planes for a stack of reads of one target foot (numpy, n x cells) against one other foot and cell size."""
+    n = len(temp)
+    as_tensor = lambda v: torch.tensor(np.asarray(v, np.float32), device=device)
+    return alarm_planes(as_tensor(temp), as_tensor(mask).bool(), as_tensor(np.repeat(ref_temp[None], n, 0)), as_tensor(np.repeat(ref_mask[None], n, 0)).bool(),
+                        as_tensor(np.full(n, cell_cm[0])), as_tensor(np.full(n, cell_cm[1])), recipe, population)
+
+
+def load_nets(folder, fold, device):
+    """The seed nets of one fold in a weights folder: (net, scaling mean, scaling SD). The input width is read from the
+    first convolution."""
+    nets = []
+    for seed in SEEDS:
+        stored = torch.load(Path(folder) / f'net_fold{fold}_seed{seed}.pt', map_location=device, weights_only=False)
+        first = next(w for w in stored['weights'].values() if w.ndim == 4)
+        net = UNet(in_ch=first.shape[1], width=WIDTH, out_ch=1).to(device)
+        net.load_state_dict(stored['weights'])
+        nets.append((net.eval(), stored['mean'], stored['sd']))
+    return nets
+
+
+def predict(net, planes, chunk=128):
+    return torch.cat([net(planes[k:k + chunk])[0] for k in range(0, len(planes), chunk)])
+
+
+@torch.no_grad()
+def alarm_map(nets, planes):
+    """Seed-mean scaled output of nets on one stack of planes: (n, cells)."""
+    return np.mean([((predict(net, planes) - mean) / sd).cpu().numpy() for net, mean, sd in nets], 0)
+
+
+def fold_alarm_map(nets_by_fold, planes_by_fold):
+    """alarm_map with each fold's nets reading its own planes (the population reference of its training folds), the
+    folds weighted by their number of nets."""
+    maps = [(alarm_map(nets_by_fold[fold], planes), len(nets_by_fold[fold])) for fold, planes in planes_by_fold.items()]
+    return sum(m * k for m, k in maps) / sum(k for _, k in maps)
+
+
+def scored_region(mask, ref_mask, recipe):
+    return alarm_region(mask, ref_mask if recipe['other_foot'] in READS_OTHER_FOOT else mask, EROSION_PX)
+
+
+def toe_body(output, region, zone=None):
+    """The largest output over the toe rows and over the rest of the region (inside a lesion's zone when one is
+    given): the alarm's two statistics."""
+    toes = np.zeros_like(region)
+    toes[:TOE_ROWS] = True
+    keep = region if zone is None else region & zone
+    return output[keep & toes].max(initial=-np.inf), output[keep & ~toes].max(initial=-np.inf)
