@@ -124,7 +124,7 @@ Carried to the other cameras with INAOE's thresholds unchanged, the two-foot ala
 
 Neither camera is a held-out test of this table: the networks' training choices were made partly on their carried-over alarms, and the reading region and the toe share were set after both cameras' captures had been read.
 
-The one-foot network needs no second foot and no threshold set on the new camera: with INAOE's thresholds it alarms on 0.16 of IAC-TecMed's captures and 0.29 of malh12's sessions on the consensus outline. Before the regional field entered its training it alarmed on 0.45 of malh12's sessions.
+The one-foot network needs no second foot and no threshold set on the new camera: with INAOE's thresholds it alarms on 0.16 of IAC-TecMed's captures and 0.29 of malh12's sessions on the consensus outline. Before the regional field entered its training it alarmed on 0.45 of malh12's sessions. It also separates the other cameras' own lesions: with thresholds set on a random half of a camera's persons at the same 0.32 share and read on the other half, it finds 0.55 of the 2 °C lesions on IAC-TecMed and 0.51 on malh12, against 0.24 and 0.16 for the better one-foot rule, a lead of +0.31 [+0.15, +0.44] and +0.35 [+0.13, +0.54] over 200 splits (5th to 95th percentile; malh12 split by session).
 
 ## Records fixed before the analyses they govern
 
