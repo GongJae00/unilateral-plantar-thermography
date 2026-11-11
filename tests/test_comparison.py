@@ -1,4 +1,4 @@
-"""The comparison stage against its official run on the layer's reading region (2026-11-11, N194) and against the
+"""The comparison stage against its official run on the layer's reading region (2026-11-12, N221) and against the
 lab path it came from. The rule statistics read from the cached cells equal the run's rules.csv; read over the region
 the lab path used (every valid cell 2 inside the edge), they equal lesion_v3's stored columns (lab/final_check.py,
 N179: its build's rows.csv, anatomic.csv and one_atlas.csv). The nets' readouts equal the run's stored scores, and the
@@ -101,6 +101,14 @@ def test_rules_and_nets_read_the_same_cells():
     assert unread(['tolerant']).sum() > 0
 
 
+def test_lesion_free_units():
+    """malh12 is counted by session, each read on its first capture, one person per session; IAC by capture, 19 persons."""
+    t = C.tables(TABLES)
+    malh12, iac = C.free_units(t, 'malh12', 'consensus'), C.free_units(t, 'IAC', 'consensus')
+    assert (len(malh12), malh12.person.nunique()) == (31, 31)
+    assert (len(iac), iac.person.nunique()) == (75, 19)
+
+
 @pytest.fixture(scope='module')
 def result():
     return C.criteria(TABLES)
@@ -116,55 +124,55 @@ def interval(r):
 
 def test_thresholds(result):
     t = result['C5']['thresholds']
-    assert (rounded(t['six_site_matched']), rounded(t['final_toe']), rounded(t['final_body'])) == (1.892, 5.467, 5.079)
+    assert (rounded(t['six_site_matched']), rounded(t['final_toe']), rounded(t['final_body'])) == (1.892, 5.804, 5.157)
 
 
 def test_in_source(result):
     s = result['in_source']
     assert (s['lesions'], s['feet'], s['subjects']) == (4392, 244, 122)
     assert {d: rounded(v) for d, v in s['catch'].items()} == dict(literal=0.128, matched=0.182, offset=0.197, tolerant=0.322, anatomic=0.199,
-                                                                   anatomic_literal=0.172, final=0.572, smoothed=0.233)
+                                                                   anatomic_literal=0.172, final=0.593, smoothed=0.233)
     assert rounded(s['lesion_free_alarm']['literal']) == 0.279 and rounded(s['lesion_free_alarm']['anatomic_literal']) == 0.279
-    assert s['C2']['rule'] == 'tolerant' and interval(s['C2']) == (0.250, 0.098, 0.359)
-    assert s['C2 rule zones']['lesions'] == 2928 and interval(s['C2 rule zones']) == (0.260, 0.101, 0.355)
+    assert s['C2']['rule'] == 'tolerant' and interval(s['C2']) == (0.271, 0.173, 0.382)
+    assert s['C2 rule zones']['lesions'] == 2928 and interval(s['C2 rule zones']) == (0.279, 0.176, 0.384)
 
 
 def test_zones(result):
-    official = dict(hallux=('tolerant', 0.055, -0.033, 0.234), MTH1=('tolerant', 0.248, 0.059, 0.336), MTH3_4=('tolerant', 0.344, 0.111, 0.434),
-                    MTH5=('tolerant', 0.275, 0.105, 0.367), midfoot_lateral=('tolerant', 0.393, 0.156, 0.482), heel=('tolerant', 0.242, 0.059, 0.342),
-                    toes2_5=('tolerant', 0.041, -0.047, 0.191), midfoot_central=('tolerant', 0.375, 0.154, 0.504), MTH2=('tolerant', 0.279, 0.084, 0.416))
+    official = dict(hallux=('tolerant', 0.162, 0.074, 0.268), MTH1=('tolerant', 0.281, 0.135, 0.369), MTH3_4=('tolerant', 0.301, 0.168, 0.436),
+                    MTH5=('tolerant', 0.289, 0.162, 0.393), midfoot_lateral=('tolerant', 0.391, 0.256, 0.492), heel=('tolerant', 0.250, 0.119, 0.363),
+                    toes2_5=('tolerant', 0.076, 0.020, 0.184), midfoot_central=('tolerant', 0.379, 0.230, 0.525), MTH2=('tolerant', 0.311, 0.189, 0.441))
     c3 = result['in_source']['C3']
     assert {z: (c3[z]['rule'], *interval(c3[z])) for z in official} == official
 
 
 def test_departure(result):
     c8 = result['in_source']['C8']
-    assert interval(c8['far']) == (0.205, 0.073, 0.311) and rounded(c8['near']['gap']) == 0.279
-    assert (rounded(c8['far']['method']), rounded(c8['far']['best'])) == (0.520, 0.315)
+    assert interval(c8['far']) == (0.232, 0.133, 0.329) and rounded(c8['near']['gap']) == 0.296
+    assert (rounded(c8['far']['method']), rounded(c8['far']['best'])) == (0.547, 0.315)
     far = c8['far_lesions']
     assert (round(far['median_diameter_cm'], 2), round(far['median_aspect'], 2), round(far['share_with_lobes'], 2)) == (2.25, 1.72, 0.72)
 
 
 def test_carried_over(result):
-    official = {'IAC consensus': (75, 0.120, 0.120, 0.053), 'IAC given': (75, 0.133, 0.147, 0.040),
-                'malh12 consensus': (82, 0.146, 0.146, 0.146), 'malh12 given': (82, 0.183, 0.146, 0.146)}
+    official = {'IAC consensus': (75, 0.133, 0.120, 0.053), 'IAC given': (75, 0.213, 0.147, 0.040),
+                'malh12 consensus': (31, 0.226, 0.129, 0.129), 'malh12 given': (31, 0.258, 0.129, 0.129)}
     sites = result['C5']['sites']
     assert {s: (r['captures'], *(rounded(r['alarm'][d]) for d in ('final', 'matched', 'literal'))) for s, r in sites.items()} == official
     # transfer: means at 5 / 10 / 20 lesion-free captures, and the 5-95 % range at 10
-    means = {'IAC consensus': dict(final=(0.207, 0.197, 0.194), matched=(0.321, 0.316, 0.334), anatomic=(0.182, 0.168, 0.168)),
-             'IAC given': dict(final=(0.197, 0.186, 0.184), matched=(0.317, 0.301, 0.310), anatomic=(0.229, 0.208, 0.191)),
-             'malh12 consensus': dict(final=(0.246, 0.247, 0.249), matched=(0.319, 0.299, 0.288), anatomic=(0.209, 0.196, 0.185)),
-             'malh12 given': dict(final=(0.253, 0.249, 0.252), matched=(0.331, 0.313, 0.313), anatomic=(0.195, 0.185, 0.178))}
+    means = {'IAC consensus': dict(final=(0.186, 0.180, 0.183), matched=(0.321, 0.316, 0.334), anatomic=(0.182, 0.168, 0.168)),
+             'IAC given': dict(final=(0.195, 0.185, 0.184), matched=(0.317, 0.301, 0.310), anatomic=(0.229, 0.208, 0.191)),
+             'malh12 consensus': dict(final=(0.254, 0.260, 0.276), matched=(0.331, 0.340, 0.326), anatomic=(0.210, 0.215, 0.195)),
+             'malh12 given': dict(final=(0.262, 0.269, 0.271), matched=(0.337, 0.322, 0.302), anatomic=(0.206, 0.210, 0.204))}
     assert {s: {d: tuple(rounded(r['transfer'][d][n]['mean']) for n in ('5', '10', '20')) for d in C.TRANSFER} for s, r in sites.items()} == means
     t = sites['IAC consensus']['transfer']
-    assert [(rounded(t[d]['10']['p5']), rounded(t[d]['10']['p95'])) for d in C.TRANSFER] == [(0.092, 0.308), (0.092, 0.508), (0.046, 0.308)]
-    assert rounded(sites['malh12 consensus']['alarm']['anatomic']) == 0.146
+    assert [(rounded(t[d]['10']['p5']), rounded(t[d]['10']['p95'])) for d in C.TRANSFER] == [(0.092, 0.247), (0.092, 0.508), (0.046, 0.308)]
+    assert rounded(sites['malh12 consensus']['alarm']['anatomic']) == 0.129
 
 
 def test_carried_over_excess(result):
-    """The final alarm's carried-over excess over the matched rule, resampled by person (malh12 by capture)."""
-    official = {'IAC consensus': (19, 0.000, -0.133, 0.110), 'IAC given': (19, -0.013, -0.132, 0.095),
-                'malh12 consensus': (82, 0.000, -0.098, 0.098), 'malh12 given': (82, 0.037, -0.061, 0.134)}
+    """The final alarm's carried-over excess over the matched rule, resampled by person (malh12 by session)."""
+    official = {'IAC consensus': (19, 0.013, -0.120, 0.125), 'IAC given': (19, 0.067, -0.079, 0.222),
+                'malh12 consensus': (31, 0.097, -0.032, 0.226), 'malh12 given': (31, 0.129, 0.032, 0.258)}
     sites = result['C5']['sites']
     assert {s: (r['persons'], *(rounded(r['excess'][k]) for k in ('final_minus_matched', 'low', 'high'))) for s, r in sites.items()} == official
 
@@ -173,35 +181,35 @@ def test_ulcer_sites_and_rises(result):
     """The +2 degC lead weighted by incident ulcer site (Ledoux 2013), at the toe output's share of 0.24, and
     the peak rises at which the final alarm and the strongest rule find 0.5 and 0.9 of the lesions."""
     s = result['in_source']['ulcer sites']
-    assert s['rule'] == 'tolerant' and (rounded(s['method']), rounded(s['best'])) == (0.519, 0.359) and interval(s) == (0.160, 0.053, 0.277)
+    assert s['rule'] == 'tolerant' and (rounded(s['method']), rounded(s['best'])) == (0.569, 0.359) and interval(s) == (0.210, 0.134, 0.312)
     budget = result['toe_budget']
-    assert budget['toe_share'][-2] == 0.24 and interval(budget['ulcer_gap'][-2]) == (0.194, 0.051, 0.291)
+    assert budget['toe_share'][-2] == 0.24 and interval(budget['ulcer_gap'][-2]) == (0.217, 0.120, 0.331)
     assert {d: (round(r['0.5'], 2), round(r['0.9'], 2)) for d, r in result['rises'].items() if d in ('final', 'tolerant')} == \
-        dict(tolerant=(2.43, 3.87), final=(1.86, 3.25))
+        dict(tolerant=(2.43, 3.87), final=(1.82, 3.17))
 
 
 def test_share_dependence(result):
     """The +2 degC lead against the rules set at the share, at IAC's own share (0.067), malh12's (0.16) and the frozen one."""
     lead = {round(float(k), 3): interval(v['all']) for k, v in result['share_dependence'].items()}
-    assert (lead[0.067], lead[0.16], lead[0.32]) == ((0.067, -0.007, 0.210), (0.188, 0.065, 0.296), (0.250, 0.093, 0.358))
+    assert (lead[0.067], lead[0.16], lead[0.32]) == ((0.088, 0.007, 0.199), (0.236, 0.066, 0.341), (0.271, 0.169, 0.382))
 
 
 def test_one_foot(result):
     c6 = result['C6']
-    assert c6['catch']['rule'] == 'one_atlas' and (rounded(c6['catch']['method']), rounded(c6['catch']['best'])) == (0.564, 0.256)
-    assert interval(c6['catch']) == (0.308, 0.186, 0.365)
-    assert {s: rounded(a['alarm']) for s, a in c6['alarm'].items()} == {'IAC consensus': 0.187, 'IAC given': 0.107, 'malh12 consensus': 0.488,
-                                                                        'malh12 given': 0.537}
+    assert c6['catch']['rule'] == 'one_atlas' and (rounded(c6['catch']['method']), rounded(c6['catch']['best'])) == (0.574, 0.256)
+    assert interval(c6['catch']) == (0.317, 0.213, 0.368)
+    assert {s: rounded(a['alarm']) for s, a in c6['alarm'].items()} == {'IAC consensus': 0.160, 'IAC given': 0.133, 'malh12 consensus': 0.290,
+                                                                        'malh12 given': 0.323}
     assert not c6['passed']
 
 
 def test_own_threshold(result):
-    official = dict(IAC=(75, 19, 0.053, 'anatomic', 0.270, 0.140, 0.130, 0.067, 0.418, 0.351),
-                    malh12=(82, 82, 0.146, 'offset', 0.409, 0.154, 0.255, -0.109, 0.404, 0.513))
+    official = dict(IAC=(75, 19, 0.053, 'anatomic', 0.348, 0.140, 0.208, 0.156, 0.394, 0.238),
+                    malh12=(31, 31, 0.129, 'tolerant', 0.151, 0.138, 0.013, -0.038, 0.373, 0.410))
     c4 = result['C4']
     assert {d: (r['captures'], r['persons'], rounded(r['share']), r['rule'], rounded(r['method']), rounded(r['best']), *interval(r), rounded(r['width']))
             for d, r in c4.items()} == official
-    assert (c4['IAC']['passed'], c4['malh12']['passed']) == (False, True)
+    assert (c4['IAC']['passed'], c4['malh12']['passed']) == (True, False)
 
 
 def test_placement(result):
@@ -215,9 +223,9 @@ def test_placement(result):
 def test_catch_by_amplitude(result):
     """Three rows of the official table: every detector's catch."""
     columns = ['literal', 'matched', 'offset', 'tolerant', 'anatomic', 'anatomic_literal', 'final', 'one_net', 'one_range', 'one_atlas', 'smoothed']
-    official = {('INAOE', 3.0): [0.282, 0.345, 0.377, 0.739, 0.383, 0.346, 0.880, 0.866, 0.472, 0.541, 0.620],
-                ('IAC', 2.0): [0.116, 0.098, 0.103, 0.023, 0.140, 0.135, 0.270, 0.319, 0.016, 0.071, 0.061],
-                ('malh12', 4.0): [0.354, 0.353, 0.450, 0.879, 0.478, 0.455, 0.942, 0.900, 0.561, 0.533, 0.851]}
+    official = {('INAOE', 3.0): [0.282, 0.345, 0.377, 0.739, 0.383, 0.346, 0.887, 0.875, 0.472, 0.541, 0.620],
+                ('IAC', 2.0): [0.116, 0.098, 0.103, 0.023, 0.140, 0.135, 0.348, 0.230, 0.016, 0.071, 0.061],
+                ('malh12', 4.0): [0.375, 0.375, 0.410, 0.873, 0.446, 0.484, 0.710, 0.907, 0.588, 0.600, 0.765]}
     curve = {(row['dataset'], row['amplitude']): [rounded(row['catch'][c]) for c in columns] for row in result['catch_by_amplitude']}
     assert {key: curve[key] for key in official} == official
 

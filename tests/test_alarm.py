@@ -39,12 +39,16 @@ CONFIG = json.loads((ROOT / 'configs/alarm.json').read_text())
 SAME = 0.005
 FOLDS = np.load(RUNS / 'null_maps.npz')['fold']
 STEPS = 3
-TRAINED = ['two_foot', 'one_foot']   # the final recipes: toe-tolerant; population reference with camera augmentation
+TRAINED = ['two_foot', 'one_foot']   # toe-tolerant; population reference with camera augmentation
 LAB_FLAGS = ['TOE_TOLERANT', 'TOE_TOLERANCE_CELLS', 'ONE_FOOT_TRAINED', 'POP_REF', 'CAMERA_AUG', 'GATE_DROP_C']
 
 # The final nets (lab/design/final_nets.txt) and, read for outputs only, the one-foot net with the other foot zeroed
 # (N155), a sensitivity row of the results.
-RECIPES = {'two_foot': CONFIG['two_foot'], 'one_foot': CONFIG['one_foot'],
+# The lab path trained the recipes before the regional pattern and the toe sites (N219): the pins hold for those nets, the
+# final recipes without the two fields.
+V2_NETS = 'experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/'
+before_regional = lambda name, folder: {k: v for k, v in CONFIG[name].items() if k not in ('regional_pattern', 'toe_sites')} | dict(nets=V2_NETS + folder + '/layer')
+RECIPES = {'two_foot': before_regional('two_foot', 'layer_net_toe_tolerant'), 'one_foot': before_regional('one_foot', 'layer_net_pop_ref_camera_aug'),
            'one_foot_zeroed': dict(nets='experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/layer_net_one_foot/layer',
                                    other_foot='zeroed', camera_augmentation=False, steps=6000, seeds=[0, 1, 2])}
 RECIPES = {name: r | dict(nets=DATA / r['nets']) for name, r in RECIPES.items()}
@@ -275,9 +279,9 @@ def bank_once():
     calls return it and leave the generator where building it would."""
     hotspot_bank, built = T.hotspot_bank, {}
 
-    def bank(pairs, scale, regions, rng):
+    def bank(pairs, scale, regions, rng, toe_sites):
         if not built:
-            built['bank'] = hotspot_bank(pairs, scale, regions, rng)
+            built['bank'] = hotspot_bank(pairs, scale, regions, rng, toe_sites)
             built['hash'] = hashlib.sha256(built['bank'].tobytes()).hexdigest()
             built['state'] = rng.bit_generator.state
         rng.bit_generator.state = built['state']
@@ -319,3 +323,30 @@ def test_split_thresholds_equal_final_check():
     toe, body = free.toe.to_numpy(), free.body.to_numpy()
     for share in (CONFIG['alarm_share'], 0.2):
         assert split_thresholds(toe, body, share, C.TOE_SHARE, CONFIG['alarm_share']) == C.split_thresholds(toe, body, share)
+
+
+def test_regional_pattern_is_a_bounded_smooth_field():
+    """The field scales with the recipe's size, stays within the three components' limits, and below the toe rows varies
+    only as the two slopes do: linearly along rows and along columns."""
+    target = torch.zeros(64, 128, 48)
+    field = T.regional_pattern(np.random.default_rng(0), target, 1.0)
+    half = T.regional_pattern(np.random.default_rng(0), target, 0.5)
+    assert torch.allclose(half, 0.5 * field, atol=1e-6)
+    limit = T.REGION_C['toes'] + T.REGION_C['length'] / 2 + T.REGION_C['width'] / 2
+    assert 0.5 * limit < field.abs().max() <= limit
+    body = field[:, T.TOE_ROWS + 10 * T.TOE_EDGE_CELLS:]
+    assert torch.diff(body, n=2, dim=1).abs().max() < 1e-3 and torch.diff(body, n=2, dim=2).abs().max() < 1e-5
+    assert (field.flatten(1).abs().max(1).values == 0).sum() <= 3      # few feet draw none of the three components
+
+
+def test_toe_sites_centre_hotspots_in_the_toe_rows(pairs):
+    """With toe_sites 1 every hotspot of a foot peaks in its toe rows; with 0 the draws are the bank's as before."""
+    pairs, scale = pairs
+    feet = {k: v[:2] for k, v in pairs.items()}
+    regions = np.array([alarm_region(m, r, EROSION_PX) for m, r in zip(feet['mask'], feet['ref_mask'])])
+    toes = T.hotspot_bank(feet, scale[:2], regions, np.random.default_rng(0), 1.0).astype(np.float32)
+    peak_rows = toes.reshape(*toes.shape[:2], -1).argmax(-1) // toes.shape[-1]
+    assert (peak_rows < T.TOE_ROWS + 2).all()
+    plain = T.hotspot_bank(feet, scale[:2], regions, np.random.default_rng(0)).astype(np.float32)
+    plain_rows = plain.reshape(*plain.shape[:2], -1).argmax(-1) // plain.shape[-1]
+    assert (plain_rows >= T.TOE_ROWS + 2).mean() > 0.5

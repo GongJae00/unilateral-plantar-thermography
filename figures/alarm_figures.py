@@ -112,7 +112,7 @@ def toe_budget():
 def other_cameras():
     """The lesion-free alarm on the other cameras at INAOE's thresholds, on the consensus outline: the matched six-site
     rule, the two-foot alarm and the one-foot alarm, against the share they were set to on INAOE."""
-    sites = {'IAC consensus': 'IAC-TecMed\n건강한 지원자 19명', 'malh12 consensus': 'malh12\n진단 미공개 82장'}
+    sites = {'IAC consensus': 'IAC-TecMed\n건강한 지원자 19명', 'malh12 consensus': 'malh12\n진단 미공개 촬영분 31회'}
     series = [('2.2 °C 규칙 (경보 비율 맞춤)', RULE, lambda s: RESULT['C5']['sites'][s]['alarm']['matched']),
               ('경보 네트워크', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
               ('한쪽 발 경보 네트워크', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]

@@ -3,7 +3,7 @@ as the stop criteria C1-C6 and C8 of the final round (lab/design/2026-11-11_fina
 lab/final_check.py's official run, N179). Writes results/alarm.json.
 
 Units: an INAOE subject (two diabetic feet, each the target against the other); an external capture (both feet as
-targets) for alarms, its person for resampling (IAC person; malh12 image, whose persons are not given). A unit alarms
+targets) for alarms, its person for resampling (IAC person; malh12 session, since the set gives no persons and repeats feet over consecutive captures: comparison/sessions.py groups its captures into sessions, and a session is read on its first capture). A unit alarms
 when any of its lesion-free reads reaches the threshold; a lesion is caught when the readout in its zone does.
 
 Every detector alarms on the same share of INAOE's lesion-free diabetic subjects, the 2.2 degC six-site rule's own
@@ -17,8 +17,8 @@ comparison and each resample, chosen after the fact, which favours the rule:
 The final alarm is the two-foot net with its toe and body outputs (alarm.thresholds.split_thresholds); the one-foot net is
 split the same way and set against the one-foot rules one_range and one_atlas.
 Intervals: paired resampling of persons (DRAWS draws), thresholds refit on each draw's lesion-free units and the
-strongest rule chosen again on each draw; 2.5-97.5 percentiles. malh12 gives no persons, so it is resampled by image;
-if one person gave several images, its intervals are too narrow.
+strongest rule chosen again on each draw; 2.5-97.5 percentiles. malh12 is resampled by session; if one person came for several
+sessions, its intervals are too narrow. C1 counts every capture the lesions build kept, before the sessions.
 
 The tables, keyed by dataset, foot and cache_row, are the lesions build's rows.csv (the reads and their lesions), the
 rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<folder>.csv and net_<folder>_one_foot.csv
@@ -28,6 +28,7 @@ rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<fold
     OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <dir>
     PYTHONPATH=. uv run python -m alarm.score --recipe two_foot --tables <dir>
     PYTHONPATH=. uv run python -m alarm.score --recipe one_foot --tables <dir>
+    PYTHONPATH=. uv run python comparison/sessions.py --tables <dir>
     PYTHONPATH=. uv run python -m comparison.criteria --tables <dir>
     PYTHONPATH=. uv run python -m figures.alarm_figures
 The default <dir> holds lesion_v3's reads (lab/lesion_v3.py; lesions/build.py reproduces them) with the rule statistics
@@ -165,8 +166,13 @@ def tables(directory):
         rows = rows.merge(pd.read_csv(path).rename(columns=names), on=key, how='left')
     numeric = ['amplitude', 'diameter_cm', 'aspect', 'n_lobes']
     rows[numeric] = rows[numeric].apply(pd.to_numeric, errors='coerce')
-    rows['person'] = rows.unit
-    return rows
+    # malh12 gives no subject and repeats feet: a session is its person, read on the session's first capture
+    session = pd.read_csv(directory / 'malh12_sessions.csv').set_index('name').session
+    malh12 = rows.dataset == 'malh12'
+    assert rows.name[malh12].isin(session.index).all(), 'malh12_sessions.csv does not cover every capture: rerun comparison/sessions.py'
+    rows['person'] = rows.unit.where(~malh12, 'malh12 session ' + rows.name.map(session).astype('Int64').astype(str))
+    first_capture = session.reset_index().groupby('session').name.min()
+    return rows[~malh12 | rows.name.isin(first_capture)].reset_index(drop=True)
 
 
 def free_units(table, dataset, outline=None):
@@ -259,7 +265,7 @@ def carried_over(table):
             f = free_units(table, dataset, outline)
             alarm = {d: fires(f, th).mean() for d, th in thresholds.items()}
 
-            # the final alarm's excess over the matched rule, units resampled by person (malh12 by capture)
+            # the final alarm's excess over the matched rule, units resampled by person (malh12 by session)
             excess = fires(f, thresholds['final']).astype(float) - fires(f, thresholds['matched']).astype(float)
             persons = f.person.unique()
             rows = {p: np.where(f.person.to_numpy() == p)[0] for p in persons}

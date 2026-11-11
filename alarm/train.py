@@ -17,7 +17,13 @@ With camera_augmentation (a recipe choice, N171), part of every batch is read as
 deviations from their own means times one gain, blurred inside each mask, given white noise; the rise is added after,
 so the label is unchanged.
 
-The tests (tests/test_alarm.py) check that this recipe draws the lab's hotspot bank and batches and reaches the lab's
+With regional_pattern (N209-N211, N219), a smooth lesion-free field is added to the target foot before the rise: a
+toe-level offset, a heel-to-toe slope and a medial-to-lateral slope across the grid. Each of the three is present on
+REGION_P of a batch, drawn separately, with a size uniform within its REGION_C limit times the recipe's value. It stands for the regional differences between a person's feet and between a foot and
+the population, which a hotspot must not be confused with. With toe_sites, that share of a foot's hotspots is drawn from
+its toe rows alone and the rest from the whole region, toe rows included, where about half of ulcers arise and the region's cells are few.
+
+The tests (tests/test_alarm.py) check that a recipe without regional_pattern and toe_sites draws the lab's hotspot bank and batches and reaches the lab's
 weights after a few steps on the CPU; the full training is not rerun, since GPU training is not bit-reproducible.
     gpu_queue: PYTHONPATH=. uv run python alarm/train.py --recipe two_foot|one_foot --out <dir> [--folds 0 ...] [--seeds 0 ...]
 """
@@ -34,6 +40,7 @@ from detection.alarms import EROSION_PX, alarm_region
 from detection.detector import RUNS
 from detection.footprint import layer_of, unit_shape
 from detection.insert import hotspot_profiles
+from layer.cells import TOE_ROWS
 from mechanism.forward_filter import SEED
 from reference.unet import UNet
 
@@ -47,17 +54,22 @@ SCALING_SHARE = 0.2
 LEARNING_RATE, WEIGHT_DECAY = 1e-3, 1e-4
 CAMERA_P, CAMERA_GAIN, CAMERA_NOISE_C = 0.8, (0.8, 1.4), 0.08   # share of a batch, deviation gain, white noise SD (degC)
 BLUR_P, BLUR_CELLS = 0.3, (0.3, 1.0)                              # a blurrier camera: probability per batch, sigma in cells
+REGION_P, REGION_C = 0.8, dict(toes=2.5, length=2.0, width=1.0)   # share of a batch per component; limits (degC) of the toe offset and of each slope's end-to-end difference over the grid, half of it at each edge
+TOE_EDGE_CELLS = 3                                                # the toe offset fades over this many rows at TOE_ROWS
 
 
-def hotspot_bank(pairs, scale, regions, rng):
-    """Per foot, SHAPES_PER_FOOT unit hotspots of random source and depth at random cells of its alarm region."""
+def hotspot_bank(pairs, scale, regions, rng, toe_sites=0.0):
+    """Per foot, SHAPES_PER_FOOT unit hotspots of random source and depth at random cells of its alarm region; a share
+    toe_sites of them is drawn from the region's toe-row cells alone."""
     profiles = hotspot_profiles(TRAIN_SOURCES, TRAIN_DEPTHS)
     bank = np.zeros((len(regions), SHAPES_PER_FOOT, *regions[0].shape), np.float16)
     for i, region in enumerate(regions):
         cells = np.argwhere(region)
+        toes = cells[cells[:, 0] < TOE_ROWS]
         row_cm, col_cm = scale[i]
         for k in range(SHAPES_PER_FOOT):
-            centre = tuple(cells[rng.integers(len(cells))])
+            pool = toes if toe_sites and len(toes) and rng.random() < toe_sites else cells
+            centre = tuple(pool[rng.integers(len(pool))])
             source, depth = TRAIN_SOURCES[rng.integers(len(TRAIN_SOURCES))], TRAIN_DEPTHS[rng.integers(len(TRAIN_DEPTHS))]
             bank[i, k] = unit_shape(centre, source, depth, layer_of(centre, region.shape), row_cm, col_cm, pairs['mask'][i], profiles)
     return bank
@@ -90,6 +102,16 @@ def camera_augmented(rng, temp, mask, ref_temp, ref_mask):
     return feet[0], feet[1]
 
 
+def regional_pattern(rng, target, size):
+    """target with a smooth lesion-free field: each of REGION_C's components on REGION_P of the feet, its limit times size."""
+    n, (height, width) = len(target), target.shape[-2:]
+    draw = lambda limit: torch.tensor(rng.uniform(-limit, limit, n) * size * (rng.random(n) < REGION_P), dtype=torch.float32, device=target.device)[:, None, None]
+    row = torch.arange(height, dtype=torch.float32, device=target.device)[None, :, None]
+    col = torch.arange(width, dtype=torch.float32, device=target.device)[None, None, :]
+    return (target + draw(REGION_C['toes']) * torch.sigmoid((TOE_ROWS - row) / TOE_EDGE_CELLS) + draw(REGION_C['length']) * (row / (height - 1) - 0.5)
+            + draw(REGION_C['width']) * (col / (width - 1) - 0.5))
+
+
 def training_batch(rng, tensors, bank, regions, fit_feet, recipe, population):
     """One batch: (input planes, inserted rise, loss weight, alarm region)."""
     temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
@@ -101,6 +123,8 @@ def training_batch(rng, tensors, bank, regions, fit_feet, recipe, population):
     target, other = temp[idx], ref_temp[idx]
     if recipe['camera_augmentation']:
         target, other = camera_augmented(rng, target, mask[idx], other, ref_mask[idx])
+    if recipe.get('regional_pattern'):
+        target = regional_pattern(rng, target, recipe['regional_pattern'])
     rise = a * h
     planes = alarm_planes(target + rise, mask[idx], other, ref_mask[idx], row_cm[idx], col_cm[idx], recipe, population)
     weight = 1 + (SIGNAL_WEIGHT - 1) * ((h > SIGNAL_FLOOR) & (a > 0)).float()
@@ -152,7 +176,7 @@ def fit_fold(fold, pairs, scale, folds, recipe, out, device):
     for seed in recipe['seeds']:
         rng = np.random.default_rng([SEED, seed, int(fold)])
         torch.manual_seed(SEED + 100 * seed + int(fold))
-        bank = hotspot_bank(pairs, scale, regions, rng)
+        bank = hotspot_bank(pairs, scale, regions, rng, recipe.get('toe_sites', 0.0))
         net = fit_net(tensors, bank, torch.tensor(regions, device=device), fit_feet, recipe, population, rng)
         mean, sd = scaling(net, tensors, scaling_diabetic, regions, recipe, population)
         torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), Path(out) / f'net_fold{fold}_seed{seed}.pt')

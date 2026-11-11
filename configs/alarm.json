@@ -2,7 +2,7 @@
   "alarm_share": 0.3197,
   "two_foot": {
     "toe_share": 0.2,
-    "nets": "experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/layer_net_toe_tolerant/layer",
+    "nets": "experiments/plantar-thermal-reference/explore_2026-11-12/alarm_nets/layer_net_toe_tolerant_regional/layer",
     "other_foot": "toe_tolerant",
     "toe_window": 5,
     "camera_augmentation": false,
@@ -11,11 +11,13 @@
       0,
       1,
       2
-    ]
+    ],
+    "regional_pattern": 0.5,
+    "toe_sites": 0.5
   },
   "one_foot": {
     "toe_share": 0.12,
-    "nets": "experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2/layer_net_pop_ref_camera_aug/layer",
+    "nets": "experiments/plantar-thermal-reference/explore_2026-11-12/alarm_nets/layer_net_pop_ref_camera_aug_regional/layer",
     "other_foot": "population",
     "camera_augmentation": true,
     "steps": 6000,
@@ -23,6 +25,8 @@
       0,
       1,
       2
-    ]
+    ],
+    "regional_pattern": 1.0,
+    "toe_sites": 0.5
   }
 }
