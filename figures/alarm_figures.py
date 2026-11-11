@@ -24,9 +24,9 @@ OUT = Path('figures')
 RESULT = json.loads(Path('results/alarm.json').read_text())
 
 plt.rcParams.update({'font.family': 'Malgun Gothic', 'axes.unicode_minus': False, 'font.size': 14})
-NAMES = {'literal': '6점 규칙 2.2 °C', 'matched': '6점 규칙 (경보 빈도 맞춤)', 'offset': '6점 규칙 (발 평균 차 제거)',
-         'tolerant': '전체 픽셀 규칙 (어긋남 허용)', 'anatomic': '6점 규칙 (해부학 위치)', 'anatomic_literal': '6점 규칙 (해부학 위치, 2.2 °C)',
-         'final': '제안 방법'}
+NAMES = {'literal': '2.2 °C 규칙', 'matched': '2.2 °C 규칙 (경보 비율 맞춤)', 'offset': '2.2 °C 규칙 (발 평균 차 제거)',
+         'tolerant': '모든 칸 비교 규칙', 'anatomic': '2.2 °C 규칙 (해부학 위치)', 'anatomic_literal': '2.2 °C 규칙 (해부학 위치, 2.2 °C)',
+         'final': '경보 네트워크'}
 ZONES_KO = {'hallux': '엄지발가락', 'toes2_5': '제2–5\n발가락', 'MTH1': '제1\n중족골두', 'MTH2': '제2\n중족골두', 'MTH3_4': '제3–4\n중족골두',
             'MTH5': '제5\n중족골두', 'midfoot_central': '중족부\n중앙', 'midfoot_lateral': '중족부\n외측', 'heel': '발뒤꿈치'}
 
@@ -52,13 +52,13 @@ def catch_curve():
     ax.plot(amplitudes, catch['tolerant'], 's-', lw=2, color='0.25')
     ax.plot(amplitudes, catch['final'], 'o-', lw=3.5, color=ALARM)
     ax.text(4.05, catch['final'][-1], NAMES['final'], color=ALARM, va='center', fontweight='bold')
-    ax.text(4.05, catch['tolerant'][-1] - 0.03, '가장 강한 규칙\n(전체 픽셀)', color='0.25', va='center', fontsize=12)
-    ax.text(4.05, catch['literal'][-1] - 0.02, '6점 규칙 2.2 °C', color=RULE, va='center', fontsize=12)
-    ax.text(4.05, 0.51, '6점 규칙의 다른 형태', color='0.65', va='center', fontsize=11)
+    ax.text(4.05, catch['tolerant'][-1] - 0.03, '최선의 규칙\n(모든 칸 비교)', color='0.25', va='center', fontsize=12)
+    ax.text(4.05, catch['literal'][-1] - 0.02, '2.2 °C 규칙', color=RULE, va='center', fontsize=12)
+    ax.text(4.05, 0.51, '2.2 °C 규칙의 다른 변형', color='0.65', va='center', fontsize=11)
     ax.set_xlim(0.9, 5.0)
     ax.set_xticks(amplitudes)
-    ax.set_xlabel('병변 중심의 온도 상승 (°C)')
-    ax.set_ylabel('찾아낸 병변 비율')
+    ax.set_xlabel('병변의 최고 온도 상승 (°C)')
+    ax.set_ylabel('검출률')
     ax.set_ylim(0, 1)
     frame(ax)
     fig.tight_layout()
@@ -73,7 +73,7 @@ def catch_by_zone():
     final = [result[z]['method'] for z in zones]
     x = np.arange(len(zones))
     fig, ax = plt.subplots(figsize=(11, 5.2))
-    ax.bar(x - 0.2, best, 0.38, color=RULE, label='가장 강한 규칙')
+    ax.bar(x - 0.2, best, 0.38, color=RULE, label='최선의 규칙')
     ax.bar(x + 0.2, final, 0.38, color=ALARM, label=NAMES['final'])
     for i, z in enumerate(zones):
         r = result[z]
@@ -83,7 +83,7 @@ def catch_by_zone():
     ax.text(0.5, 0.93, '발가락', ha='center', fontsize=13, color='0.35')
     ax.text(5.0, 0.93, '발바닥', ha='center', fontsize=13, color='0.35')
     ax.set_xticks(x, [ZONES_KO[z] for z in zones], fontsize=12)
-    ax.set_ylabel(f"+{RESULT['amplitude']:g} °C 병변을 찾아낸 비율")
+    ax.set_ylabel(f"+{RESULT['amplitude']:g} °C 병변 검출률")
     ax.set_ylim(0, 1)
     ax.legend(fontsize=12, loc='upper right', frameon=False)
     frame(ax)
@@ -96,11 +96,11 @@ def toe_budget():
     budget = RESULT['toe_budget']
     x = np.array(budget['toe_share']) / RESULT['alarm_share']
     fig, ax = plt.subplots(figsize=(8, 5.2))
-    ax.plot(x, budget['body_catch'], 'o-', lw=2.5, color=ALARM, label='발바닥 병변을 찾은 비율')
-    ax.plot(x, budget['toe_catch'], 's-', lw=2.5, color='0.25', label='발가락 병변을 찾은 비율')
-    ax.plot(x, budget['iac_alarm'], '^--', lw=1.5, color=RULE, label='다른 카메라(IAC) 건강한 발의 경보 비율')
+    ax.plot(x, budget['body_catch'], 'o-', lw=2.5, color=ALARM, label='나머지 발바닥 병변 검출률')
+    ax.plot(x, budget['toe_catch'], 's-', lw=2.5, color='0.25', label='발가락 병변 검출률')
+    ax.plot(x, budget['iac_alarm'], '^--', lw=1.5, color=RULE, label='다른 카메라(IAC-TecMed)의 경보 비율')
     ax.axvline(RESULT['toe_share']['final'] / RESULT['alarm_share'], color='0.6', lw=0.8, ls=':')
-    ax.set_xlabel('경보 가운데 발가락 출력에 준 몫')
+    ax.set_xlabel('경보 비율 가운데 발가락 배정이 차지하는 비중')
     ax.set_ylim(0, 1)
     ax.legend(fontsize=11, loc='upper left', frameon=False)
     frame(ax)
@@ -113,9 +113,9 @@ def other_cameras():
     """The lesion-free alarm on the other cameras at INAOE's thresholds, on the consensus outline: the matched six-site
     rule, the two-foot alarm and the one-foot alarm, against the share they were set to on INAOE."""
     sites = {'IAC consensus': 'IAC-TecMed\n건강한 지원자 19명', 'malh12 consensus': 'malh12\n진단 미공개 82장'}
-    series = [('6점 규칙 (같은 경보 빈도)', RULE, lambda s: RESULT['C5']['sites'][s]['alarm']['matched']),
-              ('제안 방법, 두 발', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
-              ('제안 방법, 한 발', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]
+    series = [('2.2 °C 규칙 (경보 비율 맞춤)', RULE, lambda s: RESULT['C5']['sites'][s]['alarm']['matched']),
+              ('경보 네트워크', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
+              ('한쪽 발 경보 네트워크', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]
     x = np.arange(len(sites))
     fig, ax = plt.subplots(figsize=(8, 5.2))
     for j, (label, color, value) in enumerate(series):
@@ -124,9 +124,9 @@ def other_cameras():
         for xi, h in zip(x, heights):
             ax.text(xi + (j - 1) * 0.26, h + 0.012, f'{h:.2f}', ha='center', fontsize=12)
     ax.axhline(RESULT['alarm_share'], color='0.4', lw=1, ls='--')
-    ax.text(0.5, RESULT['alarm_share'] + 0.012, 'INAOE에서 맞춘 경보 빈도 0.32', ha='center', fontsize=11, color='0.4')
+    ax.text(0.5, RESULT['alarm_share'] + 0.012, 'INAOE에서 맞춘 경보 비율 0.32', ha='center', fontsize=11, color='0.4')
     ax.set_xticks(x, sites.values())
-    ax.set_ylabel('병변 없는 촬영에서 경보가 울린 비율')
+    ax.set_ylabel('병변을 넣지 않은 영상에서 경보가 난 비율')
     ax.set_ylim(0, 0.62)
     ax.legend(fontsize=11, loc='upper left', frameon=False)
     frame(ax)
