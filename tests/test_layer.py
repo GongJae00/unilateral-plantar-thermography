@@ -126,3 +126,16 @@ def test_reading_region_leaves_out_the_rim_and_toe_gaps():
     steps = ndimage.distance_transform_cdt(~gap, metric='taxicab')     # cells' city-block distance to the gap
     assert not region[steps <= L.GAP_CELLS].any()
     assert np.array_equal(region[steps > L.GAP_CELLS + L.RIM_CELLS], whole[steps > L.GAP_CELLS + L.RIM_CELLS])
+
+
+def test_reading_region_finds_a_toe_gap_open_at_the_grid_edge():
+    """Real feet reach the grid's border, where a gap is closed only against background beyond the grid: the cells
+    within GAP_CELLS steps of a gap that runs off the top row are left out along its whole length."""
+    valid = np.zeros((128, 48), bool)
+    valid[0:124, 4:44] = True
+    valid[0:16, 22:25] = False
+    gap = np.zeros_like(valid)
+    gap[0:16, 22:25] = True
+    steps = ndimage.distance_transform_cdt(~gap, metric='taxicab')
+    assert not L.reading_region(valid)[steps <= L.GAP_CELLS].any()
+

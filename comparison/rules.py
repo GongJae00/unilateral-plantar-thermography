@@ -6,7 +6,9 @@ the cells the learned alarm reads. A lesion-free read's zone is every cell, so i
 region; a lesion read's is inside its zone, so a rule is credited with a lesion only where the lesion is.
 
   six_site    the clinical rule (Lavery 2019): the largest target-minus-other difference at the six clinical sites,
-              fixed cells of the atlas (detection.alarms.CLINICAL_SITES); alarms at 2.2 degC, or at a matched threshold
+              fixed cells of the atlas (detection.alarms.CLINICAL_SITES); alarms at 2.2 degC, or at a matched threshold;
+              a site outside the foot's reading region is not read (the fifth metatarsal head's cell on 0.30 of
+              INAOE's feet); read on every valid site the rule finds no more lesions (lab/LOG.md N197)
   six_offset  the same on the difference minus the pair's mean offset over the alarm region
   tolerant    every cell's target temperature minus the warmest other-foot cell within detection.alarms.TOLERANCE_CM, minus the
               pair's mean offset over both feet's overlap, largest over the alarm region: the clinical rule read everywhere and tolerant of the

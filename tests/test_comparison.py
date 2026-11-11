@@ -90,6 +90,17 @@ def test_rules_on_the_lab_region_equal_lesion_v3(dataset, name, lab_stored, monk
     assert all(w <= ATOL for w in worst.values()), worst
 
 
+def test_rules_and_nets_read_the_same_cells():
+    """A lesion with no cell of the reading region in its zone is unreadable to the every-cell rules and to the nets
+    alike, two-foot and one-foot, and no other lesion is."""
+    t = C.tables(TABLES)
+    lesions = t[t.amplitude.notna()]
+    unread = lambda columns: np.isneginf(lesions[columns]).all(axis=1)
+    assert (unread(['tolerant']) == unread(['net_toe', 'net_body'])).all()
+    assert (unread(['one_range']) == unread(['one_toe', 'one_body'])).all()
+    assert unread(['tolerant']).sum() > 0
+
+
 @pytest.fixture(scope='module')
 def result():
     return C.criteria(TABLES)
