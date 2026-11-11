@@ -1,7 +1,8 @@
 """The clinical rule and its stronger forms, read on the measurement layer's cells (protocol addendum 8; the readouts of
 lab/lesion_v3.py). Every statistic takes one read: the target foot's cells (temp, mask), the other foot on the same
 cells (ref_temp, ref_mask), the cell size (row_cm, col_cm), and for a lesion read the lesion's zone, the cells where its
-warming reaches half its cell peak. A lesion-free read's zone is every cell, so its statistic is over the whole alarm
+warming reaches half its cell peak. Every rule is read over the layer's reading region (layer.cells.reading_region),
+the cells the learned alarm reads. A lesion-free read's zone is every cell, so its statistic is over the whole
 region; a lesion read's is inside its zone, so a rule is credited with a lesion only where the lesion is.
 
   six_site    the clinical rule (Lavery 2019): the largest target-minus-other difference at the six clinical sites,
@@ -33,11 +34,11 @@ from scipy import ndimage
 
 from data.external import captures
 from data.inaoe import GRID, MM_PER_CSV_PIXEL, load_foot
-from detection.alarms import EROSION_PX, TOLERANCE_CM, alarm_region, offset_removed_difference, site_spots, tolerant_difference
+from detection.alarms import TOLERANCE_CM, offset_removed_difference, site_spots, tolerant_difference
 from detection.detector import RUNS
 from detection.insert import site_rule
 from layer.atlas import INAOE_FEET, cell_points
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, trimmed_outline
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, reading_region, trimmed_outline
 from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES, foot_frame
 
 SMOOTH_FWHM_CM = 1.0
@@ -48,8 +49,8 @@ STATISTICS = ['six_site', 'six_offset', 'tolerant', 'smoothed', 'one_range', 'an
 def readouts(temp, mask, ref_temp, ref_mask, cm, zone):
     """{six_site, six_offset, tolerant, smoothed} of one read."""
     row_cm, col_cm = cm
-    region = alarm_region(mask, ref_mask, EROSION_PX)
     overlap = mask & ref_mask
+    region = reading_region(overlap)
     difference = temp - ref_temp
     shifted = offset_removed_difference(temp, ref_temp, region)
     spots = site_spots(region, row_cm, col_cm, 0.0)
@@ -110,14 +111,14 @@ def foot_sites(temp, mask, pixel_mm, fit_pixel_mm):
 
 def anatomic(temp, mask, ref_temp, ref_mask, sites, zone):
     """The six-site statistic at the foot's anatomic site cells inside the alarm region and the zone."""
-    detect = zone & alarm_region(mask, ref_mask, EROSION_PX)
+    detect = zone & reading_region(mask & ref_mask)
     difference = temp - ref_temp
     return max((difference[cell] for cell in sites.values() if detect[cell]), default=-np.inf)
 
 
 def deviation(temp, mask):
     """Each cell's temperature minus the foot's median over its own alarm region; NaN outside it."""
-    alone = alarm_region(mask, mask, EROSION_PX)
+    alone = reading_region(mask)
     return np.where(alone, temp - np.median(temp[alone]), np.nan)
 
 

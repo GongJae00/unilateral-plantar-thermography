@@ -25,10 +25,10 @@ import pytest
 import torch
 
 import alarm.train as T
-from alarm.net import (READS_OTHER_FOOT, alarm_map, fold_alarm_map, foot_planes, load_nets, population_reference,
-                       scored_region, toe_body)
+from alarm.net import READS_OTHER_FOOT, alarm_map, fold_alarm_map, foot_planes, load_nets, population_reference, toe_body
 from alarm.thresholds import split_thresholds
 from data.inaoe import load
+from detection.alarms import EROSION_PX, alarm_region
 from detection.detector import RUNS
 
 ROOT = Path(__file__).parents[1]
@@ -99,6 +99,11 @@ def external():
     return reads
 
 
+def lab_region(mask, ref_mask, recipe):
+    """The cells the lab path and lesion_v3 read, before the layer's reading region (N190): the outputs are compared there."""
+    return alarm_region(mask, ref_mask if recipe['other_foot'] in READS_OTHER_FOOT else mask, EROSION_PX)
+
+
 def promoted_alarm(recipe, pairs):
     """(toe, body) of the promoted alarm on the recipe's saved nets, for a stack of reads of one target against one other
     foot, read by the given folds' nets (an INAOE foot: its own fold; an external capture: all five)."""
@@ -112,7 +117,7 @@ def promoted_alarm(recipe, pairs):
             maps = fold_alarm_map({f: nets[f] for f in folds}, {f: foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, recipe, population[f]) for f in folds})
         else:
             maps = alarm_map([n for f in folds for n in nets[f]], foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, recipe))
-        return [toe_body(o, scored_region(m, ref_mask, recipe), None if z.all() else z) for o, m, z in zip(maps, mask, zone)]
+        return [toe_body(o, lab_region(m, ref_mask, recipe), None if z.all() else z) for o, m, z in zip(maps, mask, zone)]
 
     return score
 
@@ -208,6 +213,7 @@ import hashlib
 from pathlib import Path
 import numpy as np, torch
 import lab.trained_detector_fair as F
+from detection.alarms import EROSION_PX, alarm_region
 from detection.detector import RUNS
 N = V.N
 seen, banks = dict(inputs=[], weights=[], grads=[]), []
@@ -307,9 +313,9 @@ def test_split_thresholds_equal_final_check():
     """On G's stored lesion-free subject maxima of the two-foot net, at the alarm share and at a lower share."""
     C = pytest.importorskip('lab.final_check')
     from lab.misalign_variance import SHARE
-    assert (CONFIG['alarm_share'], CONFIG['toe_share']) == (SHARE, C.TOE_SHARE)
+    assert CONFIG['alarm_share'] == SHARE
     stored = pd.read_csv(V2 / lab_variant(RECIPES['two_foot'])[1], keep_default_na=False)
     free = stored[stored.family == 'null'].groupby('subject')[['toe', 'body']].max()
     toe, body = free.toe.to_numpy(), free.body.to_numpy()
     for share in (CONFIG['alarm_share'], 0.2):
-        assert split_thresholds(toe, body, share, CONFIG['toe_share'], CONFIG['alarm_share']) == C.split_thresholds(toe, body, share)
+        assert split_thresholds(toe, body, share, C.TOE_SHARE, CONFIG['alarm_share']) == C.split_thresholds(toe, body, share)

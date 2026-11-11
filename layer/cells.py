@@ -8,7 +8,9 @@ capture, mirrored, lands on the target's cells without registering one outline t
                the rim with background, and is zero on a steep pixel more than GATE_DROP_C colder than its surround:
                toe gaps and rims are steep and cold, while a steep warm pixel is skin, so a lesion's bump passes (N137);
   cells        each cell is the reliability-weighted mean of the pixels under a Gaussian of half a cell's width as
-               sigma (normalized convolution), valid where the smoothed weight exceeds VALID_WEIGHT.
+               sigma (normalized convolution), valid where the smoothed weight exceeds VALID_WEIGHT;
+  reading      a detector reads the valid cells away from two places where a warm cell is anatomy or the outline and
+               not the sole's skin (reading_region): the rim, and the skin folds beside a gap between toes.
 
     PYTHONPATH=. OMP_NUM_THREADS=1 uv run python layer/cells.py --out <dir>    # INAOE and external pairs
 """
@@ -35,6 +37,15 @@ STEEP_PERCENTILE = 90  # steep: a smoothed gradient above this percentile of the
 SURROUND_MM = 5.0      # Gaussian sigma of the surround a steep pixel is compared with
 GATE_DROP_C = 0.5      # cut only pixels this much colder than their surround: toes are a little colder, gaps and rims much (N146)
 VALID_WEIGHT = 0.5
+# The reading region (N189, N190). On other cameras a lesion-free foot's largest outputs sat on rim cells (the foot's
+# side seen obliquely, an outline drawn on the visual image) and on the warm folds beside a toe gap (web spaces, the
+# toe crease); INAOE's own alarms did not need those cells.
+TOE_ROWS = 32          # atlas rows of the toes (row 0 at the toe tip; a quarter of the 128 rows)
+RIM_CELLS = 2          # cells left out inside every edge of the valid cells
+BODY_RIM_CELLS = 5     # the same below the toe rows, about 1 cm; the toes are too narrow for it
+GAP_CLOSE_CELLS = 6    # a gap between toes: invalid cells that a closing of this many cells fills, above GAP_ROWS
+GAP_ROWS = 44
+GAP_CELLS = 5          # cells left out around a gap
 # The atlas fit converts its 6 mm truncation to pixels with this pixel size, not with the capture's own: INAOE's
 # 1.36 mm, and 1.2 mm for every IAC and malh12 capture, as the frozen v2 reads ran (lab/layer.py use_atlas).
 INAOE_FIT_PIXEL_MM = MM_PER_CSV_PIXEL
@@ -90,6 +101,17 @@ def cell_temperatures(temp, outline, pixel_mm, cells):
     cell_temp = ndimage.map_coordinates(weighted, points.T, order=1).reshape(GRID) / np.maximum(cell_weight, 1e-6)
     valid = cell_weight > VALID_WEIGHT
     return np.where(valid, cell_temp, 0.0), valid, cell_px * pixel_mm / 10
+
+
+def reading_region(valid):
+    """The cells a detector reads, from the valid cells it could read (one foot's, or the cells both feet cover)."""
+    toes = np.zeros_like(valid)
+    toes[:TOE_ROWS] = True
+    inside = np.where(toes, ndimage.binary_erosion(valid, iterations=RIM_CELLS), ndimage.binary_erosion(valid, iterations=BODY_RIM_CELLS))
+    closed = ndimage.binary_closing(np.pad(valid, GAP_CLOSE_CELLS), iterations=GAP_CLOSE_CELLS)[GAP_CLOSE_CELLS:-GAP_CLOSE_CELLS, GAP_CLOSE_CELLS:-GAP_CLOSE_CELLS]
+    gap = closed & ~valid
+    gap[GAP_ROWS:] = False
+    return inside & ~ndimage.binary_dilation(gap, iterations=GAP_CELLS) if gap.any() else inside
 
 
 def foot_cells(temp, mask, pixel_mm, fit_pixel_mm):

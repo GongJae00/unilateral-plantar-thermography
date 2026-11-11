@@ -30,7 +30,8 @@ rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<fold
     PYTHONPATH=. uv run python -m alarm.score --recipe one_foot --tables <dir>
     PYTHONPATH=. uv run python -m comparison.criteria --tables <dir>
     PYTHONPATH=. uv run python -m figures.alarm_figures
-The default <dir> is lesion_v3's (lab/lesion_v3.py), whose reads lesions/build.py reproduces.
+The default <dir> holds lesion_v3's reads (lab/lesion_v3.py; lesions/build.py reproduces them) with the rule statistics
+and net readouts over the layer's reading region.
 """
 import argparse
 import json
@@ -47,9 +48,10 @@ from detection.alarms import RULE_DEGC
 from lesions.placement import TOE_ZONES, ZONES
 
 CONFIG = json.loads(Path('configs/alarm.json').read_text())
-SHARE, TOE_SHARE = CONFIG['alarm_share'], CONFIG['toe_share']
+SHARE = CONFIG['alarm_share']
+TOE_SHARE = {'final': CONFIG['two_foot']['toe_share'], 'one_net': CONFIG['one_foot']['toe_share']}   # each net's toe share of the units
 NETS = {name: Path(CONFIG[name]['nets']).parent.name for name in ['two_foot', 'one_foot']}
-TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3'
+TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3_reading'
 RESULTS = Path('results/alarm.json')
 
 AMPLITUDE = 2.0          # degC, the peak rise the criteria read
@@ -68,7 +70,7 @@ SEED = 20261111
 TRANSFER = ['final', 'matched', 'anatomic']   # the detectors read after few-image threshold transfer
 TRANSFER_SIZES = [5, 10, 20]
 TRANSFER_DRAWS = 500
-TOE_BUDGET = [0.0, 0.06, 0.09, 0.12, 0.16, 0.20, 0.24]   # the toe output's share of the units, for the budget curve
+TOE_BUDGET = [0.0, 0.06, 0.09, 0.12, 0.16, 0.20, 0.24, 0.28]   # the toe output's share of the units, for the budget curve
 SHARES = [0.05, 0.067, 0.10, 0.16, 0.20, 0.25, SHARE]    # alarm shares for the lead's dependence on the operating point
 SHARED_RULES = [r for r in RULES if r not in LITERAL_RULES]   # the rules set at the share, not at 2.2 degC
 # Incident plantar ulcers by site, Ledoux et al. 2013 (J Diabetes Complications 27:621, Table 2; 47 ulcers): hallux 19,
@@ -78,11 +80,12 @@ ULCER_SITES = {'hallux': 19, 'toes2_5': 5, 'MTH1': 3, 'MTH2': 5 / 3, 'MTH3_4': 1
                'midfoot_lateral': 1, 'midfoot_central': 0, 'heel': 10}
 
 
-def detector_thresholds(free, share, name, toe_share=TOE_SHARE):
+def detector_thresholds(free, share, name, toe_share=None):
     """{column: threshold} of one detector set on the lesion-free units at one share: a two-output net split between its
     toe and body outputs, a literal rule at 2.2 degC, any other statistic at the share."""
     if name in SPLIT:
         toe, body = f'{SPLIT[name]}_toe', f'{SPLIT[name]}_body'
+        toe_share = TOE_SHARE[name] if toe_share is None else toe_share
         return dict(zip([toe, body], split_thresholds(free[toe].to_numpy(), free[body].to_numpy(), share, toe_share, SHARE)))
     column = RULE_COLUMN.get(name, name)
     return {column: RULE_DEGC if name in LITERAL_RULES else threshold(free[column].to_numpy(), share)}
@@ -93,7 +96,7 @@ def fires(reads, thresholds):
     return np.logical_or.reduce([reads[c].to_numpy() >= t for c, t in thresholds.items()])
 
 
-def alarms(free, lesions, share, detectors, toe_share=TOE_SHARE):
+def alarms(free, lesions, share, detectors, toe_share=None):
     """{detector: (lesion-free unit alarms, lesions caught)} as boolean arrays at one share."""
     out = {}
     for name in detectors:
@@ -102,7 +105,7 @@ def alarms(free, lesions, share, detectors, toe_share=TOE_SHARE):
     return out
 
 
-def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, seed=SEED, toe_share=TOE_SHARE):
+def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, seed=SEED, toe_share=None):
     """Catch of `method` minus the best of `against` on each lesion group: point value and resampled interval.
     free: one row per unit with its person; lesions with their person; share_of(free) gives the alarm share; a group is
     a membership or a weight per lesion."""

@@ -12,7 +12,8 @@ The reference is a recipe's choice (configs/alarm.json, 'other_foot'):
   zeroed        no other foot: its two planes are zero, for a patient with one foot (N155);
   population    no other foot: its planes hold, per cell, the mean and SD of the deviation from the foot's own mean over
                 the training folds' INAOE feet, inside the target's own valid cells (N172).
-Without the other foot the alarm region is the target's own eroded cells; with it, the cells both feet cover.
+The net is read over the layer's reading region (layer.cells.reading_region) of the target's own valid cells, or with
+the other foot of the cells both feet cover; it was trained with its loss over the wider region of alarm/train.py.
 """
 from pathlib import Path
 
@@ -20,11 +21,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from detection.alarms import EROSION_PX, alarm_region
-from layer.cells import net_inputs
+from layer.cells import TOE_ROWS, net_inputs, reading_region
 from reference.unet import UNet
 
-TOE_ROWS = 32               # atlas rows of the toes (row 0 at the toe tip; a quarter of the 128 rows)
 OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
 READS_OTHER_FOOT = {'plain', 'toe_tolerant'}
 POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
@@ -107,7 +106,7 @@ def fold_alarm_map(nets_by_fold, planes_by_fold):
 
 
 def scored_region(mask, ref_mask, recipe):
-    return alarm_region(mask, ref_mask if recipe['other_foot'] in READS_OTHER_FOOT else mask, EROSION_PX)
+    return reading_region(mask & ref_mask if recipe['other_foot'] in READS_OTHER_FOOT else mask)
 
 
 def toe_body(output, region, zone=None):

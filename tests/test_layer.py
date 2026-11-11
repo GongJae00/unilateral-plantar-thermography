@@ -8,6 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
+from scipy import ndimage
+
+import layer.cells as L
 
 from data.external import iac_capture, malh12_capture
 from data.inaoe import INAOE, MM_PER_CSV_PIXEL, load_foot
@@ -104,3 +107,22 @@ def test_net_inputs_equal_the_lab_inputs(inaoe, external):
     assert torch.equal(planes, T.inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm))
     deviation_mean = (planes[:, 0] * planes[:, 1]).sum((-2, -1)) / planes[:, 1].sum((-2, -1))
     assert deviation_mean.abs().max() < 1e-4                                      # each foot's own mean is removed
+
+
+def test_reading_region_leaves_out_the_rim_and_toe_gaps():
+    """A sole with one gap between two toes: without it the region stays RIM_CELLS inside the toes' edge and
+    BODY_RIM_CELLS inside the sole's; with it, every cell within GAP_CELLS steps of the gap is left out as well, and
+    cells farther than the gap's own rim are read as before."""
+    valid = np.zeros((128, 48), bool)
+    valid[4:124, 4:44] = True
+    whole = L.reading_region(valid)
+    assert whole[:L.TOE_ROWS].sum() == (L.TOE_ROWS - 4 - L.RIM_CELLS) * (40 - 2 * L.RIM_CELLS)
+    assert whole[L.TOE_ROWS:].sum() == (124 - L.BODY_RIM_CELLS - L.TOE_ROWS) * (40 - 2 * L.BODY_RIM_CELLS)
+
+    valid[4:20, 22:25] = False                                   # a toe gap, 3 cells wide and 16 long
+    region = L.reading_region(valid)
+    gap = np.zeros_like(valid)
+    gap[4:20, 22:25] = True
+    steps = ndimage.distance_transform_cdt(~gap, metric='taxicab')     # cells' city-block distance to the gap
+    assert not region[steps <= L.GAP_CELLS].any()
+    assert np.array_equal(region[steps > L.GAP_CELLS + L.RIM_CELLS], whole[steps > L.GAP_CELLS + L.RIM_CELLS])

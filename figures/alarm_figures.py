@@ -7,6 +7,7 @@ writes, so every number is the one the criteria report (lab/final_figures.py dre
                      with the patient-resampled 95 % interval of the difference
   toe_budget.png     INAOE +2 degC catch at the toes and on the body, and the carried-over lesion-free alarm on IAC,
                      against the toe output's share of the alarm budget
+  other_cameras.png  the lesion-free alarm on IAC and malh12 at INAOE's thresholds: matched rule, two-foot and one-foot alarm
 
     PYTHONPATH=. uv run python -m figures.alarm_figures
 """
@@ -30,19 +31,38 @@ ZONES_KO = {'hallux': '엄지', 'toes2_5': '2~5 발가락', 'MTH1': '1번 머리
             'MTH5': '5번 머리', 'midfoot_central': '발 중간', 'midfoot_lateral': '발 중간 바깥', 'heel': '뒤꿈치'}
 
 
+RULE, ALARM, FAINT = '0.55', '#b5371f', '0.8'     # the rule in grey, the alarm in one accent colour
+
+
+def frame(ax):
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.grid(axis='y', color='0.9', lw=0.8)
+    ax.set_axisbelow(True)
+
+
 def catch_curve():
     rows = [r for r in RESULT['catch_by_amplitude'] if r['dataset'] == 'INAOE']
-    amplitudes = [r['amplitude'] for r in rows]
-    fig, ax = plt.subplots(figsize=(8, 5.5))
+    amplitudes = np.array([r['amplitude'] for r in rows])
+    catch = {d: np.array([r['catch'][d] for r in rows]) for d in NAMES}
+    fig, ax = plt.subplots(figsize=(8, 5.2))
     for d in NAMES:
-        ax.plot(amplitudes, [r['catch'][d] for r in rows], 'o-', lw=3 if d == 'final' else 1.5, color='k' if d == 'final' else None, label=NAMES[d])
+        if d not in ('final', 'tolerant', 'literal'):
+            ax.plot(amplitudes, catch[d], '-', lw=1, color=FAINT)
+    ax.plot(amplitudes, catch['literal'], 'o-', lw=2, color=RULE)
+    ax.plot(amplitudes, catch['tolerant'], 's-', lw=2, color='0.25')
+    ax.plot(amplitudes, catch['final'], 'o-', lw=3.5, color=ALARM)
+    ax.text(4.05, catch['final'][-1], NAMES['final'], color=ALARM, va='center', fontweight='bold')
+    ax.text(4.05, catch['tolerant'][-1] - 0.03, '가장 강한 규칙\n(전체 픽셀)', color='0.25', va='center', fontsize=12)
+    ax.text(4.05, catch['literal'][-1] - 0.02, '6점 규칙 2.2 °C', color=RULE, va='center', fontsize=12)
+    ax.text(4.05, 0.51, '6점 규칙의 다른 형태', color='0.65', va='center', fontsize=11)
+    ax.set_xlim(0.9, 5.0)
+    ax.set_xticks(amplitudes)
     ax.set_xlabel('병변 중심의 온도 상승 (°C)')
     ax.set_ylabel('찾아낸 병변 비율')
     ax.set_ylim(0, 1)
-    ax.legend(fontsize=11, loc='upper left')
-    ax.grid(alpha=0.3)
+    frame(ax)
     fig.tight_layout()
-    fig.savefig(OUT / 'catch_curve.png', dpi=150)
+    fig.savefig(OUT / 'catch_curve.png', dpi=200)
     plt.close(fig)
 
 
@@ -52,39 +72,70 @@ def catch_by_zone():
     best = [result[z]['best'] for z in zones]
     final = [result[z]['method'] for z in zones]
     x = np.arange(len(zones))
-    fig, ax = plt.subplots(figsize=(11, 5.5))
-    ax.bar(x - 0.2, best, 0.4, color='0.6', label='가장 강한 규칙 (부위마다 가장 잘 찾은 것)')
-    ax.bar(x + 0.2, final, 0.4, color='k', label=NAMES['final'])
+    fig, ax = plt.subplots(figsize=(11, 5.2))
+    ax.bar(x - 0.2, best, 0.38, color=RULE, label='가장 강한 규칙')
+    ax.bar(x + 0.2, final, 0.38, color=ALARM, label=NAMES['final'])
     for i, z in enumerate(zones):
         r = result[z]
-        ax.text(x[i], max(best[i], final[i]) + 0.03, f"{r['gap']:+.2f}\n[{r['low']:+.2f}, {r['high']:+.2f}]", ha='center', fontsize=10)
+        ax.text(x[i] + 0.2, final[i] + 0.02, f"{final[i]:.2f}", ha='center', fontsize=12, color=ALARM, fontweight='bold')
+        ax.text(x[i] - 0.2, best[i] + 0.02, f"{best[i]:.2f}", ha='center', fontsize=12, color='0.35')
+    ax.axvline(1.5, color='0.6', lw=0.8, ls=':')
+    ax.text(0.5, 0.93, '발가락', ha='center', fontsize=13, color='0.35')
+    ax.text(5.0, 0.93, '발바닥', ha='center', fontsize=13, color='0.35')
     ax.set_xticks(x, [ZONES_KO[z] for z in zones], fontsize=12)
     ax.set_ylabel(f"+{RESULT['amplitude']:g} °C 병변을 찾아낸 비율")
-    ax.set_ylim(0, 1.15)
-    ax.legend(fontsize=12, loc='upper right')
+    ax.set_ylim(0, 1)
+    ax.legend(fontsize=12, loc='upper right', frameon=False)
+    frame(ax)
     fig.tight_layout()
-    fig.savefig(OUT / 'catch_by_zone.png', dpi=150)
+    fig.savefig(OUT / 'catch_by_zone.png', dpi=200)
     plt.close(fig)
 
 
 def toe_budget():
     budget = RESULT['toe_budget']
     x = np.array(budget['toe_share']) / RESULT['alarm_share']
-    fig, ax = plt.subplots(figsize=(8, 5.5))
-    ax.plot(x, budget['body_catch'], 'o-', color='k', label='발바닥 몸통 병변을 찾은 비율')
-    ax.plot(x, budget['toe_catch'], 's-', color='0.45', label='발가락 병변을 찾은 비율')
-    ax.plot(x, budget['iac_alarm'], '^--', color='0.45', label='IAC 병변 표시 없는 촬영의 경보 비율')
-    ax.axvline(RESULT['toe_share'] / RESULT['alarm_share'], color='0.7', lw=1)
-    ax.set_xlabel('경보 예산 중 발가락 출력에 준 몫')
+    fig, ax = plt.subplots(figsize=(8, 5.2))
+    ax.plot(x, budget['body_catch'], 'o-', lw=2.5, color=ALARM, label='발바닥 병변을 찾은 비율')
+    ax.plot(x, budget['toe_catch'], 's-', lw=2.5, color='0.25', label='발가락 병변을 찾은 비율')
+    ax.plot(x, budget['iac_alarm'], '^--', lw=1.5, color=RULE, label='다른 카메라(IAC) 건강한 발의 경보 비율')
+    ax.axvline(RESULT['toe_share']['final'] / RESULT['alarm_share'], color='0.6', lw=0.8, ls=':')
+    ax.set_xlabel('경보 가운데 발가락 출력에 준 몫')
     ax.set_ylim(0, 1)
-    ax.legend(fontsize=11, loc='upper right')
-    ax.grid(alpha=0.3)
+    ax.legend(fontsize=11, loc='upper left', frameon=False)
+    frame(ax)
     fig.tight_layout()
-    fig.savefig(OUT / 'toe_budget.png', dpi=150)
+    fig.savefig(OUT / 'toe_budget.png', dpi=200)
+    plt.close(fig)
+
+
+def other_cameras():
+    """The lesion-free alarm on the other cameras at INAOE's thresholds, on the consensus outline: the matched six-site
+    rule, the two-foot alarm and the one-foot alarm, against the share they were set to on INAOE."""
+    sites = {'IAC consensus': 'IAC-TecMed\n건강한 지원자 19명', 'malh12 consensus': 'malh12\n진단 미공개 82장'}
+    series = [('6점 규칙 (같은 경보 빈도)', RULE, lambda s: RESULT['C5']['sites'][s]['alarm']['matched']),
+              ('제안 방법, 두 발', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
+              ('제안 방법, 한 발', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]
+    x = np.arange(len(sites))
+    fig, ax = plt.subplots(figsize=(8, 5.2))
+    for j, (label, color, value) in enumerate(series):
+        heights = [value(s) for s in sites]
+        ax.bar(x + (j - 1) * 0.26, heights, 0.24, color=color, label=label)
+        for xi, h in zip(x, heights):
+            ax.text(xi + (j - 1) * 0.26, h + 0.012, f'{h:.2f}', ha='center', fontsize=12)
+    ax.axhline(RESULT['alarm_share'], color='0.4', lw=1, ls='--')
+    ax.text(0.5, RESULT['alarm_share'] + 0.012, 'INAOE에서 맞춘 경보 빈도 0.32', ha='center', fontsize=11, color='0.4')
+    ax.set_xticks(x, sites.values())
+    ax.set_ylabel('병변 없는 촬영에서 경보가 울린 비율')
+    ax.set_ylim(0, 0.62)
+    ax.legend(fontsize=11, loc='upper left', frameon=False)
+    frame(ax)
+    fig.tight_layout()
+    fig.savefig(OUT / 'other_cameras.png', dpi=200)
     plt.close(fig)
 
 
 if __name__ == '__main__':
-    for make in [catch_curve, catch_by_zone, toe_budget]:
+    for make in [catch_curve, catch_by_zone, toe_budget, other_cameras]:
         make()
         print('saved', make.__name__)
