@@ -83,6 +83,47 @@ The first table gives the tolerant rule's MDA minus the adaptive map's without t
 | One-foot, 2 cm | 0.49 [0.20, 0.69] | 0.11 [−0.15, 0.33] | 0.23 [0.09, 0.42] | 0.14 [−0.09, 0.34] |
 | One-foot, 3 cm | 0.67 [0.32, 0.90] | 0.32 [−0.17, 0.54] | 0.19 [0.01, 0.56] | 0.16 [−0.12, 0.37] |
 
+## A single-image alarm on a measurement layer
+
+The references above are scored on control feet at a fixed rate of false alarms per foot. A clinic asks about its diabetic patients instead: alarming no more often than the six-site rule does, how many lesions does one thermogram catch, with no earlier visit to compare against? The alarm in this section is built for that question. Unlike the references, its network outputs the rise it attributes to a lesion instead of predicting a masked site, each foot is read on a measurement layer that weights down edges and toe gaps, and its thresholds are set on diabetic subjects at the rule's alarm share. Set to alarm on 0.32 of INAOE's diabetic subjects, close to the six-site rule's own 0.30, it finds about twice as many simulated lesions of 2 °C peak rise as the strongest form of the rule, and nine in ten lesions at about 3.2 °C, where the rule needs 3.9 °C; these rises are read on other feet, at another operating point and with another lesion generator than the MDAs above, and are not comparable with them. The lead holds at every zone off the toes and on lesions unlike the training hotspots, and non-learned filters that read every cell recover only a quarter of it. On the toes, where half of the plantar ulcers of one diabetic cohort started, the alarm ties the rule at its toe budget. These are exploratory results on simulated lesions; no real labelled lesion enters them.
+
+The measurement layer places every dataset's feet on one sole atlas and weights each cell by how reliably it measures skin. Within the outer 6 mm of the outline, pixels less than a quarter of the way from the background's temperature to the deep sole's are trimmed off; INAOE's mean sole outline is fitted to what remains by position, angle, length and width, and the sole is read on 128 × 48 atlas cells. A cell's weight rises from 0 at the outline to 1 at 4 mm inside, and a gate sets it to zero where the skin is steep and more than 0.5 °C colder than its 5 mm surround, as in a toe gap. The other foot is mirrored onto the same cells; in the toe rows, the front quarter of the atlas, it is read as its warmest cell within a 5 × 5 window, because the atlas fit does not put each toe on the same cells in both feet.
+
+The alarm network is a small U-Net trained on INAOE feet into which round hotspots from buried sources of 0.75–3.5 cm full width at half maximum were planted with the bioheat profiles above, held out by patient in five folds; it returns at every cell the rise it attributes to a hotspot. A foot alarms when the largest output over the toe rows, or over the rest of the sole, passes that part's threshold. The thresholds are set on INAOE's 122 diabetic subjects to alarm on 0.32 of them, 0.12 through the toe rows and the rest through the sole. That share is the 2.2 °C six-site rule's on the registered grid of the references above, fixed before the layer was built; on the layer's cells the same rule alarms on 0.30 of the subjects. The one-foot alarm network reads a foot without the other foot, against the per-cell mean and spread of INAOE feet's deviation from their own mean, and was trained with part of each batch re-imaged as by another camera, with another gain, blur and noise. Its comparators are the one-foot rules: the foot's largest deviation from its own median, and the same deviation as a z against INAOE's per-cell population.
+
+The comparison plants lesions by anatomy, two per zone and foot, in nine zones located on each foot's own outline landmarks: the hallux, toes 2–5, the first, second, third and fourth, and fifth metatarsal heads, the central and lateral midfoot, and the heel. Each lesion is a bioheat surface field of 1–4 °C peak rise and 0.6–5 cm across, by zone, some elongated or lobed and some under a callus, kept on foot tissue and falling off along it, so its warmth does not cross a toe gap. The lesions are planted on INAOE's diabetic feet and on the lesion-free captures of two other cameras, IAC-TecMed and malh12 (see Data). Two rows of the table regroup INAOE's lesions: one keeps the third whose diameter, elongation and lobes depart most from the training hotspots, and one weights each zone by the 47 incident plantar ulcers of Ledoux et al. (J Diabetes Complications 2013, Table 2), 24 of them on the toes. All detectors except the two 2.2 °C forms alarm on the same share of lesion-free units. At each comparison the rule is the best of six forms, chosen after the fact, which favours the rule: the six-site rule at 2.2 °C and at the share's threshold (1.96 °C on INAOE), the six-site rule with the pair's mean difference removed, the tolerant rule above with that difference removed and read on the layer's cells, and the six sites placed on each foot's own landmarks at 2.2 °C and at the share's threshold. Brackets are 95 % intervals over resampled subjects, or captures for malh12, whose persons are not given (`results/alarm.json`).
+
+The table gives the share of lesions of 2 °C peak rise that each side finds. The ulcer-weighted row weights the zones by incident ulcers, the next keeps the third of lesions least like the training hotspots, the external rows set every threshold at the camera's own rule share, and the last sets the one-foot alarm network against the one-foot rules.
+
+| Lesions at +2 °C | Alarm | Best rule | Difference |
+|---|---|---|---|
+| INAOE, all 4392 lesions | 0.560 | 0.250 | +0.310 [+0.180, +0.392] |
+| INAOE, ulcer-weighted | 0.475 | 0.294 | +0.181 [+0.081, +0.253] |
+| INAOE, least like training | 0.520 | 0.255 | +0.264 [+0.146, +0.352] |
+| INAOE, each zone off the toes | 0.600–0.676 | 0.156–0.316 | +0.30 to +0.48 |
+| INAOE, hallux | 0.344 | 0.369 | −0.025 [−0.109, +0.082] |
+| INAOE, toes 2–5 | 0.252 | 0.250 | +0.002 [−0.123, +0.094] |
+| IAC-TecMed, share 0.067 | 0.228 | 0.157 | +0.071 [−0.104, +0.224] |
+| malh12, share 0.16 | 0.455 | 0.135 | +0.320 [−0.087, +0.409] |
+| INAOE, one foot | 0.550 | 0.268 | +0.283 [+0.166, +0.350] |
+
+The lead does not come from reading more of the sole. In most rows the strongest form is the tolerant rule, which already reads every cell, and the lower ends of the seven zones' intervals lie at +0.16 to +0.32. Four non-learned detectors that read every cell, centre–surround filters of 0.75–3.5 cm (differences of Gaussians) on the tolerant difference and on the foot itself, and the tolerant difference and its filters standardised cell by cell against INAOE's lesion-free feet, catch 0.17–0.33; against the best of them and the six rule forms on each resample the alarm still leads by +0.23 [+0.13, +0.30], and a fifth detector added after these results were read leaves +0.21 [+0.11, +0.28]. Across peak rises the alarm finds half of the lesions at 1.9 °C and nine in ten at 3.2 °C, the strongest rule at 2.6 and 3.9 °C. The lead grows with the alarm share, which accounts for the other cameras' smaller leads at their own shares: at IAC-TecMed's 0.067 the lead on INAOE is +0.073 [−0.005, +0.201], as on IAC-TecMed itself, and it rises to +0.26 [+0.13, +0.34] at malh12's 0.16.
+
+On the toes the alarm is limited by its budget, not by its toe output. Only 0.12 of the subjects may alarm through the toe rows; giving them 0.24 lifts toe catch from 0.30 to 0.49 and the ulcer-weighted lead from +0.18 to +0.24, while catch on the rest of the sole falls from 0.63 to 0.56 and IAC-TecMed's lesion-free alarm rises from 0.17 to 0.32. A centre–surround filter on the tolerant difference catches 0.42 of toe 2–5 lesions only because 28 of its 39 lesion-free alarms fall in the toe rows; given the same toe budget the network catches 0.41, and put inside the network's 0.12 the filter catches 0.18 against the network's 0.25.
+
+Carried to the other cameras with INAOE's thresholds unchanged, the alarm sounds on 0.17–0.29 of their lesion-free captures, at most 0.13 more often than the six-site rule at its matched threshold, and the excess is resolved only on malh12 with the dataset's own outline. The table reads each camera on the consensus outline, the agreement of the dataset's outline and a thermal segmenter's, and on the dataset's outline alone; its last column is the one-foot alarm network. Without the other foot the alarm does not carry over: the one-foot network sounds on half or more of malh12's captures.
+
+| Lesion-free captures | Alarm | Matched rule | Excess | One foot |
+|---|---|---|---|---|
+| IAC-TecMed, consensus | 0.173 | 0.107 | +0.067 [−0.014, +0.160] | 0.253 |
+| IAC-TecMed, dataset's | 0.213 | 0.120 | +0.093 [−0.053, +0.253] | 0.307 |
+| malh12, consensus | 0.183 | 0.171 | +0.012 [−0.098, +0.122] | 0.512 |
+| malh12, dataset's | 0.293 | 0.159 | +0.134 [+0.024, +0.244] | 0.671 |
+
+IAC-TecMed is not a held-out test of this table: the alarm network was chosen among candidates partly on its carried-over alarm there, and the toe output's share after both cameras' lesion-free captures had been read.
+
+The false alarms on the other cameras come from the target's outline. 40–69 % of them need cells within about 8 mm of an edge, toe gaps included, against 3 of INAOE's 39 lesion-free alarms. Moving both outlines in and out by a smooth field of 4 pixels' SD, as a hand-drawn outline would, costs 0.08 of the catch and adds 0.08–0.12 to IAC-TecMed's lesion-free alarm, while wobbling the other foot's outline alone moves its frame as far, about 2 mm and 0.7°, and costs 0.01. Reading the alarm a further 3 cells inside every edge, about 8 mm in all, with the thresholds refit on INAOE, brings the carried-over alarm to 0.08–0.16, no higher than the matched rule's 0.11–0.17, but narrows the lead to +0.24 [+0.15, +0.32] against the rule read on the same region and drops toe 2–5 catch to 0.16, below the rule's 0.25; that depth came from IAC-TecMed and was chosen after malh12's results were read, so neither camera tests it, and the reported alarm reads up to the 4 mm ramp. Without the other foot, most of the one-foot network's false alarms on malh12 lie deep in the sole, and a one-foot network trained without the population reference also sounds on 0.38–0.54 of its captures.
+
 ## Records fixed before the analyses they govern
 
 Each record was fixed before the analysis it governs was run. Only `s5_spec`, with the hole definition it cites (`records/full_foot_zmap.json`), precedes the primary results; the others were fixed after them, each before its own analysis.
@@ -97,6 +138,7 @@ Each record was fixed before the analysis it governs was run. Only `s5_spec`, wi
 | `records/held_out_threshold_spec.json` | Thresholds set on held-out control subjects |
 | `records/forward_filter_real_spec.json` | The forward-model filter scored with hotspots inserted and predicted again, and its comparison with the tolerant rule on the same resamples |
 | `records/filter_template_control_spec.json` | The filter's template without its negative entries, and the direct template without the absorption term, on the same insertions and resamples |
+| `records/real_lesion_protocol.json` | The measurement layer, the two networks and the rule that chose them, the lesion generator and the consensus outline of the single-image alarm (addenda 7 and 8) |
 
 The six-site and single-foot rules, the clinical rate, the per-site analyses and the mechanism analyses (absorption and the factors of the MDA, the influence maps of the main sources, the absorption-free oracle, which scores each hotspot against the prediction made without it, the hole-radius sweep, kriging, two variants of the two-foot U-Net, `l`, linear, and `r`, trained to ignore blobs in its context, and the filter scored through the network's linear response) were added after the primary results without a record of their own. Some records name `lab/` and `docs/` paths that held the code or the plan when they were frozen and are not part of this repository; the same computations now live in the stage folders.
 
@@ -104,10 +146,12 @@ The outcomes of what the records fixed are in `results/`. Of the three predictio
 
 ## Data
 
-Both datasets are public; neither is redistributed here. Paths are read from `$RESEARCH_DATA_ROOT`: raw data under `datasets/`, runs under `experiments/plantar-thermal-reference/`.
+All four datasets are public; none is redistributed here. Paths are read from `$RESEARCH_DATA_ROOT`: raw data under `datasets/`, runs under `experiments/plantar-thermal-reference/`.
 
 - INAOE Plantar Thermogram Database: 167 subjects (45 controls, 122 with diabetes), per-foot radiometric CSV, CC BY 4.0 according to the DataPort page metadata. IEEE DataPort (login required): https://doi.org/10.21227/tm4t-9n15
 - STANDUP database: smartphone thermal and RGB images of plantar feet before and after a cold stress; this repository uses the images of 145 people with diabetes. https://www.standupproject.eu/manager/?conf=default&route=/STANDUP_Database
+- IAC-TecMed database (Instituto de Astrofísica de Canarias; Arteaga-Marrero et al., Appl. Sci. 2021, 11:7396): thermal TIFF and visual images of both soles of 19 healthy volunteers, four captures each, with an outline per foot; CC BY 4.0, downloaded through the institute's form. The single-image alarm uses 75 of the 76 captures. https://iac.es/en/science-and-technology/technology-transfer-iactec/forms
+- Infrared thermography foot soles dataset (Cinvestav; Maldonado et al., Infrared Phys. Technol. 2020, doi:10.1016/j.infrared.2020.103187), named malh12 here after its repository: Fluke TI32 thermograms of both soles with temperature CSVs and visual images; the persons and their diagnoses are not given. CC BY-SA 4.0. Of the 88 captures with outlines, the single-image alarm uses 82. https://github.com/malh12/Infrared-thermography-foot-soles-dataset
 
 STANDUP foot masks were drawn or checked by hand with a SAM2-assisted tool, following `records/standup_annotation_protocol.md`. Labels that the two automatic readers of the STANDUP temperature scale disagreed on were read by eye and are recorded in `records/standup_scale_visual_reads.csv`.
 
@@ -118,13 +162,19 @@ The folders follow the computation in order, and every command runs from the rep
 | Folder | What it computes |
 |---|---|
 | `data/` | Feet on a common 128×48 grid, the contralateral foot registered by its outline, each foot's pixel size and export block |
+| `data/external.py` | IAC and malh12 captures as foot pairs on the consensus outline |
 | `reference/` | The references at a hole's centre, and the U-Nets with their Student-t predictive distributions, cross-fitted by subject |
 | `detection/` | z maps, the bioheat hotspots, insertion, the clinical rules, false-alarm thresholds, the MDA with its subject bootstrap, and stress tests |
 | `mechanism/` | The factors of the MDA, influence maps, the absorption-free oracle, the hole-radius sweep, co-kriging, the forward-model filter and unseen lesion shapes |
 | `external/` | The STANDUP check |
-| `results/` | Every reported number, written by the `summary.py` of each stage |
+| `layer/` | The measurement layer of the single-image alarm: trimmed outline, atlas fit, 128×48 cells, edge weight and gate |
+| `lesions/` | Virtual lesions in nine anatomical zones, the bioheat field kept on foot tissue, and their reads on the cells |
+| `alarm/` | The two-foot and one-foot networks, their training and inference, and the toe and sole thresholds |
+| `comparison/` | The six-site rule and its stronger forms on the same reads, and the criteria table in `results/alarm.json` |
+| `configs/` | The alarm recipes and the lesion law |
+| `results/` | Every reported number, written by the `summary.py` of each stage and, for the alarm, by `comparison/criteria.py` |
 | `figures/` | Figures drawn from `results/` and the stored runs |
-| `tests/` | Tests that pin the references, the detection quantities, the bioheat solution, the kriging template and the held-out thresholds |
+| `tests/` | Tests that pin the references, the detection quantities, the bioheat solution, the kriging template, the held-out thresholds, and the alarm's cells, lesions, scores and criteria to their stored runs |
 
 In code and records the references are named by letter: `a` is the contralateral foot with the mean left–right offset removed, `b1` and `b2` interpolate the hole from the same foot and from the left–right difference, `c` and `d` are the one-foot and two-foot U-Nets, `l` and `r` are variants of `d`, linear and trained to ignore blobs in its context, and `dr` is the radius-matched reference, `d`'s prediction at the smallest hole and `r`'s at the larger ones. `zscore` in `detection/zmap.py` gives both z maps. `surface_profile` in `detection/hotspots.py` solves the steady Pennes equation in a layered sole. `tolerant_difference` and `single_foot_statistics` in `detection/alarms.py` are the tolerant rule and the single-foot rules. `minimum_detectable_amplitude` in `detection/mda.py` fits the detection curve above the chance rate and reads it at 90%. `mechanism/retention.py` measures the retention ρ and the noise σ; the influence maps that predict ρ come from `influence` in `mechanism/influence.py`, kriging and co-kriging from `mechanism/kriging.py`, and the filter with its template control from `mechanism/forward_filter.py`.
 
@@ -210,6 +260,27 @@ uv run python -m reference.summary && uv run python -m detection.summary && uv r
 uv run python -m external.calibration && uv run python -m external.summary   # z spread and alarm rates on STANDUP feet
 uv run python -m figures.make_figures
 uv run pytest
+```
+
+The single-image alarm runs as its own chain of stages. Its reported numbers come from the stored lesion reads `L` and the nets named in `configs/alarm.json`: `comparison.rules` and `alarm.score` add each read's rule statistics and network outputs beside the reads, and `comparison.criteria` writes `results/alarm.json`. The centre–surround detectors, the edge-band count, the inner reading and the outline wobble are exploratory runs whose scripts are not part of this repository.
+
+```bash
+L=$E/explore_2026-11-11/lesion_v3
+uv run python -m comparison.rules --tables $L  # the rule's forms and one-foot rules
+uv run python -m alarm.score --recipe two_foot --tables $L
+uv run python -m alarm.score --recipe one_foot --tables $L
+uv run python -m comparison.criteria --tables $L   # results/alarm.json
+uv run python -m figures.alarm_figures
+uv run pytest tests/test_{layer,lesions,alarm,comparison}.py
+```
+
+The earlier stages rebuild those inputs from the images. `layer.cells` writes INAOE's cells, which `lesions.build` and `alarm.train` read from `$RESEARCH_DATA_ROOT/datasets/inaoe/derived_layer_v2`; `lesions.build` reads the IAC-TecMed and malh12 captures on their consensus outlines through `data/external.py`; the nets train on the GPU, and naming their folders in `configs/alarm.json` lets the block above read them with `L` set to the new reads. `tests/test_layer.py` and `tests/test_lesions.py` check on a fixed set of feet that the rebuilt cells and reads equal the stored ones.
+
+```bash
+uv run python -m layer.cells --out <cells folder>
+uv run python -m lesions.build --out <reads folder>
+uv run python -m alarm.train --recipe two_foot --out <nets folder>
+uv run python -m alarm.train --recipe one_foot --out <nets folder>
 ```
 
 The code is released under the MIT License (`LICENSE`).

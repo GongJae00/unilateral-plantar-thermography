@@ -1,7 +1,9 @@
 """Thresholds at the clinical rule's own alarm share. Every detector, the learned alarm and each rule, is set on the
 lesion-free diabetic units (INAOE subjects) to alarm on the share the 2.2 degC six-site rule alarms on there, 0.3197
-(configs/alarm.json 'alarm_share'), so that a detector finds more lesions only by reading the images better, not by
-alarming more often. The learned alarm has two outputs, toes and body: at the alarm share, toe_share of the units come
+(configs/alarm.json 'alarm_share'), as read on the registered grid of data/ before the layer existed; read on the
+layer's cells the same rule alarms on 0.295 (36 of 122), and the share was kept fixed. A detector then finds more
+lesions only by reading the images better, not by alarming more often.
+The learned alarm has two outputs, toes and body: at the alarm share, toe_share of the units come
 from the toe output (configs/alarm.json 'toe_share', 0.12 of the 0.3197), and the rest of the budget from the body output
 among the units the toe output leaves; at another share the toe output keeps the same fraction of the budget.
 """
