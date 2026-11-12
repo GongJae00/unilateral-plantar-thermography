@@ -1,10 +1,10 @@
-"""Training of the learned alarm (alarm/net.py): the N101 recipe of lab/trained_detector_fair.fit_fold as
-lab/layer_net.train ran it on layer v2 (N149), under a recipe of configs/alarm.json.
+"""Training of the learned alarm (alarm/net.py) on the measurement layer's INAOE cells, under a recipe of
+configs/alarm.json.
 
 Hotspots are inserted into real lesion-free feet, and the net regresses the inserted rise a * h in degC by squared error
 over the alarm region, with cells where h > SIGNAL_FLOOR weighing SIGNAL_WEIGHT so that the many zero cells do not shrink
 faint peaks. Each training foot gets SHAPES_PER_FOOT unit hotspots: Gaussian sources of TRAIN_SOURCES cm FWHM at
-TRAIN_DEPTHS mm through the layered bioheat profiles of detection.insert, at random alarm-region cells. Half of each
+TRAIN_DEPTHS mm through the layered bioheat profiles of lesions/hotspots.py, at random alarm-region cells. Half of each
 batch of BATCH feet is warmed, with amplitudes log-uniform in AMPLITUDE_RANGE; the rest stay lesion-free. Both groups of
 INAOE subjects are used: the premise that INAOE's feet carry no hotspot is also the calibration's.
 
@@ -13,19 +13,20 @@ same for every seed; each net's output is centred and divided by its mean and SD
 diabetic alarm-region cells, so the seeds and folds share one scale. Seeds change the initialisation and the training
 draws. AdamW, cosine learning rate, STEPS steps.
 
-With camera_augmentation (a recipe choice, N171), part of every batch is read as if by another camera: both feet's
+With camera_augmentation (a recipe choice), part of every batch is read as if by another camera: both feet's
 deviations from their own means times one gain, blurred inside each mask, given white noise; the rise is added after,
 so the label is unchanged.
 
-With regional_pattern (N209-N211, N219), a smooth lesion-free field is added to the target foot before the rise: a
+With regional_pattern, a smooth lesion-free field is added to the target foot before the rise: a
 toe-level offset, a heel-to-toe slope and a medial-to-lateral slope across the grid. Each of the three is present on
 REGION_P of a batch, drawn separately, with a size uniform within its REGION_C limit times the recipe's value. It stands for the regional differences between a person's feet and between a foot and
 the population, which a hotspot must not be confused with. With toe_sites, that share of a foot's hotspots is drawn from
 its toe rows alone and the rest from the whole region, toe rows included, where about half of ulcers arise and the region's cells are few.
 
-The tests (tests/test_alarm.py) check that a recipe without regional_pattern and toe_sites draws the lab's hotspot bank and batches and reaches the lab's
-weights after a few steps on the CPU; the full training is not rerun, since GPU training is not bit-reproducible.
-    gpu_queue: PYTHONPATH=. uv run python alarm/train.py --recipe two_foot|one_foot --out <dir> [--folds 0 ...] [--seeds 0 ...]
+The tests (tests/test_alarm.py) pin by sha256 the hotspot bank, the input planes and loss gradients of every batch, and
+the weights before every step and after the last, for fold 0, seed 0 over a few steps on the CPU, under each recipe of
+configs/alarm.json and under each without regional_pattern and toe_sites; the full training is not rerun, since GPU
+training is not bit-reproducible.
 """
 import argparse
 import json
@@ -34,19 +35,17 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from alarm.net import WIDTH, alarm_planes, population_reference, predict
-from data.inaoe import INAOE, load
-from detection.alarms import EROSION_PX, alarm_region
-from detection.detector import RUNS
-from detection.footprint import layer_of, unit_shape
-from detection.insert import hotspot_profiles
-from layer.cells import TOE_ROWS
-from mechanism.forward_filter import SEED
-from reference.unet import UNet
+from scipy import ndimage
 
-LAYER_V2 = INAOE / 'derived_layer_v2'      # the frozen layer v2 build of the INAOE pairs (layer/cells.py --out)
+from alarm.net import WIDTH, UNet, alarm_planes, population_reference, predict
+from data.inaoe import load
+from layer.cells import FROZEN_V2, TOE_ROWS, frozen_folds
+from lesions.hotspots import hotspot_profiles, site_of, unit_hotspot
+
+SEED = 20261004
 TRAIN_SOURCES, TRAIN_DEPTHS = [0.75, 1.0, 1.25, 1.75, 2.0, 2.5, 3.0, 3.5], [1.5, 3.0, 6.0]
 SHAPES_PER_FOOT = 48
+EROSION_CELLS = 2                          # the alarm region: the cells both feet cover, this many cells inside their edge
 BATCH = 32
 AMPLITUDE_RANGE = (0.15, 5.0)
 SIGNAL_WEIGHT, SIGNAL_FLOOR = 10.0, 0.1
@@ -56,6 +55,10 @@ CAMERA_P, CAMERA_GAIN, CAMERA_NOISE_C = 0.8, (0.8, 1.4), 0.08   # share of a bat
 BLUR_P, BLUR_CELLS = 0.3, (0.3, 1.0)                              # a blurrier camera: probability per batch, sigma in cells
 REGION_P, REGION_C = 0.8, dict(toes=2.5, length=2.0, width=1.0)   # share of a batch per component; limits (degC) of the toe offset and of each slope's end-to-end difference over the grid, half of it at each edge
 TOE_EDGE_CELLS = 3                                                # the toe offset fades over this many rows at TOE_ROWS
+
+
+def alarm_region(mask, ref_mask):
+    return ndimage.binary_erosion(mask & ref_mask, iterations=EROSION_CELLS)
 
 
 def hotspot_bank(pairs, scale, regions, rng, toe_sites=0.0):
@@ -71,7 +74,7 @@ def hotspot_bank(pairs, scale, regions, rng, toe_sites=0.0):
             pool = toes if toe_sites and len(toes) and rng.random() < toe_sites else cells
             centre = tuple(pool[rng.integers(len(pool))])
             source, depth = TRAIN_SOURCES[rng.integers(len(TRAIN_SOURCES))], TRAIN_DEPTHS[rng.integers(len(TRAIN_DEPTHS))]
-            bank[i, k] = unit_shape(centre, source, depth, layer_of(centre, region.shape), row_cm, col_cm, pairs['mask'][i], profiles)
+            bank[i, k] = unit_hotspot(centre, profiles[source, depth][site_of(centre, region.shape)], row_cm, col_cm, pairs['mask'][i])
     return bank
 
 
@@ -163,7 +166,7 @@ def scaling(net, tensors, scaling_diabetic, regions, recipe, population):
 
 def fit_fold(fold, pairs, scale, folds, recipe, out, device):
     """The recipe's seed nets for one held-out fold, saved as net_fold{fold}_seed{seed}.pt with their scaling."""
-    regions = np.array([alarm_region(m, r, EROSION_PX) for m, r in zip(pairs['mask'], pairs['ref_mask'])])
+    regions = np.array([alarm_region(m, r) for m, r in zip(pairs['mask'], pairs['ref_mask'])])
     tensors = [torch.tensor(np.asarray(v), device=device) for v in
                [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32), scale[:, 1].astype(np.float32)]]
     training = np.where(folds != fold)[0]
@@ -194,7 +197,7 @@ if __name__ == '__main__':
     recipe = json.loads(Path('configs/alarm.json').read_text())[a.recipe]
     recipe['seeds'] = a.seeds or recipe['seeds']
     a.out.mkdir(parents=True, exist_ok=True)
-    pairs, scale = load(LAYER_V2)
-    folds = np.load(RUNS / 'null_maps.npz')['fold']
+    pairs, scale = load(FROZEN_V2)
+    folds = frozen_folds()
     for fold in a.folds or np.unique(folds):
         fit_fold(fold, pairs, scale, folds, recipe, a.out, a.device)

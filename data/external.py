@@ -3,8 +3,8 @@
 IAC-TecMed (19 people, each at T0, T5, T10 and T15) gives an outline per foot drawn on the registered visual
 image; malh12 (CINVESTAV foot soles) has outlines from its visual image, of which the 88 that passed QC are used. Either
 outline can leak onto background or leg skin, so each foot is read on the consensus outline: the dataset outline AND the
-foot that the N161 thermal-label segmenter finds there. The segmenter's pixels first go to the nearer given foot,
-because where two soles touch it returns one blob for both (malh12 IR100001, IR100066; N169). A capture whose two
+foot that the thermal-label segmenter finds there. The segmenter's pixels first go to the nearer given foot,
+because where two soles touch it returns one blob for both (malh12 IR100001, IR100066). A capture whose two
 outlines disagree on either foot (Dice below MIN_DICE) is left out: IAC 1 of 76, malh12 6 of 88.
 
 The foot on the image's right is named 'L' and read as it is; the foot on the image's left is named 'R' and mirrored,
@@ -14,7 +14,6 @@ they are the same convention.
 
 Pixel size. IAC: the foot length from the EUR shoe size in the metadata, over the left foot's outline length in rows,
 one value per capture. malh12: the README's 28 cm over 240 rows, the camera standing at a fixed distance.
-(lab/external_pairs.build had a second IAC scale, depth over a focal length fitted across people; it is not used.)
 """
 import os
 from pathlib import Path
@@ -29,7 +28,7 @@ IAC = DATA / 'datasets/iac_tecmed/extracted/Processed'
 IAC_TIMES = ['T0', 'T5', 'T10', 'T15']
 MALH12 = DATA / 'datasets/cinvestav_footsoles/extracted'
 MALH12_OUTLINES = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-09/segmentation/malh12_masks_qc'
-SEGMENTER = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-11/seg_pt3_standup/combined'   # N161 outputs
+SEGMENTER = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-11/seg_pt3_standup/combined'   # the segmenter's stored outputs
 MALH12_PIXEL_MM = 280 / 240
 MIN_DICE = 0.90   # below it the dataset outline and the segmenter disagree about the foot itself, not its rim
 
@@ -81,7 +80,7 @@ def consensus_capture(dataset, name, person, temp, image_left, image_right, pixe
 
 
 def captures():
-    """Every IAC and QC-passed malh12 capture, in the order lab/lesion_v3.py numbers them."""
+    """Every IAC and QC-passed malh12 capture, in the order the lesion builds number them."""
     for person in sorted(p.name for p in IAC.iterdir() if p.is_dir()):
         for time in IAC_TIMES:
             yield iac_capture(f'{person}_{time}')

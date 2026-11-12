@@ -1,5 +1,5 @@
 """Virtual lesions on every diabetic INAOE foot and every kept IAC and malh12 capture, read by the measurement layer
-(protocol addendum 8; the build stage of lab/lesion_v3.py).
+(protocol addendum 8).
 
 Each target foot gets lesions_per_zone lesions in each of the nine zones of lesions/placement.py, one random stream per
 lesion, [seed, dataset code, foot, zone, k], which draws its centre, its parameters and its lobes in that order. A
@@ -30,14 +30,12 @@ import pandas as pd
 from scipy import ndimage
 
 from data.external import MIN_DICE, captures
-from data.inaoe import GRID, INAOE, MM_PER_CSV_PIXEL, load, load_foot
-from detection.insert import HS
-from layer.atlas import INAOE_FEET, cell_points
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, cell_temperatures, reliability, trimmed_outline
+from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
+from layer.atlas import cell_points
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, FROZEN_V2, INAOE_FIT_PIXEL_MM, cell_temperatures, reliability, trimmed_outline
 from lesions.field import CONFIG, lesion_field, lesion_spec
 from lesions.placement import ZONES, draw, foot_frame
 
-FROZEN_V2 = INAOE / 'derived_layer_v2'
 SPEC_FIELDS = ['diameter_cm', 'aspect', 'orientation', 'n_lobes', 'roughness', 'rough_scale_cm', 'depth_mm', 'thick_mm',
                'callus_mm', 'depth_class', 'callus_diameter_cm', 'field_ratio', 'field_diameter_cm']
 
@@ -56,7 +54,7 @@ def lesion_reads(key, temp, mask, pixel_mm, cells, insert, base):
     valid = (reliability(temp, mask, pixel_mm) > 0) & mask
     rows, reads = [], []
     for z, zone in enumerate(ZONES):
-        layer = HS['site_layers'].get(zone, 'forefoot')
+        layer = 'heel' if zone == 'heel' else 'forefoot'
         for k in range(CONFIG['lesions_per_zone']):
             rng = np.random.default_rng([CONFIG['seed'], *key, z, k])
             centre, tries = draw(frame, zone, rng)

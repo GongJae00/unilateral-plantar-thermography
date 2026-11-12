@@ -6,7 +6,7 @@ capture, mirrored, lands on the target's cells without registering one outline t
   frame        the atlas fitted to the trimmed outline (layer.atlas.cell_points);
   reliability  a pixel's weight rises from 0 at the outline to 1 at EDGE_MM inside, because blur and heat spread mix
                the rim with background, and is zero on a steep pixel more than GATE_DROP_C colder than its surround:
-               toe gaps and rims are steep and cold, while a steep warm pixel is skin, so a lesion's bump passes (N137);
+               toe gaps and rims are steep and cold, while a steep warm pixel is skin, so a lesion's bump passes;
   cells        each cell is the reliability-weighted mean of the pixels under a Gaussian of half a cell's width as
                sigma (normalized convolution), valid where the smoothed weight exceeds VALID_WEIGHT;
   reading      a detector reads the valid cells away from two places where a warm cell is anatomy or the outline and
@@ -20,24 +20,23 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import torch
 from scipy import ndimage
 
 from data.external import MIN_DICE, captures
-from data.inaoe import GRID, MM_PER_CSV_PIXEL, demographics, load_foot
-from layer.atlas import INAOE_FEET, cell_points
+from data.inaoe import GRID, INAOE, INAOE_FEET, MM_PER_CSV_PIXEL, demographics, load_foot, subject_folds
+from layer.atlas import cell_points
 
 BAND_MM = 6.0          # the outer band whose background-like pixels leave the outline
 # A band pixel leaves below this share of the way from background to deep sole; a midpoint rule that also grew the
-# outline moved the edge with skin temperature (N144).
+# outline moved the edge with skin temperature.
 TRIM_FRACTION = 0.25
 CORE_MM = 10.0         # the deep sole lies farther than this inside the outline
 EDGE_MM = 4.0          # the reliability ramp's width
 STEEP_PERCENTILE = 90  # steep: a smoothed gradient above this percentile of the deep sole's
 SURROUND_MM = 5.0      # Gaussian sigma of the surround a steep pixel is compared with
-GATE_DROP_C = 0.5      # cut only pixels this much colder than their surround: toes are a little colder, gaps and rims much (N146)
+GATE_DROP_C = 0.5      # cut only pixels this much colder than their surround: toes are a little colder, gaps and rims much
 VALID_WEIGHT = 0.5
-# The reading region (N189, N190). On other cameras a lesion-free foot's largest outputs sat on rim cells (the foot's
+# The reading region. On other cameras a lesion-free foot's largest outputs sat on rim cells (the foot's
 # side seen obliquely, an outline drawn on the visual image) and on the warm folds beside a toe gap (web spaces, the
 # toe crease); INAOE's own alarms did not need those cells.
 TOE_ROWS = 32          # atlas rows of the toes (row 0 at the toe tip; a quarter of the 128 rows)
@@ -47,16 +46,23 @@ GAP_CLOSE_CELLS = 6    # a gap between toes: invalid cells that a closing of thi
 GAP_ROWS = 44
 GAP_CELLS = 5          # cells left out around a gap
 # The atlas fit converts its 6 mm truncation to pixels with this pixel size, not with the capture's own: INAOE's
-# 1.36 mm, and 1.2 mm for every IAC and malh12 capture, as the frozen v2 reads ran (lab/layer.py use_atlas).
+# 1.36 mm, and 1.2 mm for every IAC and malh12 capture, as the frozen v2 reads ran.
 INAOE_FIT_PIXEL_MM = MM_PER_CSV_PIXEL
 EXTERNAL_FIT_PIXEL_MM = 1.2
+FROZEN_V2 = INAOE / 'derived_layer_v2'     # the build of the INAOE pairs (--out) that the nets were trained on and every table reads
+
+
+def frozen_folds():
+    """The subject fold of each INAOE pair of the frozen build, by pair row."""
+    pairs = np.load(FROZEN_V2 / 'grid_pairs.npz')
+    return subject_folds(pairs['subject'], pairs['group'])
 
 
 def trimmed_outline(temp, mask, pixel_mm):
     """The outline without the pixels of its outer BAND_MM that lie less than TRIM_FRACTION of the way from the
     background level (median of a ring outside the outline) to the deep sole's level. Beyond the image the
     temperature is unknown, so on an image cropped to the foot the ring may hold no value and nothing is trimmed.
-    Only a wide flat leak leaves; the edge does not follow skin temperature (N142, N144)."""
+    Only a wide flat leak leaves; the edge does not follow skin temperature."""
     band = int(round(BAND_MM / pixel_mm))
     temp = np.pad(temp.astype(float), 2 * band, constant_values=np.nan)
     mask = np.pad(mask, 2 * band)
@@ -137,17 +143,6 @@ def foot_pairs(feet):
     """Each foot of a capture as the target, against the other foot on the same cells."""
     return [dict(side=side, temp=feet[side][0], mask=feet[side][1], cell_cm=feet[side][2], ref_temp=feet[other][0], ref_mask=feet[other][1])
             for side, other in [('L', 'R'), ('R', 'L')]]
-
-
-def net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm):
-    """The learned alarm's six input planes per pair, batch first: the target's deviation from its own mean over its
-    valid cells, its valid cells, the other foot's deviation from its own mean, its valid cells, and the cell size in
-    cm along and across (a small foot has small cells, so a lesion's size in cells depends on the foot)."""
-    target_mask, other_mask = mask.float(), ref_mask.float()
-    target = (temp - (temp * target_mask).sum((-2, -1), keepdim=True) / target_mask.sum((-2, -1), keepdim=True)) * target_mask
-    other = (ref_temp - (ref_temp * other_mask).sum((-2, -1), keepdim=True) / other_mask.sum((-2, -1), keepdim=True)) * other_mask
-    size = torch.ones_like(target_mask)
-    return torch.stack([target, target_mask, other, other_mask, size * row_cm[:, None, None], size * col_cm[:, None, None]], 1)
 
 
 def stacked(records):

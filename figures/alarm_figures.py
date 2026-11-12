@@ -1,6 +1,8 @@
-"""Figures of the final comparison (the talk's, in Korean), drawn from results/alarm.json, which comparison.criteria
-writes, so every number is the one the criteria report (lab/final_figures.py drew them from the same computation).
+"""Figures of the final comparison, drawn from results/alarm.json, which comparison.criteria
+writes, so every number is the one the criteria report.
 
+  located_catch.png  INAOE: lesions the one-foot alarm network finds and locates beside the best one-foot rule, by peak
+                     rise and by region (labels in English; the four below are the talk's, in Korean)
   catch_curve.png    INAOE: the share of lesions caught against the lesion's peak rise, every rule and the final alarm
                      at the rule's alarm share
   catch_by_zone.png  INAOE +2 degC: catch per anatomical zone, the strongest rule of each zone beside the final alarm,
@@ -135,7 +137,44 @@ def other_cameras():
     plt.close(fig)
 
 
+def located_catch():
+    """The README's figure, in English: lesions the one-foot alarm network finds and locates (its peak within 2 cm of
+    the lesion's centre) beside the best one-foot rule, by the lesion's peak rise and, at +2 degC, by region."""
+    focal = RESULT['C6']['credits']['focal']
+    rises = sorted(focal, key=float)
+    by_rise = {k: np.array([focal[r]['gap']['located']['all'][k] for r in rises]) for k in ('method', 'best')}
+    regions = {'toes': 'Toes', 'heads': 'Metatarsal\nheads', 'midfoot': 'Midfoot', 'heel': 'Heel'}
+    by_region = {k: np.array([focal[f"{RESULT['amplitude']:g}"]['gap']['located'][g][k] for g in regions]) for k in ('method', 'best')}
+
+    with plt.rc_context({'font.family': 'DejaVu Sans', 'font.size': 13}):
+        fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.4), gridspec_kw=dict(width_ratios=[1, 1.15]))
+        x = np.array([float(r) for r in rises])
+        left.plot(x, by_rise['best'], 'o-', lw=2, color=RULE)
+        left.plot(x, by_rise['method'], 'o-', lw=3.5, color=ALARM)
+        left.text(2.55, 0.86, 'One-foot alarm network', color=ALARM, fontweight='bold', ha='right')
+        left.text(4.05, 0.34, 'Best one-foot rule', color='0.35', ha='right')
+        left.set_xticks(x)
+        left.set_xlabel('Peak rise of the lesion (°C)')
+        left.set_title('Lesions found and located', loc='left', fontsize=13)
+        left.set_ylim(0, 1)
+
+        at = np.arange(len(regions))
+        right.bar(at - 0.2, by_region['best'], 0.38, color=RULE)
+        right.bar(at + 0.2, by_region['method'], 0.38, color=ALARM)
+        for a, best, method in zip(at, by_region['best'], by_region['method']):
+            right.text(a - 0.2, best + 0.015, f'{best:.2f}', ha='center', color='0.35', fontsize=12)
+            right.text(a + 0.2, method + 0.015, f'{method:.2f}', ha='center', color=ALARM, fontsize=12, fontweight='bold')
+        right.set_xticks(at, regions.values())
+        right.set_title(f"Lesions of +{RESULT['amplitude']:g} °C, by region", loc='left', fontsize=13)
+        right.set_ylim(0, 1)
+        for ax in (left, right):
+            frame(ax)
+        fig.tight_layout()
+        fig.savefig(OUT / 'located_catch.png', dpi=200)
+        plt.close(fig)
+
+
 if __name__ == '__main__':
-    for make in [catch_curve, catch_by_zone, toe_budget, other_cameras]:
+    for make in [located_catch, catch_curve, catch_by_zone, toe_budget, other_cameras]:
         make()
         print('saved', make.__name__)

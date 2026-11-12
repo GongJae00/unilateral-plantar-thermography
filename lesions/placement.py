@@ -1,18 +1,17 @@
-"""Where a virtual lesion sits: a centre drawn by anatomy on any foot, in nine zones (criterion C1, protocol addendum 8).
+"""Where a virtual lesion sits: a centre drawn by anatomy on any foot, in nine zones (protocol addendum 8).
 
 A foot's frame is the rigid atlas fit of its trimmed outline (layer.atlas.cell_points): u runs along the foot from the
 toe tip (0) to the heel (1), v across it from the medial edge (0); every foot has left-foot geometry. Three landmarks
 are read on the trimmed outline in that frame: the medial and the lateral widest points of the forefoot (first and
 fifth metatarsal heads) and the heel's back point. The metatarsal-head zones lie along the line between the two widest
 points. The toe zones lie in a band behind the outline's front edge, which an outline keeps at the toe tips even where
-it runs over the toe gaps, and no closer than BALL_GAP_U to the head line, so a toe centre does not sit on the ball
-(N169); on a column whose front edge lies within the band's shallowest depth plus BALL_GAP_U of the head line, the band
+it runs over the toe gaps, and no closer than BALL_GAP_U to the head line, so a toe centre does not sit on the ball; on a column whose front edge lies within the band's shallowest depth plus BALL_GAP_U of the head line, the band
 keeps its shallowest depth and the gap is not kept. The midfoot lies between the head line and the heel, the heel zone ahead of its back point. Zones are boxes in
 those coordinates, so a centre inside its box is inside its zone by construction.
 
 A centre is drawn uniformly in its zone's box and kept only on a reliable foot pixel of the trimmed outline: reliability
 above 0.5 (at least 2 mm inside, since the edge ramp reaches 1 at 4 mm) with the gate at PLACEMENT_GATE_DROP_C, so a steep
-pixel colder than its surround, such as a toe gap, is never a centre. Otherwise it is drawn again (N165).
+pixel colder than its surround, such as a toe gap, is never a centre. Otherwise it is drawn again.
 """
 import numpy as np
 from scipy import ndimage
@@ -24,7 +23,7 @@ from layer.cells import reliability, trimmed_outline
 
 MAX_TRIES = 200
 PLACEMENT_GATE_DROP_C = 0.0       # stricter than the layer's 0.5: no centre on any steep pixel colder than its surround
-MEDIAL_U, LATERAL_U = (0.20, 0.36), (0.24, 0.42)   # landmark search windows along the foot (N169c)
+MEDIAL_U, LATERAL_U = (0.20, 0.36), (0.24, 0.42)   # landmark search windows along the foot
 BALL_GAP_U = 0.06        # toe centres at least this far in front of the head line (about 1.5 cm on a 25 cm foot)
 
 # Forefoot zones on the metatarsal-head line: t from the medial widest point (0) to the lateral one (1), du the offset
@@ -50,15 +49,15 @@ def largest(mask):
 
 def foot_frame(temp, mask, pixel_mm):
     """The trimmed outline's reliable pixels, the uv -> image map of its rigid atlas fit, and its three landmarks in uv.
-    The fit converts the atlas truncation with the capture's own pixel size, as lab/placement.py did (the layer's
-    cells use layer.cells' fit pixel instead)."""
+    The fit converts the atlas truncation with the capture's own pixel size (the layer's cells use
+    layer.cells' fit pixel instead)."""
     trimmed = largest(ndimage.binary_fill_holes(trimmed_outline(temp, mask, pixel_mm)))
     points, basis = cell_points(trimmed, pixel_mm)
     origin = points[0] - np.array([0.5 / GRID[0], 0.5 / GRID[1]]) @ basis
     contour = max(find_contours(np.pad(trimmed, 1).astype(float), 0.5), key=len) - 1
     uv = (contour - origin) @ np.linalg.inv(basis)
 
-    # Search windows (N169c): with 0.20-0.50 the widest point fell on the arch side or, laterally, on the fifth metatarsal
+    # Search windows: with 0.20-0.50 the widest point fell on the arch side or, laterally, on the fifth metatarsal
     # base in 8-26 % of feet (head line up to 4 cm behind the ball); the heads sit near u 0.30 medially, 0.37 laterally.
     medial_band = (uv[:, 0] > MEDIAL_U[0]) & (uv[:, 0] < MEDIAL_U[1])
     lateral_band = (uv[:, 0] > LATERAL_U[0]) & (uv[:, 0] < LATERAL_U[1])
@@ -107,3 +106,8 @@ def draw(frame, zone, rng):
         if 0 <= row < reliable.shape[0] and 0 <= col < reliable.shape[1] and reliable[row, col]:
             return np.array([row, col]), tries
     return None, MAX_TRIES
+
+
+def peak_distance(cell, zone, cm):
+    """Distance in cm from a cell to the lesion's centre, the centroid of its zone's cells; cm is the (row, col) cell size."""
+    return float(np.hypot(*((np.array(cell) - np.argwhere(zone).mean(0)) * cm)))

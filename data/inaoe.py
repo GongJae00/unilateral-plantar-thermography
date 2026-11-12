@@ -10,8 +10,7 @@ from a tripod at 1 m; the FLIR E60's instantaneous field of view (1.36 mrad) mak
 sole, which sets each foot's physical pixel size per axis.
 
 The temperature step of each file (the 10th percentile of the gaps between its distinct values) marks how it was
-exported: 0.012-0.013 degC for subjects DM037-DM104 exactly, 0.005 degC or finer for every other file. The coarser
-files also carry less pixel noise, so diabetic results are reported for the two acquisition blocks separately.
+exported: 0.012-0.013 degC for subjects DM037-DM104 exactly, 0.005 degC or finer for every other file.
 
     python -m data.inaoe    # writes grid_pairs.npz and foot_scale.csv under $RESEARCH_DATA_ROOT/datasets/inaoe/derived
 """
@@ -30,6 +29,9 @@ GRID = (128, 48)
 ANGIOSOMES = ['LCA', 'LPA', 'MCA', 'MPA']
 MM_PER_CSV_PIXEL = 1.36
 INAOE = Path(os.environ['RESEARCH_DATA_ROOT']) / 'datasets/inaoe'
+INAOE_FEET = INAOE / 'extracted/ThermoDataBase'
+N_FOLDS = 5
+FOLD_SEED = 20261003
 
 
 def load_foot(subject_dir, subject, side):
@@ -129,16 +131,20 @@ def load(derived=INAOE / 'derived'):
     return pairs, scale
 
 
-def coarse_export(pairs, derived=INAOE / 'derived'):
-    """True for the feet exported with the coarse temperature step (DM037-DM104), aligned with the pairs. The threshold
-    lies between the two steps that occur, 0.005 and 0.012-0.013 degC."""
-    table = pd.read_csv(Path(derived) / 'foot_scale.csv').set_index(['subject', 'side'])
-    return np.array([table.loc[(s, d), 'temperature_step_c'] >= 0.0095 for s, d in zip(pairs['subject'], pairs['side'])])
+def subject_folds(subjects, groups):
+    """Each pair's fold: the subjects of each group, in a seeded random order, dealt in turn to N_FOLDS folds, so that both
+    feet of a subject share a fold and every fold holds each group in proportion."""
+    rng = np.random.default_rng(FOLD_SEED)
+    fold = {}
+    for group in np.unique(groups):
+        members = rng.permutation(np.unique(subjects[groups == group]))
+        fold.update({subject: i % N_FOLDS for i, subject in enumerate(members)})
+    return np.array([fold[subject] for subject in subjects])
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--root', default=INAOE / 'extracted/ThermoDataBase')
+    parser.add_argument('--root', default=INAOE_FEET)
     parser.add_argument('--out', default=INAOE / 'derived')
     args = parser.parse_args()
     out = Path(args.out)

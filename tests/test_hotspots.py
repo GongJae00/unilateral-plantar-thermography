@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.special import j0
 
-from detection import hotspots as H
+from lesions import hotspots as H
 
 
 def test_uniform_half_space_matches_closed_form():
@@ -32,16 +32,12 @@ def test_deeper_sources_spread_wider():
     assert 1.0 < widths[0] < 1.8
 
 
-def test_stretch_elongates_along_the_foot_only():
-    """With equal pixel sizes, the half-maximum extent along rows is `stretch` times that along columns."""
+def test_unit_hotspot_peaks_at_its_centre_and_follows_the_cell_size():
+    """Peak 1 at the centre cell, zero off the mask, and with cells twice as long as wide, half as many cells along rows."""
     profile = H.surface_profile(1.0, 3, 'forefoot')
-    spot = H.insert(np.zeros((401, 401)), (200, 200), 1.0, profile, 0.05, 0.05, stretch=2.5)
+    mask = np.ones((401, 401), bool)
+    mask[:, :100] = False
+    spot = H.unit_hotspot((200, 200), profile, 0.1, 0.05, mask)
+    assert spot[200, 200] == 1.0 and spot.max() == 1.0 and not spot[:, :100].any()
     along, across = (spot[:, 200] >= 0.5).sum(), (spot[200] >= 0.5).sum()
-    assert abs(along / across - 2.5) < 0.05
-
-
-def test_thin_ring_source_peaks_off_centre_at_shallow_depth():
-    """An annular source of 1 cm radius seen through 1.5 mm of tissue keeps its maximum near the ring, above the centre."""
-    profile = H.surface_profile(0.3, 1.5, 'forefoot', ring_radius_cm=1.0)
-    assert 0.8 < H.RADIUS_M[np.argmax(profile)] * 100 < 1.05
-    assert profile[0] < 0.75
+    assert abs(across / along - 2.0) < 0.1

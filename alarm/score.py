@@ -1,7 +1,7 @@
-"""The learned alarm's readout on the lesion reads (the net stage of lab/lesion_v3.py): every read in a lesions build's
+"""The learned alarm's readout on the lesion reads: every read in a lesions build's
 cache (lesions/build.py) scored on a recipe's saved nets, the largest output over the toe rows and over the rest of the
-alarm region, inside the lesion's zone for a lesion read (alarm.net.toe_body), and the same over the whole region with
-the distance from the cell where each output peaks to the lesion's centre (comparison.rules.peak_distance).
+reading region, inside the lesion's zone for a lesion read (alarm.net.toe_body), and the same over the whole region with
+the distance from the cell where each output peaks to the lesion's centre (lesions.placement.peak_distance).
 
 An INAOE foot is read by the seed nets of its own held-out fold, so no net has seen it; an external capture by every
 fold's nets (15). A population-reference recipe reads each fold's nets against the reference of that fold's training
@@ -20,14 +20,12 @@ import pandas as pd
 import torch
 
 from alarm.net import READS_OTHER_FOOT, alarm_map, fold_alarm_map, foot_planes, load_nets, population_reference, scored_region, toe_body
-from alarm.train import LAYER_V2
-from comparison.rules import peak_distance
 from data.inaoe import load
-from detection.detector import RUNS
-from layer.cells import TOE_ROWS
+from layer.cells import FROZEN_V2, TOE_ROWS, frozen_folds
+from lesions.placement import peak_distance
 
 DATA = Path(os.environ['RESEARCH_DATA_ROOT'])
-FOLDS = np.load(RUNS / 'null_maps.npz')['fold']     # the INAOE pairs' subject folds, by pair row (the cache's foot number)
+FOLDS = frozen_folds()     # by pair row, the cache's foot number
 COLUMNS = ['toe', 'body', 'toe_foot', 'body_foot', 'toe_peak_cm', 'body_peak_cm']
 
 
@@ -36,7 +34,7 @@ def recipe_nets(recipe, device):
     nets = {fold: load_nets(DATA / recipe['nets'], fold, device) for fold in np.unique(FOLDS)}
     if recipe['other_foot'] != 'population':
         return nets, None
-    pairs, _ = load(LAYER_V2)
+    pairs, _ = load(FROZEN_V2)
     return nets, {fold: population_reference(pairs['temp'][FOLDS != fold], pairs['mask'][FOLDS != fold], device) for fold in nets}
 
 
