@@ -19,9 +19,16 @@ region; a lesion read's is inside its zone, so a rule is credited with a lesion 
   one_range   one foot: the largest cell temperature above the foot's own median
   one_atlas   one foot: the largest z of (cell - foot median) against INAOE's lesion-free diabetic feet of the other
               folds (all folds for an external foot), on cells with at least ATLAS_MIN_FEET such feet
+  one_hottest one foot: the warmest cell (lab/LOG.md N251)
+  one_itr     one foot: Lavery 2019's ipsilateral temperature range, the warmest minus the coolest of anatomic's six sites
+              inside the foot's own reading region, none with fewer than two; the paper gives no threshold (N250)
+Every statistic is also read over the whole region (<statistic>_foot) with the distance in cm from the cell where that
+reading peaks to the lesion's centre, the centroid of its zone's cells (<statistic>_peak_cm): a site rule peaks at its
+largest site, one_itr at its warmest site; one_itr counts at the lesion only when that site is in the zone or, with no
+site in it, is the site nearest to it.
 
 Run as a stage, it reads every lesion-free and lesion read of a lesions build (lesions/build.py: rows.csv and cache/)
-and writes rules.csv beside them, the seven statistics keyed by dataset, foot and cache_row; rows.csv is left as built.
+and writes rules.csv beside them, the statistics keyed by dataset, foot and cache_row; rows.csv is left as built.
     OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <lesions build dir> [--workers 16]
 """
 import argparse
@@ -45,11 +52,31 @@ from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, 
 
 SMOOTH_FWHM_CM = 1.0
 ATLAS_MIN_FEET = 10
-STATISTICS = ['six_site', 'six_offset', 'tolerant', 'smoothed', 'one_range', 'anatomic', 'one_atlas']
+STATISTICS = ['six_site', 'six_offset', 'tolerant', 'smoothed', 'one_range', 'anatomic', 'one_atlas', 'one_hottest', 'one_itr']
+FOOT_COLUMNS = [f'{statistic}{part}' for statistic in STATISTICS for part in ('_foot', '_peak_cm')]
+
+
+def peak_distance(cell, zone, cm):
+    """Distance in cm from a cell to the lesion's centre, the centroid of its zone's cells; cm is the (row, col) cell size."""
+    return float(np.hypot(*((np.array(cell) - np.argwhere(zone).mean(0)) * cm)))
+
+
+def map_peak(values, zone, cm):
+    """(largest value of a statistic map, distance from its cell to the lesion's centre); NaN distance without a finite value."""
+    peak = np.unravel_index(values.argmax(), values.shape)
+    return values[peak], peak_distance(peak, zone, cm) if np.isfinite(values[peak]) else np.nan
+
+
+def site_peak(readings, zone, cm):
+    """(largest of {site cell: reading}, distance from that site to the lesion's centre); -inf and NaN without a site."""
+    if not readings:
+        return -np.inf, np.nan
+    cell = max(readings, key=readings.get)
+    return readings[cell], peak_distance(cell, zone, cm)
 
 
 def readouts(temp, mask, ref_temp, ref_mask, cm, zone):
-    """{six_site, six_offset, tolerant, smoothed} of one read."""
+    """{six_site, six_offset, tolerant, smoothed} of one read, each also over the region with its peak (_foot, _peak_cm)."""
     row_cm, col_cm = cm
     overlap = mask & ref_mask
     region = reading_region(overlap)
@@ -66,8 +93,13 @@ def readouts(temp, mask, ref_temp, ref_mask, cm, zone):
                 / np.maximum(ndimage.gaussian_filter(region.astype(float), sigma), 1e-6))
     smoothed = np.where(region, smoothed, -np.inf)
 
-    return dict(six_site=site_rule(difference, zone & region, spots), six_offset=site_rule(shifted, zone & region, spots),
-                tolerant=tolerant[zone].max(initial=-np.inf), smoothed=smoothed[zone].max(initial=-np.inf))
+    out = dict(six_site=site_rule(difference, zone & region, spots), six_offset=site_rule(shifted, zone & region, spots),
+               tolerant=tolerant[zone].max(initial=-np.inf), smoothed=smoothed[zone].max(initial=-np.inf))
+    for name, values in [('six_site', difference), ('six_offset', shifted)]:
+        out[f'{name}_foot'], out[f'{name}_peak_cm'] = site_peak({centre: values[spot].mean() for centre, spot in spots.values()}, zone, cm)
+    for name, values in [('tolerant', tolerant), ('smoothed', smoothed)]:
+        out[f'{name}_foot'], out[f'{name}_peak_cm'] = map_peak(values, zone, cm)
+    return out
 
 
 def anatomic_sites(frame):
@@ -111,11 +143,14 @@ def foot_sites(temp, mask, pixel_mm, fit_pixel_mm):
     return anatomic_cells(foot_frame(temp, mask, pixel_mm), cell_points(trimmed_outline(temp, mask, pixel_mm), fit_pixel_mm))
 
 
-def anatomic(temp, mask, ref_temp, ref_mask, sites, zone):
-    """The six-site statistic at the foot's anatomic site cells inside the alarm region and the zone."""
-    detect = zone & reading_region(mask & ref_mask)
+def anatomic(temp, mask, ref_temp, ref_mask, sites, zone, cm):
+    """{anatomic, anatomic_foot, anatomic_peak_cm}: the six-site statistic at the foot's anatomic site cells inside the
+    alarm region, in the zone and over the region with its peak."""
+    region = reading_region(mask & ref_mask)
     difference = temp - ref_temp
-    return max((difference[cell] for cell in sites.values() if detect[cell]), default=-np.inf)
+    readings = {cell: difference[cell] for cell in sites.values() if region[cell]}
+    foot, peak_cm = site_peak(readings, zone, cm)
+    return dict(anatomic=max((value for cell, value in readings.items() if zone[cell]), default=-np.inf), anatomic_foot=foot, anatomic_peak_cm=peak_cm)
 
 
 def deviation(temp, mask):
@@ -135,14 +170,35 @@ def population_atlases(deviations, folds):
     return atlases
 
 
-def one_foot(temp, mask, atlas, zone):
-    """{one_range, one_atlas}: the largest deviation from the foot's own median inside the zone, as it is and as a z
-    against the population atlas (mean, SD per cell)."""
+def one_foot(temp, mask, atlas, zone, cm):
+    """{one_range, one_atlas, one_hottest}, each also over the foot with its peak: the largest deviation from the foot's
+    own median, as it is and as a z against the population atlas (mean, SD per cell), and the warmest cell."""
     above = deviation(temp, mask)
     mean, sd = atlas
     z = (above - mean) / sd
-    return dict(one_range=np.where(np.isnan(above), -np.inf, above)[zone].max(initial=-np.inf),
-                one_atlas=np.where(np.isfinite(z), z, -np.inf)[zone].max(initial=-np.inf))
+    maps = dict(one_range=np.where(np.isnan(above), -np.inf, above), one_atlas=np.where(np.isfinite(z), z, -np.inf),
+                one_hottest=np.where(np.isnan(above), -np.inf, temp))
+    out = {}
+    for rule, values in maps.items():
+        out[rule] = values[zone].max(initial=-np.inf)
+        out[f'{rule}_foot'], out[f'{rule}_peak_cm'] = map_peak(values, zone, cm)
+    return out
+
+
+def site_range(temp, mask, sites, zone, cm):
+    """{one_itr, one_itr_foot, one_itr_peak_cm} of one read: the range of the anatomic site cells inside the foot's own
+    reading region, credited at the lesion when its warmest site is in the zone or, with no site in the zone, is the
+    site nearest to it."""
+    region = reading_region(mask)
+    read = [cell for cell in sites.values() if region[cell]]
+    if len(read) < 2:
+        return dict(one_itr=-np.inf, one_itr_foot=-np.inf, one_itr_peak_cm=np.nan)
+    temps = np.array([temp[cell] for cell in read], float)
+    warmest = read[temps.argmax()]
+    to_zone = ndimage.distance_transform_edt(~zone, sampling=cm)
+    credited = [cell for cell in read if zone[cell]] or [min(read, key=lambda cell: to_zone[cell])]
+    itr = temps.max() - temps.min()
+    return dict(one_itr=itr if warmest in credited else -np.inf, one_itr_foot=itr, one_itr_peak_cm=peak_distance(warmest, zone, cm))
 
 
 def inaoe_sites(name, side):
@@ -169,7 +225,8 @@ def foot_statistics(cache, reads, sites, atlas):
         ref = cache['ref'][row]
         ref_temp, ref_mask = cache['ref_temp'][ref], cache['ref_mask'][ref]
         out.append(dict(cache_row=row, **readouts(temp, mask, ref_temp, ref_mask, cm, zone),
-                        anatomic=anatomic(temp, mask, ref_temp, ref_mask, sites[read], zone), **one_foot(temp, mask, atlas, zone)))
+                        **anatomic(temp, mask, ref_temp, ref_mask, sites[read], zone, cm), **one_foot(temp, mask, atlas, zone, cm),
+                        **site_range(temp, mask, sites[read], zone, cm)))
     return pd.DataFrame(out)
 
 
@@ -199,7 +256,7 @@ def table(directory, workers):
              for _, group in groupby(captures(), itemgetter('dataset')) for foot, c in enumerate(group) if (c['dataset'], foot) in reads]
     with Pool(workers, maxtasksperchild=8) as pool:
         out = pd.concat(pool.imap_unordered(foot_job, jobs, chunksize=1))
-    return out[['dataset', 'foot', 'cache_row', *STATISTICS]].sort_values(['dataset', 'foot', 'cache_row'])
+    return out[['dataset', 'foot', 'cache_row', *STATISTICS, *FOOT_COLUMNS]].sort_values(['dataset', 'foot', 'cache_row'])
 
 
 if __name__ == '__main__':

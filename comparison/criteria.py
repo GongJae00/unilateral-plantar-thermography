@@ -4,7 +4,11 @@ lab/final_check.py's official run, N179). Writes results/alarm.json.
 
 Units: an INAOE subject (two diabetic feet, each the target against the other); an external capture (both feet as
 targets) for alarms, its person for resampling (IAC person; malh12 session, since the set gives no persons and repeats feet over consecutive captures: comparison/sessions.py groups its captures into sessions, and a session is read on its first capture). A unit alarms
-when any of its lesion-free reads reaches the threshold; a lesion is caught when the readout in its zone does.
+when any of its lesion-free reads reaches the threshold; a lesion is caught when the readout in its zone does. The
+one-foot block (C6 credits) also credits a lesion in two other ways, at the same thresholds: on the foot, when the
+readout anywhere on the foot reaches the threshold, and located, when it does and the detector's peak lies within
+LOCATED_CM of the lesion's centre (the centroid of its zone's cells). A net's peak is the cell of whichever output has
+the larger margin over its threshold, a rule's the cell or site where its statistic is taken (comparison/rules.py).
 
 Every detector alarms on the same share of INAOE's lesion-free diabetic subjects, the 2.2 degC six-site rule's own
 share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule's share is 0.295),
@@ -15,7 +19,8 @@ comparison and each resample, chosen after the fact, which favours the rule:
   offset, tolerant   the six-site statistic on the offset-removed difference, and the tolerant pixel rule, at the share
   anatomic, anatomic_literal   the six-site statistic at the foot's own landmarks, at the share and at 2.2 degC
 The final alarm is the two-foot net with its toe and body outputs (alarm.thresholds.split_thresholds); the one-foot net is
-split the same way and set against the one-foot rules one_range and one_atlas.
+split the same way and set against the one-foot rules one_range and one_atlas, and in the one-foot block also against
+the hottest cell and Lavery 2019's range of six sites of one foot (PLACED_RULES).
 Intervals: paired resampling of persons (DRAWS draws), thresholds refit on each draw's lesion-free units and the
 strongest rule chosen again on each draw; 2.5-97.5 percentiles. malh12 is resampled by session; if one person came for several
 sessions, its intervals are too narrow. C1 counts every capture the lesions build kept, before the sessions.
@@ -32,7 +37,7 @@ rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<fold
     PYTHONPATH=. uv run python -m comparison.criteria --tables <dir> [--kinds <dir built with lesions/build.py --kinds and scored the same way>]
     PYTHONPATH=. uv run python -m figures.alarm_figures
 The default <dir> holds lesion_v3's reads (lab/lesion_v3.py; lesions/build.py reproduces them) with the rule statistics
-and net readouts over the layer's reading region.
+and net readouts over the layer's reading region, each also over the foot with its peak.
 """
 import argparse
 import json
@@ -52,8 +57,8 @@ CONFIG = json.loads(Path('configs/alarm.json').read_text())
 SHARE = CONFIG['alarm_share']
 TOE_SHARE = {'final': CONFIG['two_foot']['toe_share'], 'one_net': CONFIG['one_foot']['toe_share']}   # each net's toe share of the units
 NETS = {name: Path(CONFIG[name]['nets']).parent.name for name in ['two_foot', 'one_foot']}
-TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3_reading'
-KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds'
+TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3_reading_peaks'
+KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds_peaks'
 RESULTS = Path('results/alarm.json')
 
 AMPLITUDE = 2.0          # degC, the peak rise the criteria read
@@ -64,6 +69,12 @@ LITERAL_RULES = {'literal', 'anatomic_literal'}
 RULE_ZONES = ['hallux', 'MTH1', 'MTH3_4', 'MTH5', 'midfoot_lateral', 'heel']   # the six clinical sites
 SPLIT = {'final': 'net', 'one_net': 'one'}       # two-output detectors and their column prefix
 ONE_FOOT_RULES = ['one_range', 'one_atlas']
+PLACED_RULES = [*ONE_FOOT_RULES, 'one_hottest', 'one_itr']   # the one-foot rules of the one-foot block
+CREDITS = ['at the lesion', 'on the foot', 'located']
+LOCATED_CM = 2.0
+NEAR_CM = [1.0, LOCATED_CM]
+ZONE_GROUPS = dict(toes=['hallux', 'toes2_5'], heads=['MTH1', 'MTH2', 'MTH3_4', 'MTH5'], midfoot=['midfoot_central', 'midfoot_lateral'],
+                   heel=['heel'])
 DETECTOR_COLUMNS = [*STATISTICS, 'net_toe', 'net_body', 'one_toe', 'one_body']
 DATASETS = ['INAOE', 'IAC', 'malh12']
 OUTLINES = ['consensus', 'given']
@@ -98,16 +109,35 @@ def fires(reads, thresholds):
     return np.logical_or.reduce([reads[c].to_numpy() >= t for c, t in thresholds.items()])
 
 
-def alarms(free, lesions, share, detectors, toe_share=None):
+def peak_cm(lesions, thresholds):
+    """Distance in cm from a detector's peak to each lesion's centre: the peak of whichever output reaches furthest over
+    its threshold anywhere on the foot."""
+    margins = np.stack([lesions[f'{c}_foot'].to_numpy() - t for c, t in thresholds.items()], 1)
+    distances = np.stack([lesions[f'{c}_peak_cm'].to_numpy() for c in thresholds], 1)
+    return np.take_along_axis(distances, margins.argmax(1)[:, None], 1)[:, 0]
+
+
+def credited(lesions, thresholds, credit):
+    """Whether a detector is credited with each lesion (CREDITS): its readout in the lesion's zone reaches the threshold,
+    its readout anywhere on the foot does, or that and its peak lies within LOCATED_CM of the lesion's centre."""
+    if credit == 'at the lesion':
+        return fires(lesions, thresholds)
+    on_foot = fires(lesions, {f'{c}_foot': t for c, t in thresholds.items()})
+    if credit == 'on the foot':
+        return on_foot
+    return on_foot & (peak_cm(lesions, thresholds) <= LOCATED_CM)
+
+
+def alarms(free, lesions, share, detectors, toe_share=None, credit='at the lesion'):
     """{detector: (lesion-free unit alarms, lesions caught)} as boolean arrays at one share."""
     out = {}
     for name in detectors:
         thresholds = detector_thresholds(free, share, name, toe_share)
-        out[name] = (fires(free, thresholds), fires(lesions, thresholds))
+        out[name] = (fires(free, thresholds), credited(lesions, thresholds, credit))
     return out
 
 
-def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, seed=SEED, toe_share=None):
+def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, seed=SEED, toe_share=None, credit='at the lesion'):
     """Catch of `method` minus the best of `against` on each lesion group: point value and resampled interval.
     free: one row per unit with its person; lesions with their person; share_of(free) gives the alarm share; a group is
     a membership or a weight per lesion."""
@@ -115,7 +145,7 @@ def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, se
     free_rows = {p: np.where(free.person.to_numpy() == p)[0] for p in persons}
 
     def gaps(f, weights):
-        caught = alarms(f, lesions, share_of(f), [method, *against], toe_share)
+        caught = alarms(f, lesions, share_of(f), [method, *against], toe_share, credit)
         out = {}
         for group, member in groups.items():
             w = weights * member
@@ -156,15 +186,16 @@ def transfer(free, inaoe_free, thresholds, size, draws=TRANSFER_DRAWS, seed=SEED
 
 
 def tables(directory):
-    """Every read of rows.csv with its rule statistics and the nets' readouts."""
+    """Every read of rows.csv with its rule statistics and the nets' readouts (net_ and one_ before the score columns)."""
     # lesion_v3's rows.csv also holds the rule statistics its build read; the ones read here are rules.csv's
     rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False, usecols=lambda c: c not in STATISTICS)
     rows = rows[rows.read.isin(['free', 'lesion']) & (rows.cache_row != '')].astype({'cache_row': int, 'foot': int})
     key = ['dataset', 'foot', 'cache_row']
-    for path, names in [(directory / 'rules.csv', {}),
-                        (directory / table_name(CONFIG['two_foot']), dict(toe='net_toe', body='net_body')),
-                        (directory / table_name(CONFIG['one_foot']), dict(toe='one_toe', body='one_body'))]:
-        rows = rows.merge(pd.read_csv(path).rename(columns=names), on=key, how='left')
+    for path, prefix in [(directory / 'rules.csv', ''),
+                         (directory / table_name(CONFIG['two_foot']), 'net_'),
+                         (directory / table_name(CONFIG['one_foot']), 'one_')]:
+        scores = pd.read_csv(path)
+        rows = rows.merge(scores.rename(columns={c: prefix + c for c in scores.columns if c not in key}), on=key, how='left')
     numeric = ['amplitude', 'diameter_cm', 'aspect', 'n_lobes']
     rows[numeric] = rows[numeric].apply(pd.to_numeric, errors='coerce')
     # malh12 gives no subject and repeats feet: a session is its person, read on the session's first capture
@@ -299,6 +330,37 @@ def one_foot(table):
                 passed=catch_passed and all(a['passed'] for a in alarm.values()))
 
 
+def credits(table):
+    """The one-foot block by credit (CREDITS) on INAOE's lesions at every peak rise the table holds: each detector's
+    catch; the one-foot net minus the best one-foot rule, over all lesions, weighted by ulcer site and by zone group;
+    the share of the lesions a detector alarms on whose peak lies within NEAR_CM; and at +AMPLITUDE degC the two-foot
+    net minus the one-foot net, and the located catch of the two-foot net minus the best two-foot rule."""
+    free = free_units(table, 'INAOE')
+    detectors = ['final', 'one_net', *PLACED_RULES, *RULES]
+    out = {}
+    for amplitude in sorted(table.amplitude[table.read == 'lesion'].unique()):
+        lesions = lesion_reads(table, 'INAOE', amplitude)
+        zone_groups = {'all': np.ones(len(lesions), bool)} | {g: lesions.zone.isin(z).to_numpy() for g, z in ZONE_GROUPS.items()}
+        groups = zone_groups | {'ulcer sites': ulcer_weights(lesions)}
+        entry = dict(lesions=len(lesions), catch={}, gap={}, peak_within={})
+        for credit in CREDITS:
+            entry['catch'][credit] = {d: caught.mean() for d, (_, caught) in alarms(free, lesions, SHARE, detectors, credit=credit).items()}
+            entry['gap'][credit] = comparison(free, lesions, lambda f: SHARE, groups, 'one_net', PLACED_RULES, credit=credit)
+
+        for d in detectors:
+            thresholds = detector_thresholds(free, SHARE, d)
+            alarmed, distance = credited(lesions, thresholds, 'on the foot'), peak_cm(lesions, thresholds)
+            entry['peak_within'][d] = {f'{cm:g} cm': {g: (alarmed & member & (distance <= cm)).sum() / (alarmed & member).sum()
+                                                      for g, member in zone_groups.items()} for cm in NEAR_CM}
+
+        if amplitude == AMPLITUDE:
+            entry['two_foot_minus_one_foot'] = {credit: comparison(free, lesions, lambda f: SHARE, groups, 'final', ['one_net'], credit=credit)
+                                                for credit in CREDITS}
+            entry['two_foot_rules_located'] = comparison(free, lesions, lambda f: SHARE, groups, 'final', RULES, credit='located')
+        out[f'{amplitude:g}'] = entry
+    return out
+
+
 def own_threshold(table):
     """C4: catch on each external site's own lesions, thresholds from its own lesion-free captures at its literal share."""
     out = {}
@@ -395,8 +457,9 @@ def plain(value):
 def criteria(directory, kinds=None):
     table = tables(directory)
     curve = catch_by_amplitude(table)
+    by_credit = dict(focal=credits(table)) | (dict(kinds=credits(tables(kinds))) if kinds else {})
     return plain((dict(lesion_kinds=lesion_kinds(kinds)) if kinds else {}) | dict(nets=NETS, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
-                      in_source=in_source(table), C5=carried_over(table), C6=one_foot(table), C4=own_threshold(table),
+                      in_source=in_source(table), C5=carried_over(table), C6=one_foot(table) | dict(credits=by_credit), C4=own_threshold(table),
                       catch_by_amplitude=curve, rises=rises(curve), share_dependence=share_dependence(table), toe_budget=toe_budget(table)))
 
 
@@ -413,4 +476,6 @@ if __name__ == '__main__':
         print(f"C3 {zone:16s} final {r['method']:.3f} vs {r['rule']} {r['best']:.3f}: {r['gap']:+.3f} [{r['low']:+.3f}, {r['high']:+.3f}]")
     for site, r in result['C5']['sites'].items():
         print(f"C5 {site:18s} final {r['alarm']['final']:.3f} | matched {r['alarm']['matched']:.3f} | literal {r['alarm']['literal']:.3f}")
+    r = result['C6']['credits']['focal'][f'{AMPLITUDE:g}']['gap']['located']['all']
+    print(f"C6 located one_net {r['method']:.3f} vs {r['rule']} {r['best']:.3f}: {r['gap']:+.3f} [{r['low']:+.3f}, {r['high']:+.3f}]")
     print('wrote', RESULTS)

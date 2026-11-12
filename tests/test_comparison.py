@@ -1,8 +1,9 @@
 """The comparison stage against its official run on the layer's reading region (2026-11-12, N221) and against the
 lab path it came from. The rule statistics read from the cached cells equal the run's rules.csv; read over the region
-the lab path used (every valid cell 2 inside the edge), they equal lesion_v3's stored columns (lab/final_check.py,
+the lab path used (every valid cell 2 inside the edge), the ones lesion_v3 read equal its stored columns (lab/final_check.py,
 N179: its build's rows.csv, anatomic.csv and one_atlas.csv). The nets' readouts equal the run's stored scores, and the
-criteria print the official numbers with the same seeds. The tables are written by
+criteria print the official numbers with the same seeds. A planted foot with one hot cell pins where each detector
+peaks and how a lesion is credited. The tables are written by
     OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <dir>
     PYTHONPATH=. uv run python -m alarm.score --recipe two_foot|one_foot --tables <dir>
 """
@@ -24,6 +25,8 @@ CACHE = TABLES / 'cache'
 FEET = {('INAOE', 'DM004_M'): [96, 97], ('INAOE', 'DM076_M'): [240, 241], ('IAC', 'ADM001_T0'): [0], ('malh12', 'IR000062'): [44]}
 KEY = ['dataset', 'foot', 'cache_row']
 ATOL = 1e-4     # the cache holds float32 cells; lesion_v3's build read the float64 ones
+LESION_V3_STATISTICS = [s for s in R.STATISTICS if s not in ('one_hottest', 'one_itr')]
+CM = np.array([0.25, 0.5])     # (row, col) cell size of the planted foot, unequal so that swapped axes show
 
 
 def reads_table():
@@ -43,17 +46,17 @@ def lab_stored():
     rows = reads_table()
     for path in ['anatomic.csv', 'one_atlas.csv']:
         rows = rows.merge(pd.read_csv(LESION_V3 / path), on=KEY)
-    rows[R.STATISTICS] = rows[R.STATISTICS].apply(pd.to_numeric)
+    rows[LESION_V3_STATISTICS] = rows[LESION_V3_STATISTICS].apply(pd.to_numeric)
     return rows
 
 
-def largest_difference(mine, theirs):
-    """{statistic: largest |difference|} where both are finite, after checking they are finite on the same reads."""
-    mine, theirs = mine[R.STATISTICS].to_numpy(float), theirs[R.STATISTICS].to_numpy(float)
+def largest_difference(mine, theirs, columns):
+    """{column: largest |difference|} where both are finite, after checking they are finite on the same reads."""
+    mine, theirs = mine[columns].to_numpy(float), theirs[columns].to_numpy(float)
     assert (np.isfinite(mine) == np.isfinite(theirs)).all()
     assert np.array_equal(mine[~np.isfinite(mine)], theirs[~np.isfinite(theirs)], equal_nan=True)
     finite = np.isfinite(theirs)
-    return {k: np.abs(mine - theirs)[:, j][finite[:, j]].max(initial=0) for j, k in enumerate(R.STATISTICS)}
+    return {k: np.abs(mine - theirs)[:, j][finite[:, j]].max(initial=0) for j, k in enumerate(columns)}
 
 
 def capture_statistics(dataset, name, stored):
@@ -79,14 +82,14 @@ def capture_statistics(dataset, name, stored):
 
 @pytest.mark.parametrize('dataset, name', list(FEET))
 def test_rules_from_cells(dataset, name, stored):
-    worst = largest_difference(*capture_statistics(dataset, name, stored))
+    worst = largest_difference(*capture_statistics(dataset, name, stored), [*R.STATISTICS, *R.FOOT_COLUMNS])
     assert all(w <= ATOL for w in worst.values()), worst
 
 
 @pytest.mark.parametrize('dataset, name', list(FEET))
 def test_rules_on_the_lab_region_equal_lesion_v3(dataset, name, lab_stored, monkeypatch):
     monkeypatch.setattr(R, 'reading_region', lambda valid: ndimage.binary_erosion(valid, iterations=EROSION_PX))
-    worst = largest_difference(*capture_statistics(dataset, name, lab_stored))
+    worst = largest_difference(*capture_statistics(dataset, name, lab_stored), LESION_V3_STATISTICS)
     assert all(w <= ATOL for w in worst.values()), worst
 
 
@@ -232,13 +235,102 @@ def test_catch_by_amplitude(result):
 
 @pytest.mark.parametrize('name', ['two_foot', 'one_foot'])
 def test_net_scores(name):
-    """The alarm's readout on every read of the fixed captures equals the run's stored scores, which were computed
-    on cuda (here on the CPU)."""
+    """The alarm's readout on every read of the fixed captures equals the run's stored scores: toe and body were
+    computed on cuda (here on the CPU), the readouts over the foot and their peaks on the CPU (lab/promote_one_foot.py)."""
     recipe = C.CONFIG[name]
     feet = {(dataset, foot) for (dataset, _), numbers in FEET.items() for foot in numbers}
-    mine = S.score(TABLES, recipe, 'cpu', feet).set_index(['dataset', 'foot', 'cache_row'])
-    stored = pd.read_csv(TABLES / S.table_name(recipe)).set_index(['dataset', 'foot', 'cache_row']).loc[mine.index]
-    mine, stored = mine[['toe', 'body']].to_numpy(), stored[['toe', 'body']].to_numpy()
-    assert len(mine) == 4 * 91 + 2 * 94 and (np.isfinite(mine) == np.isfinite(stored)).all()
-    finite = np.isfinite(stored)
-    assert np.abs(mine - stored)[finite].max() <= 0.01
+    mine = S.score(TABLES, recipe, 'cpu', feet).set_index(KEY)
+    stored = pd.read_csv(TABLES / S.table_name(recipe)).set_index(KEY).loc[mine.index]
+    assert len(mine) == 4 * 91 + 2 * 94
+    for columns, tolerance in [(['toe', 'body'], 0.01), (['toe_foot', 'body_foot', 'toe_peak_cm', 'body_peak_cm'], 1e-4)]:
+        a, b = mine[columns].to_numpy(), stored[columns].to_numpy()
+        assert (np.isfinite(a) == np.isfinite(b)).all()
+        assert np.abs(a - b)[np.isfinite(b)].max() <= tolerance, columns
+
+
+def planted_foot():
+    """A rectangular foot at 28 degC with one hot cell of 30 degC at (60, 24), and three lesion zones of 3 x 3 cells
+    around it: 5 cm to its side, 1 cm below it without it, and centred on it."""
+    mask = np.zeros(R.GRID, bool)
+    mask[5:123, 5:43] = True
+    temp = np.where(mask, 28.0, 0.0)
+    temp[60, 24] = 30.0
+    zones = {}
+    for name, (row, col) in dict(far=(60, 34), near=(64, 24), on=(60, 24)).items():
+        zones[name] = np.zeros(R.GRID, bool)
+        zones[name][row - 1:row + 2, col - 1:col + 2] = True
+    return temp, mask, zones
+
+
+def test_peak_distance():
+    """From a cell to the centroid of the zone's cells, in cm along each axis's own cell size."""
+    _, _, zones = planted_foot()
+    assert R.peak_distance((60, 24), zones['far'], CM) == pytest.approx(5.0)
+    assert R.peak_distance((60, 24), zones['near'], CM) == pytest.approx(1.0)
+    assert R.peak_distance((56, 21), zones['on'], CM) == pytest.approx(np.hypot(1.0, 1.5))
+
+
+def test_one_foot_rules_peak_at_the_hot_cell():
+    """In the zone each rule reads the plain foot; over the foot, the hot cell, 5 cm from a zone beside it."""
+    temp, mask, zones = planted_foot()
+    atlas = np.zeros(R.GRID), np.ones(R.GRID)
+    far, on = (R.one_foot(temp, mask, atlas, zones[z], CM) for z in ('far', 'on'))
+    assert (far['one_hottest'], far['one_hottest_foot'], far['one_range'], far['one_range_foot']) == (28.0, 30.0, 0.0, 2.0)
+    assert far['one_atlas_foot'] == 2.0 and all(far[f'{r}_peak_cm'] == pytest.approx(5.0) for r in ('one_range', 'one_atlas', 'one_hottest'))
+    assert (on['one_hottest'], on['one_hottest_peak_cm']) == (30.0, 0.0)
+
+
+def test_two_foot_rules_peak_at_the_hot_cell():
+    """Against a uniform other foot, the tolerant rule peaks at the hot cell; the anatomic rule at its warmest site."""
+    temp, mask, zones = planted_foot()
+    ref_temp = np.where(mask, 28.0, 0.0)
+    out = R.readouts(temp, mask, ref_temp, mask, CM, zones['far'])
+    offset = 2.0 / mask.sum()
+    assert out['tolerant_foot'] == pytest.approx(2.0 - offset) and out['tolerant'] == pytest.approx(-offset)
+    assert out['tolerant_peak_cm'] == pytest.approx(5.0)
+    sites = dict(hallux=(20, 24), MTH1=(60, 24), heel=(100, 24))
+    out = R.anatomic(temp, mask, ref_temp, mask, sites, zones['far'], CM)
+    assert (out['anatomic'], out['anatomic_foot'], out['anatomic_peak_cm']) == (-np.inf, 2.0, pytest.approx(5.0))
+
+
+def test_site_range_credit():
+    """The range of the sites counts at the lesion only when its warmest site is in the zone or, with none in it, is
+    the site nearest to it; over the foot it always counts, its peak at the warmest site."""
+    _, mask, zones = planted_foot()
+    temp = np.where(mask, 28.0, 0.0)
+    sites = dict(hallux=(20, 24), MTH1=(60, 24), heel=(100, 24))
+    temp[20, 24], temp[100, 24] = 31.0, 27.0
+    beside_hallux = np.zeros(R.GRID, bool)
+    beside_hallux[26:29, 23:26] = True
+    assert R.site_range(temp, mask, sites, zones['on'], CM) == dict(one_itr=-np.inf, one_itr_foot=4.0, one_itr_peak_cm=pytest.approx(10.0))
+    assert R.site_range(temp, mask, sites, beside_hallux, CM) == dict(one_itr=4.0, one_itr_foot=4.0, one_itr_peak_cm=pytest.approx(1.75))
+    assert R.site_range(temp, mask, dict(MTH1=(60, 24)), zones['on'], CM)['one_itr_foot'] == -np.inf
+
+
+def test_net_foot_peaks():
+    """Each net output's largest value over the foot and its cell's distance to the lesion's centre, split at the toe rows."""
+    _, mask, zones = planted_foot()
+    output = np.zeros(R.GRID)
+    output[10, 24], output[60, 30] = 5.0, 4.0
+    out = S.foot_peaks(output, R.reading_region(mask), zones['on'], CM)
+    assert out == dict(toe_foot=5.0, toe_peak_cm=pytest.approx(12.5), body_foot=4.0, body_peak_cm=pytest.approx(3.0))
+
+
+def test_credit_of_a_planted_lesion():
+    """At the lesion the hot cell beside the zone does not count; on the foot it does; located only within 2 cm."""
+    temp, mask, zones = planted_foot()
+    atlas = np.zeros(R.GRID), np.ones(R.GRID)
+    lesions = pd.DataFrame([R.one_foot(temp, mask, atlas, zones[z], CM) for z in ('far', 'near', 'on')])
+    thresholds = {'one_hottest': 29.0}
+    assert {credit: C.credited(lesions, thresholds, credit).tolist() for credit in C.CREDITS} == \
+        {'at the lesion': [False, False, True], 'on the foot': [True, True, True], 'located': [False, True, True]}
+
+
+def test_net_peak_is_the_output_furthest_over_its_threshold():
+    """A two-output net's peak is that of the output with the larger margin over its own threshold, not the larger value."""
+    lesions = pd.DataFrame(dict(net_toe=[5.0, 5.0], net_body=[4.0, 4.0], net_toe_foot=[6.0, 6.3], net_body_foot=[5.6, 5.3],
+                                net_toe_peak_cm=[0.5, 0.5], net_body_peak_cm=[3.0, 3.0]))
+    thresholds = {'net_toe': 5.8, 'net_body': 5.1}
+    assert C.peak_cm(lesions, thresholds).tolist() == [3.0, 0.5]
+    assert C.credited(lesions, thresholds, 'located').tolist() == [False, True]
+    assert C.credited(lesions, thresholds, 'at the lesion').tolist() == [False, False]
