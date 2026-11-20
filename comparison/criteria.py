@@ -11,7 +11,7 @@ LOCATED_CM of the lesion's centre (the centroid of its zone's cells). A net's pe
 the larger margin over its threshold, a rule's the cell or site where its statistic is taken (comparison/rules.py).
 
 Every detector alarms on the same share of INAOE's lesion-free diabetic subjects, the 2.2 degC six-site rule's own
-share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule's share is 0.295),
+share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule's share is 0.279, 34 of 122),
 except the literal rules, which keep 2.2 degC. At an external site's own threshold (C4) the
 share is the literal rule's share of that site's lesion-free captures. The strongest rule is the best of RULES for each
 comparison and each resample, chosen after the fact, which favours the rule:
