@@ -16,7 +16,7 @@ A diabetic foot ulcer is preceded by a local rise in skin temperature. The clini
 
 ## Overview
 
-The feet come from three public sets: the INAOE database (122 diabetic subjects, on whom everything is fitted and tested by held-out patient), and the IAC-TecMed and malh12 sets from two other cameras, which have no lesions and check the alarm share (see Data).
+The feet come from three public sets: the INAOE database (167 subjects: the networks train on all of them, and the thresholds and tests use the 122 with diabetes, each foot scored by networks that never saw its patient), and the IAC-TecMed and malh12 sets from two other cameras, which have no lesions and check the alarm share (see Data).
 
 1. **Measurement layer.** Feet differ in size, pose and outline, so every foot is placed on one atlas of 128 × 48 cells, fitted by position, angle, length and width, so that a cell is the same anatomical place on every foot. Each pixel is weighted by how reliably it measures skin: the weight falls to zero at the outline and in toe gaps, where background mixes into the reading. A detector reads the cells of a reading region that leaves out the rim and the skin beside toe gaps (`layer/`).
 2. **Virtual lesions.** A lesion is a buried heat source seen through a layered bioheat model of the sole, 1–4 °C at its peak and 0.6–5 cm across at half its peak, at two centres in each of nine anatomical zones of every foot, kept on foot tissue so that its warmth does not cross a toe gap. Half of the lesions carry a wider warm field and some a callus that cools the peak. A lesion read is one foot with one planted lesion, as a detector sees it (`lesions/`).
