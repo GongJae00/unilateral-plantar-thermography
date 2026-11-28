@@ -1,17 +1,17 @@
-"""The clinical rule and its stronger forms, read on the measurement layer's cells (protocol addendum 8; the readouts of
-lab/lesion_v3.py). Every statistic takes one read: the target foot's cells (temp, mask), the other foot on the same
+"""The clinical rule and its stronger forms, read on the measurement layer's cells (protocol addendum 8).
+Every statistic takes one read: the target foot's cells (temp, mask), the other foot on the same
 cells (ref_temp, ref_mask), the cell size (row_cm, col_cm), and for a lesion read the lesion's zone, the cells where its
 warming reaches half its cell peak. Every rule is read over the layer's reading region (layer.cells.reading_region),
 the cells the learned alarm reads. A lesion-free read's zone is every cell, so its statistic is over the whole
 region; a lesion read's is inside its zone, so a rule is credited with a lesion only where the lesion is.
 
   six_site    the clinical rule (Lavery 2019): the largest target-minus-other difference at the six clinical sites,
-              fixed cells of the atlas (detection.alarms.CLINICAL_SITES); alarms at 2.2 degC, or at a matched threshold;
+              fixed cells of the atlas (CLINICAL_SITES); alarms at 2.2 degC, or at a matched threshold;
               a site outside the foot's reading region is not read (the fifth metatarsal head's cell on 0.30 of
-              INAOE's feet); read on every valid site the rule finds no more lesions (lab/LOG.md N197)
-  six_offset  the same on the difference minus the pair's mean offset over the alarm region
-  tolerant    every cell's target temperature minus the warmest other-foot cell within detection.alarms.TOLERANCE_CM, minus the
-              pair's mean offset over both feet's overlap, largest over the alarm region: the clinical rule read everywhere and tolerant of the
+              INAOE's feet); read on every valid site the rule finds no more lesions
+  six_offset  the same on the difference minus the pair's mean offset over the reading region
+  tolerant    every cell's target temperature minus the warmest other-foot cell within TOLERANCE_CM, minus the
+              pair's mean offset over both feet's overlap, largest over the reading region: the clinical rule read everywhere and tolerant of the
               misregistration measured on healthy feet
   smoothed    the offset-removed difference under a 1 cm FWHM Gaussian (normalised over the region), largest
   anatomic    six_site with the sites on the foot's own landmarks (lesions.placement's frame), not fixed atlas cells:
@@ -19,9 +19,9 @@ region; a lesion read's is inside its zone, so a rule is credited with a lesion 
   one_range   one foot: the largest cell temperature above the foot's own median
   one_atlas   one foot: the largest z of (cell - foot median) against INAOE's lesion-free diabetic feet of the other
               folds (all folds for an external foot), on cells with at least ATLAS_MIN_FEET such feet
-  one_hottest one foot: the warmest cell (lab/LOG.md N251)
+  one_hottest one foot: the warmest cell
   one_itr     one foot: Lavery 2019's ipsilateral temperature range, the warmest minus the coolest of anatomic's six sites
-              inside the foot's own reading region, none with fewer than two; the paper gives no threshold (N250)
+              inside the foot's own reading region, none with fewer than two; the paper gives no threshold
 Every statistic is also read over the whole region (<statistic>_foot) with the distance in cm from the cell where that
 reading peaks to the lesion's centre, the centroid of its zone's cells (<statistic>_peak_cm): a site rule peaks at its
 largest site, one_itr at its warmest site; one_itr counts at the lesion only when that site is in the zone or, with no
@@ -42,23 +42,62 @@ import pandas as pd
 from scipy import ndimage
 
 from data.external import captures
-from data.inaoe import GRID, MM_PER_CSV_PIXEL, load_foot
-from detection.alarms import TOLERANCE_CM, offset_removed_difference, site_spots, tolerant_difference
-from detection.detector import RUNS
-from detection.insert import site_rule
-from layer.atlas import INAOE_FEET, cell_points
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, reading_region, trimmed_outline
-from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES, foot_frame
+from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
+from layer.atlas import cell_points
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, frozen_folds, reading_region, trimmed_outline
+from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES, foot_frame, peak_distance
 
+RULE_DEGC = 2.2
+# Home monitoring compares six plantar sites with the same sites of the other foot (Lavery et al. 2019): hallux, first,
+# third and fifth metatarsal heads, midfoot and heel, as (row fraction from the toe tip, column fraction from the
+# medial edge) of the grid.
+CLINICAL_SITES = {'hallux': (0.07, 0.25), 'MTH1': (0.27, 0.22), 'MTH3': (0.29, 0.62), 'MTH5': (0.33, 0.85),
+                  'midfoot': (0.55, 0.72), 'heel': (0.88, 0.5)}
+# The tolerant rule's tolerance: the misregistration of the other foot on INAOE's 90 control feet, the median length
+# (0.542 cm) of the shift that best aligns a 0.6 cm patch of the two feet over the patches with temperature structure,
+# rounded to 0.05 cm; fixed on 2026-10-08 before any detection result with it (records/tolerant_rule_spec.json; the
+# measurement's code is in the repository history at commit 796607c, detection/misregistration.py).
+TOLERANCE_CM = 0.55
 SMOOTH_FWHM_CM = 1.0
 ATLAS_MIN_FEET = 10
 STATISTICS = ['six_site', 'six_offset', 'tolerant', 'smoothed', 'one_range', 'anatomic', 'one_atlas', 'one_hottest', 'one_itr']
 FOOT_COLUMNS = [f'{statistic}{part}' for statistic in STATISTICS for part in ('_foot', '_peak_cm')]
 
 
-def peak_distance(cell, zone, cm):
-    """Distance in cm from a cell to the lesion's centre, the centroid of its zone's cells; cm is the (row, col) cell size."""
-    return float(np.hypot(*((np.array(cell) - np.argwhere(zone).mean(0)) * cm)))
+def site_spots(region, row_cm, col_cm, spot_cm):
+    """{site: (site cell, measured cells)} for the clinical sites inside the region: the cells within half the spot
+    diameter of the site cell, which is the only one for a point reading."""
+    rr, cc = np.indices(region.shape)
+    spots = {}
+    for site, (row_frac, col_frac) in CLINICAL_SITES.items():
+        centre = (round(row_frac * region.shape[0]), round(col_frac * region.shape[1]))
+        if region[centre]:
+            spots[site] = centre, region & (np.hypot((rr - centre[0]) * row_cm, (cc - centre[1]) * col_cm) <= spot_cm / 2)
+    return spots
+
+
+def site_rule(difference, zone, spots):
+    """The six-site rule's statistic for one lesion: the largest spot mean of the difference over the clinical sites
+    inside the lesion's zone; a lesion with no site in its zone cannot be detected."""
+    return max((difference[spot].mean() for centre, spot in spots.values() if zone[centre]), default=-np.inf)
+
+
+def disc_footprint(radius_cm, row_cm, col_cm):
+    hr, hc = int(radius_cm / row_cm), int(radius_cm / col_cm)
+    rr, cc = np.ogrid[-hr:hr + 1, -hc:hc + 1]
+    return np.hypot(rr * row_cm, cc * col_cm) <= radius_cm
+
+
+def tolerant_difference(temp, ref_temp, ref_mask, tolerance_cm, row_cm, col_cm):
+    """Target temperature minus the warmest other-foot temperature within tolerance_cm of each cell."""
+    warmest = ndimage.maximum_filter(np.where(ref_mask, ref_temp, -np.inf), footprint=disc_footprint(tolerance_cm, row_cm, col_cm),
+                                     mode='constant', cval=-np.inf)
+    return temp - warmest
+
+
+def offset_removed_difference(temp, ref_temp, region):
+    e = temp - ref_temp
+    return np.where(region, e - e[region].mean(), 0.0)
 
 
 def map_peak(values, zone, cm):
@@ -145,7 +184,7 @@ def foot_sites(temp, mask, pixel_mm, fit_pixel_mm):
 
 def anatomic(temp, mask, ref_temp, ref_mask, sites, zone, cm):
     """{anatomic, anatomic_foot, anatomic_peak_cm}: the six-site statistic at the foot's anatomic site cells inside the
-    alarm region, in the zone and over the region with its peak."""
+    reading region, in the zone and over the region with its peak."""
     region = reading_region(mask & ref_mask)
     difference = temp - ref_temp
     readings = {cell: difference[cell] for cell in sites.values() if region[cell]}
@@ -154,7 +193,7 @@ def anatomic(temp, mask, ref_temp, ref_mask, sites, zone, cm):
 
 
 def deviation(temp, mask):
-    """Each cell's temperature minus the foot's median over its own alarm region; NaN outside it."""
+    """Each cell's temperature minus the foot's median over its own reading region; NaN outside it."""
     alone = reading_region(mask)
     return np.where(alone, temp - np.median(temp[alone]), np.nan)
 
@@ -244,7 +283,7 @@ def table(directory, workers):
     reads = {(d, f): dict(zip(part.cache_row, zip(part.outline, part.target))) for (d, f), part in rows.groupby(['dataset', 'foot'])}
     cache = directory / 'cache'
 
-    folds = np.load(RUNS / 'null_maps.npz')['fold']
+    folds = frozen_folds()
     inaoe = sorted(f for d, f in reads if d == 'INAOE')
     first_reads = [np.load(cache / f'INAOE_{f:03d}.npz') for f in inaoe]
     deviations = np.stack([deviation(c['temp'][0], c['mask'][0]) for c in first_reads])

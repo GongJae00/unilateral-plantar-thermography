@@ -4,7 +4,7 @@ width, so that 128 x 48 cells in atlas coordinates land on the same anatomy for 
 Atlas coordinates run from the toe tip (u = 0) to the heel (u = 1) and from the medial edge (v = 0) to the lateral
 edge (v = 1); every foot is read with left-foot geometry, the right foot mirrored first. The fit minimizes a
 truncated chamfer cost: every atlas outline point is pulled toward the nearest outline pixel, and a point farther
-than TRUNCATE_MM stops pulling, so a leak at the ankle, a cut toe or a ragged edge leaves the frame in place (N131).
+than TRUNCATE_MM stops pulling, so a leak at the ankle, a cut toe or a ragged edge leaves the frame in place.
 
     PYTHONPATH=. uv run python layer/atlas.py --out <npy>      # rebuild the mean sole outline from INAOE's 334 feet
 """
@@ -16,14 +16,13 @@ import numpy as np
 from scipy import ndimage, optimize
 from skimage.measure import find_contours
 
-from data.inaoe import GRID, INAOE, load_foot
+from data.inaoe import GRID, INAOE_FEET, load_foot
 
-INAOE_FEET = INAOE / 'extracted/ThermoDataBase'
 # The mean sole outline as frozen with layer v2, sha256 pinned in the same folder (protocol addendum 7)
 ATLAS_OUTLINE = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/N151_layer_v2/inaoe_atlas_outline.npy'
 TRUNCATE_MM = 6.0   # a chamfer distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
 # px of empty margin around the outline for the fit: off-image atlas points read the nearest border pixel, and on an
-# image cropped to the foot (INAOE) a scale-up that pushed the atlas past the border found near-zero distances (N144)
+# image cropped to the foot (INAOE) a scale-up that pushed the atlas past the border found near-zero distances
 FIT_PAD = 64
 
 

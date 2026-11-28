@@ -1,6 +1,7 @@
 """The final comparison: the learned alarm against the clinical rule's strongest form on the same virtual lesions, read
-as the stop criteria C1-C6 and C8 of the final round (lab/design/2026-11-11_final.md; the computation of
-lab/final_check.py's official run, N179). Writes results/alarm.json.
+as the criteria C1-C6 and C8, which were written down before the comparison was run. The reading region, the toe shares
+and the threshold refit they are read on are those of records/real_lesion_protocol.json, addendum 9. Writes
+results/alarm.json.
 
 Units: an INAOE subject (two diabetic feet, each the target against the other); an external capture (both feet as
 targets) for alarms, its person for resampling (IAC person; malh12 session, since the set gives no persons and repeats feet over consecutive captures: comparison/sessions.py groups its captures into sessions, and a session is read on its first capture). A unit alarms
@@ -11,7 +12,7 @@ LOCATED_CM of the lesion's centre (the centroid of its zone's cells). A net's pe
 the larger margin over its threshold, a rule's the cell or site where its statistic is taken (comparison/rules.py).
 
 Every detector alarms on the same share of INAOE's lesion-free diabetic subjects, the 2.2 degC six-site rule's own
-share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule's share is 0.279, 34 of 122),
+share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule alarms on 0.279, 34 of 122),
 except the literal rules, which keep 2.2 degC. At an external site's own threshold (C4) the
 share is the literal rule's share of that site's lesion-free captures. The strongest rule is the best of RULES for each
 comparison and each resample, chosen after the fact, which favours the rule:
@@ -27,17 +28,11 @@ sessions, its intervals are too narrow. C1 counts every capture the lesions buil
 
 The tables, keyed by dataset, foot and cache_row, are the lesions build's rows.csv (the reads and their lesions), the
 rule statistics rules.csv (comparison/rules.py) and the nets' readouts net_<folder>.csv and net_<folder>_one_foot.csv
-(alarm/score.py), the folders those of configs/alarm.json. The stages, in order, from the frozen layer to the figures:
-    OMP_NUM_THREADS=1 PYTHONPATH=. uv run python layer/cells.py --out <layer dir>   (frozen as INAOE's derived_layer_v2)
-    OMP_NUM_THREADS=1 PYTHONPATH=. uv run python lesions/build.py --out <dir>
-    OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --recipe two_foot --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --recipe one_foot --tables <dir>
-    PYTHONPATH=. uv run python comparison/sessions.py --tables <dir>
-    PYTHONPATH=. uv run python -m comparison.criteria --tables <dir> [--kinds <dir built with lesions/build.py --kinds and scored the same way>]
-    PYTHONPATH=. uv run python -m figures.alarm_figures
-The default <dir> holds lesion_v3's reads (lab/lesion_v3.py; lesions/build.py reproduces them) with the rule statistics
-and net readouts over the layer's reading region, each also over the foot with its peak.
+(alarm/score.py), the folders those of configs/alarm.json. The default folder holds the stored reads lesion_v3
+(lesions/build.py reproduces them) with the rule statistics and net readouts over the layer's reading region, each also
+over the foot with its peak. This stage is run as
+    uv run python -m comparison.criteria --tables <folder>
+and README.md gives the order of all the stages, from the frozen layer to the figures.
 """
 import argparse
 import json
@@ -49,8 +44,7 @@ import pandas as pd
 
 from alarm.score import table_name
 from alarm.thresholds import split_thresholds, threshold
-from comparison.rules import STATISTICS
-from detection.alarms import RULE_DEGC
+from comparison.rules import RULE_DEGC, STATISTICS
 from lesions.placement import TOE_ZONES, ZONES
 
 CONFIG = json.loads(Path('configs/alarm.json').read_text())
@@ -73,7 +67,7 @@ PLACED_RULES = [*ONE_FOOT_RULES, 'one_hottest', 'one_itr']   # the one-foot rule
 CREDITS = ['at the lesion', 'on the foot', 'located']
 LOCATED_CM = 2.0
 NEAR_CM = [1.0, LOCATED_CM]
-ZONE_GROUPS = dict(toes=['hallux', 'toes2_5'], heads=['MTH1', 'MTH2', 'MTH3_4', 'MTH5'], midfoot=['midfoot_central', 'midfoot_lateral'],
+ZONE_GROUPS = dict(toes=list(TOE_ZONES), heads=['MTH1', 'MTH2', 'MTH3_4', 'MTH5'], midfoot=['midfoot_central', 'midfoot_lateral'],
                    heel=['heel'])
 DETECTOR_COLUMNS = [*STATISTICS, 'net_toe', 'net_body', 'one_toe', 'one_body']
 DATASETS = ['INAOE', 'IAC', 'malh12']
@@ -436,7 +430,7 @@ def lesion_kinds(directory):
     out = {}
     for amplitude in [AMPLITUDE, float(table.amplitude.max())]:
         lesions = lesion_reads(table, 'INAOE', amplitude)
-        toes = lesions.zone.isin(['hallux', 'toes2_5'])
+        toes = lesions.zone.isin(list(TOE_ZONES))
         groups = {'all': np.ones(len(lesions), bool), 'ulcer sites': ulcer_weights(lesions)}
         for kind in sorted(lesions.kind.unique()):
             groups |= {kind: (lesions.kind == kind).to_numpy(), f'{kind} toes': ((lesions.kind == kind) & toes).to_numpy()}

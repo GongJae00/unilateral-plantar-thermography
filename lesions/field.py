@@ -1,7 +1,7 @@
 """What a virtual lesion adds to the image: a pre-ulcerative hotspot as inflamed tissue in the layered sole, seen by the
-capture's camera and kept on the foot's tissue (protocol addendum 8; the physics of lab/lesion_physics.py, N103).
+capture's camera and kept on the foot's tissue (protocol addendum 8).
 
-detection.hotspots solves the steady layered Pennes perturbation per Fourier mode for a radially symmetric source. Its
+lesions/hotspots.py solves the steady layered Pennes perturbation per Fourier mode for a radially symmetric source. Its
 transfer depends only on |k|, so any in-plane source is a 2-D FFT times that transfer. Each part of the surface pattern
 has a physical cause:
 - shape: one to three anisotropic lobes per lesion, oriented by the zone's anatomy, with an irregular boundary from a
@@ -32,7 +32,7 @@ from scipy import ndimage
 from scipy.linalg import solve_banded
 from skimage.graph import MCP_Geometric
 
-from detection import hotspots as H
+from lesions import hotspots as H
 
 CONFIG = json.loads((Path(__file__).parents[1] / 'configs/lesions.json').read_text())
 DX_M = 0.25e-3
@@ -105,33 +105,6 @@ def lesion_kind(spec, zone, rng):
         spec |= dict(depth_mm=rng.uniform(*law['depth_mm']), depth_class='dermal')
         spec['thick_mm'] = min(spec['thick_mm'], 2 * spec['depth_mm'] - 0.6)
     return spec
-
-
-def _mu(kappa, k, w):
-    return np.sqrt(kappa ** 2 + w * H.RHO_C_BLOOD / k)
-
-
-def _through(y, kappa, k, w, t):
-    km, th = k * _mu(kappa, k, w), np.tanh(_mu(kappa, k, w) * t)
-    return km * (y + km * th) / (km + y * th)
-
-
-def transfer_k(kappa, depth, layers, h=H.H_SURFACE):
-    """detection.hotspots.transfer at arbitrary wavenumbers (1/m): skin temperature for a unit point source at depth."""
-    kappa = np.maximum(kappa, 1e-3)
-    above, below = H.split(layers, depth)
-    y_up = [np.full_like(kappa, h)]
-    for k, w, t in above:
-        y_up.append(_through(y_up[-1], kappa, k, w, t))
-    k_n, w_n, _ = below[-1]
-    y_down = k_n * _mu(kappa, k_n, w_n)
-    for k, w, t in reversed(below[:-1]):
-        y_down = _through(y_down, kappa, k, w, t)
-    temp = 1.0 / (y_up[-1] + y_down)
-    for (k, w, t), y_top in zip(reversed(above), reversed(y_up[:-1])):
-        m = _mu(kappa, k, w)
-        temp = temp / (np.cosh(m * t) + y_top / (k * m) * np.sinh(m * t))
-    return temp
 
 
 def with_callus(layers, callus_mm):
@@ -224,9 +197,10 @@ def surface_rise(source2d, depth_mm, thick_mm, layers, deficit, n_slices=7):
     q_hat = np.fft.fft2(np.fft.ifftshift(source2d * deficit)) * DX_M ** 2
     slab = thick_mm / 1000 / n_slices
     weights = deficit_profile(layers, depths) * H.RHO_C_BLOOD
+    kappa = np.maximum(K_ABS, 1e-3)               # the zero mode has no decay rate in a layer without perfusion
     total = np.zeros_like(K_ABS)
     for d, wgt in zip(depths, weights):
-        total += wgt * slab * transfer_k(K_ABS, d, layers)
+        total += wgt * slab * H.transfer(d, layers, kappa=kappa)
     return np.fft.fftshift(np.real(np.fft.ifft2(q_hat * total))) / DX_M ** 2
 
 

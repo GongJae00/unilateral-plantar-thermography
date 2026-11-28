@@ -1,17 +1,17 @@
 """The learned alarm on the measurement layer's cells. A U-Net reads the target foot's cells and a reference for them,
 and returns at every cell the rise in degC it attributes to a hotspot, scaled by its own spread on held-out lesion-free
-feet. A foot alarms when the largest output over its toe rows, or over the rest of its alarm region, reaches that
+feet. A foot alarms when the largest output over its toe rows, or over the rest of its reading region, reaches that
 output's threshold (alarm/thresholds.py): the toe cells are noisier and would otherwise raise the one threshold every
-site shares (N150, N151).
+site shares.
 
 The reference is a recipe's choice (configs/alarm.json, 'other_foot'):
-  plain         the other foot on the same cells, as layer.cells.net_inputs gives it;
+  plain         the other foot on the same cells, as net_inputs gives it;
   toe_tolerant  the same, but in the toe rows the other foot is read as its warmest valid cell within a toe_window wide
                 square, because the layer does not resolve single toes and a toe is compared with the other foot's
-                toe wherever the atlas put it (N157, N158);
-  zeroed        no other foot: its two planes are zero, for a patient with one foot (N155);
+                toe wherever the atlas put it;
+  zeroed        no other foot: its two planes are zero, for a patient with one foot;
   population    no other foot: its planes hold, per cell, the mean and SD of the deviation from the foot's own mean over
-                the training folds' INAOE feet, inside the target's own valid cells (N172).
+                the training folds' INAOE feet, inside the target's own valid cells.
 The net is read over the layer's reading region (layer.cells.reading_region) of the target's own valid cells, or with
 the other foot of the cells both feet cover; it was trained with its loss over the wider region of alarm/train.py.
 """
@@ -19,10 +19,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
-from layer.cells import TOE_ROWS, net_inputs, reading_region
-from reference.unet import UNet
+from layer.cells import TOE_ROWS, reading_region
 
 OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
 READS_OTHER_FOOT = {'plain', 'toe_tolerant'}
@@ -54,6 +54,17 @@ def population_reference(temp, mask, device):
     return tuple(torch.tensor(v * covered, dtype=torch.float32, device=device) for v in (mean, sd))
 
 
+def net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm):
+    """The learned alarm's six input planes per pair, batch first: the target's deviation from its own mean over its
+    valid cells, its valid cells, the other foot's deviation from its own mean, its valid cells, and the cell size in
+    cm along and across (a small foot has small cells, so a lesion's size in cells depends on the foot)."""
+    target_mask, other_mask = mask.float(), ref_mask.float()
+    target = (temp - (temp * target_mask).sum((-2, -1), keepdim=True) / target_mask.sum((-2, -1), keepdim=True)) * target_mask
+    other = (ref_temp - (ref_temp * other_mask).sum((-2, -1), keepdim=True) / other_mask.sum((-2, -1), keepdim=True)) * other_mask
+    size = torch.ones_like(target_mask)
+    return torch.stack([target, target_mask, other, other_mask, size * row_cm[:, None, None], size * col_cm[:, None, None]], 1)
+
+
 def alarm_planes(temp, mask, ref_temp, ref_mask, row_cm, col_cm, recipe, population=None):
     """The six input planes of a batch of pairs (tensors, batch first) under the recipe's reference."""
     planes = net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm)
@@ -73,6 +84,30 @@ def foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, recipe, population=None
     as_tensor = lambda v: torch.tensor(np.asarray(v, np.float32), device=device)
     return alarm_planes(as_tensor(temp), as_tensor(mask).bool(), as_tensor(np.repeat(ref_temp[None], n, 0)), as_tensor(np.repeat(ref_mask[None], n, 0)).bool(),
                         as_tensor(np.full(n, cell_cm[0])), as_tensor(np.full(n, cell_cm[1])), recipe, population)
+
+
+class UNet(nn.Module):
+    """Four resolutions of two 3 x 3 convolutions each, with group normalisation and SiLU, max pooling down and nearest
+    upsampling with skip connections up; returns its output planes as a tuple."""
+
+    def __init__(self, in_ch, width, out_ch):
+        super().__init__()
+        def block(i, o):
+            return nn.Sequential(nn.Conv2d(i, o, 3, padding=1), nn.GroupNorm(8, o), nn.SiLU(),
+                                 nn.Conv2d(o, o, 3, padding=1), nn.GroupNorm(8, o), nn.SiLU())
+        w = [width, width * 2, width * 4, width * 8]
+        self.down = nn.ModuleList([block(in_ch, w[0]), block(w[0], w[1]), block(w[1], w[2]), block(w[2], w[3])])
+        self.up = nn.ModuleList([block(w[3] + w[2], w[2]), block(w[2] + w[1], w[1]), block(w[1] + w[0], w[0])])
+        self.head = nn.Conv2d(w[0], out_ch, 1)
+
+    def forward(self, x):
+        skips = []
+        for i, b in enumerate(self.down):
+            x = b(x if i == 0 else F.max_pool2d(x, 2))
+            skips.append(x)
+        for b, s in zip(self.up, reversed(skips[:-1])):
+            x = b(torch.cat([F.interpolate(x, size=s.shape[-2:], mode='nearest'), s], 1))
+        return self.head(x).unbind(1)
 
 
 def load_nets(folder, fold, device):

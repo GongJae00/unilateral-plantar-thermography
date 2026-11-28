@@ -1,13 +1,13 @@
-"""The promoted lesion build reproduces lesion v3 (lab/lesion_v3.py build, the lesions every reported number reads)
-exactly on a fixed set of feet, and its lesions keep the invariants criterion C1 states: every centre at least 2 mm
-inside the outline it is drawn in and on a pixel the layer's gate keeps, and no warming off the foot's tissue.
+"""The lesion build reproduces lesion v3, the lesions every reported number reads, exactly on a fixed set of feet, and
+its lesions keep the invariants criterion C1 states: every centre at least 2 mm inside the outline it is drawn in and
+on a pixel the layer's gate keeps, and no warming off the foot's tissue.
 
-Feet: DM004_M (cells unmoved by the N170 trim fix) and DM076_M (rebuilt by it), both sides, and an IAC and a malh12
+Feet: DM004_M (cells unmoved by the outline trim) and DM076_M (rebuilt by it), both sides, and an IAC and a malh12
 capture. Rows are compared after a round trip through CSV, as the stored rows.csv was written. The stored rows outside
-the feet rebuilt at N170 were read back once with pandas' default float parser and rewritten (lab/lesion_v3.py
-rebuild_inaoe), which moves some of their values by one ulp; so each stored value must equal either the build's value
-or that parser's reading of it. The readout columns of rows.csv (six_site, tolerant, smoothed, six_offset, one_range)
-belong to the comparison stage and are not built here.
+the feet rebuilt with the trim were read back once with pandas' default float parser and rewritten, which moves some of
+their values by one ulp; so each stored value must equal either the build's value or that parser's reading of it. The
+readout columns of rows.csv (six_site, tolerant, smoothed, six_offset, one_range) belong to the comparison stage and are
+not built here.
 """
 import json
 import os
@@ -20,12 +20,10 @@ import pytest
 from scipy import ndimage
 
 from data.external import iac_capture, malh12_capture
-from data.inaoe import MM_PER_CSV_PIXEL, load, load_foot
-from detection.insert import HS
-from layer.atlas import INAOE_FEET
-from layer.cells import reliability
-from lesions.build import FROZEN_V2, job
-from lesions.field import CONFIG, lesion_field, lesion_spec
+from data.inaoe import INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
+from layer.cells import FROZEN_V2, reliability
+from lesions.build import job
+from lesions.field import CONFIG, DX_M, N_FINE, lesion_field, lesion_spec, lobes
 from lesions.placement import ZONES, draw, foot_frame
 
 LESION_V3 = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3'
@@ -124,7 +122,7 @@ def test_warming_stays_on_tissue(targets):
     rng = np.random.default_rng([CONFIG['seed'], CONFIG['dataset_codes']['IAC'], foot, z, 0])
     centre, _ = draw(foot_frame(temp, mask, pixel_mm), 'toes2_5', rng)
     spec = lesion_spec('toes2_5', rng)
-    h, _, cooling, valid_share, _ = lesion_field(spec, temp, mask, valid, centre, HS['site_layers'].get('toes2_5', 'forefoot'), pixel_mm, rng)
+    h, _, cooling, valid_share, _ = lesion_field(spec, temp, mask, valid, centre, 'forefoot', pixel_mm, rng)
     assert h.max() == 1.0 and not h[~valid].any() and not cooling[~valid].any()
     assert 0 < valid_share <= 1
 
@@ -163,7 +161,6 @@ def test_each_kind_follows_its_laws(monkeypatch):
 def test_kind_sources_have_their_shape(monkeypatch):
     """A ring's source is empty at its centre and peaks on its radius; a diffuse source is flat inside half its radius;
     separate spots lie further from the first than their own width."""
-    from lesions.field import DX_M, N_FINE, lobes
     monkeypatch.setitem(CONFIG, 'kinds', KINDS['kinds'])
     centre = N_FINE // 2
     base = dict(orientation=0.0, aspect=1.0, roughness=0.0, rough_scale_cm=0.3, lobe_spread=0.6, n_lobes=1)
