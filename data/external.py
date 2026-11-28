@@ -15,7 +15,6 @@ they are the same convention.
 Pixel size. IAC: the foot length from the EUR shoe size in the metadata, over the left foot's outline length in rows,
 one value per capture. malh12: the README's 28 cm over 240 rows, the camera standing at a fixed distance.
 """
-import os
 from pathlib import Path
 
 import numpy as np
@@ -23,12 +22,12 @@ import tifffile
 from PIL import Image
 from scipy import ndimage
 
-DATA = Path(os.environ['RESEARCH_DATA_ROOT'])
-IAC = DATA / 'datasets/iac_tecmed/extracted/Processed'
+RUNS = Path(__file__).resolve().parents[1] / 'runs'
+IAC = RUNS / 'datasets/iac_tecmed/extracted/Processed'
 IAC_TIMES = ['T0', 'T5', 'T10', 'T15']
-MALH12 = DATA / 'datasets/cinvestav_footsoles/extracted'
-MALH12_OUTLINES = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-09/segmentation/malh12_masks_qc'
-SEGMENTER = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-11/seg_pt3_standup/combined'   # the segmenter's stored outputs
+MALH12 = RUNS / 'datasets/cinvestav_footsoles/extracted'
+MALH12_OUTLINES = RUNS / 'explore_2026-11-09/segmentation/malh12_masks_qc'
+SEGMENTER = RUNS / 'explore_2026-11-11/seg_pt3_standup/combined'   # the segmenter's stored outputs
 MALH12_PIXEL_MM = 280 / 240
 MIN_DICE = 0.90   # below it the dataset outline and the segmenter disagree about the foot itself, not its rim
 

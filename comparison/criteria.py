@@ -36,7 +36,6 @@ and README.md gives the order of all the stages, from the frozen layer to the fi
 """
 import argparse
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -51,7 +50,7 @@ CONFIG = json.loads(Path('configs/alarm.json').read_text())
 SHARE = CONFIG['alarm_share']
 TOE_SHARE = {'final': CONFIG['two_foot']['toe_share'], 'one_net': CONFIG['one_foot']['toe_share']}   # each net's toe share of the units
 NETS = {name: Path(CONFIG[name]['nets']).parent.name for name in ['two_foot', 'one_foot']}
-TABLES = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3_reading_peaks'
+TABLES = Path(__file__).resolve().parents[1] / 'runs' / 'explore_2026-11-11/lesion_v3_reading_peaks'
 KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds_peaks'
 RESULTS = Path('results/alarm.json')
 

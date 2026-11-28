@@ -47,7 +47,7 @@ The lesions are simulated, and no labelled real lesion enters these numbers. The
 
 ## Data
 
-The three datasets are public, and none is redistributed here. Paths are read from `$RESEARCH_DATA_ROOT`.
+The three datasets are public, and none is redistributed here. The code reads them, extracted, from the git-ignored `runs/datasets/`, and the stored runs from `runs/`.
 
 - **INAOE** Plantar Thermogram Database: 167 subjects, 122 with diabetes, as per-foot temperature CSVs; CC BY 4.0. https://doi.org/10.21227/tm4t-9n15
 - **IAC-TecMed** (Arteaga-Marrero et al., Appl. Sci. 2021, 11:7396): both soles of 19 healthy volunteers, four captures each, of which 75 are used; CC BY 4.0. https://iac.es/en/science-and-technology/technology-transfer-iactec/forms
@@ -98,8 +98,7 @@ uv run python -m alarm.train --recipe two_foot --out <two-foot nets>
 The reported numbers come from the lesion reads `L`, here the folder of the stored run. The same four scoring commands run on the kinds folder, which `comparison.criteria` reads from its `--kinds` argument:
 
 ```bash
-E=$RESEARCH_DATA_ROOT/experiments/plantar-thermal-reference
-L=$E/explore_2026-11-11/lesion_v3_reading_peaks
+L=runs/explore_2026-11-11/lesion_v3_reading_peaks
 uv run python -m comparison.sessions --tables $L
 uv run python -m comparison.rules --tables $L
 uv run python -m alarm.score --recipe one_foot --tables $L

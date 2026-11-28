@@ -10,7 +10,6 @@ readout columns of rows.csv (six_site, tolerant, smoothed, six_offset, one_range
 not built here.
 """
 import json
-import os
 import multiprocessing
 from pathlib import Path
 
@@ -26,7 +25,7 @@ from lesions.build import job
 from lesions.field import CONFIG, DX_M, N_FINE, lesion_field, lesion_spec, lobes
 from lesions.placement import ZONES, draw, foot_frame
 
-LESION_V3 = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3'
+LESION_V3 = Path(__file__).resolve().parents[1] / 'runs' / 'explore_2026-11-11/lesion_v3'
 INAOE_TESTED = [('DM004_M', 'L'), ('DM004_M', 'R'), ('DM076_M', 'L'), ('DM076_M', 'R')]
 EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': malh12_capture}
 INSIDE_MM = 2.0

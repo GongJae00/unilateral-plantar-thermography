@@ -13,7 +13,6 @@ torch on the CPU with PIN_THREADS threads, since the thread count changes the or
 """
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -28,9 +27,9 @@ from data.inaoe import load
 from layer.cells import FROZEN_V2, frozen_folds
 
 ROOT = Path(__file__).parents[1]
-DATA = Path(os.environ['RESEARCH_DATA_ROOT'])
-V2 = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-10/boundary_robustness/layer_v2'
-LESION_V3 = DATA / 'experiments/plantar-thermal-reference/explore_2026-11-11/lesion_v3'
+RUNS = Path(__file__).resolve().parents[1] / 'runs'
+V2 = RUNS / 'explore_2026-11-10/boundary_robustness/layer_v2'
+LESION_V3 = RUNS / 'explore_2026-11-11/lesion_v3'
 CONFIG = json.loads((ROOT / 'configs/alarm.json').read_text())
 SAME = 0.005
 FOLDS = frozen_folds()

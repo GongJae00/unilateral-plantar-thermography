@@ -12,11 +12,10 @@ sole, which sets each foot's physical pixel size per axis.
 The temperature step of each file (the 10th percentile of the gaps between its distinct values) marks how it was
 exported: 0.012-0.013 degC for subjects DM037-DM104 exactly, 0.005 degC or finer for every other file.
 
-    python -m data.inaoe    # writes grid_pairs.npz and foot_scale.csv under $RESEARCH_DATA_ROOT/datasets/inaoe/derived
+    python -m data.inaoe    # writes grid_pairs.npz and foot_scale.csv under runs/datasets/inaoe/derived
 """
 
 import argparse
-import os
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +27,7 @@ from skimage.transform import resize
 GRID = (128, 48)
 ANGIOSOMES = ['LCA', 'LPA', 'MCA', 'MPA']
 MM_PER_CSV_PIXEL = 1.36
-INAOE = Path(os.environ['RESEARCH_DATA_ROOT']) / 'datasets/inaoe'
+INAOE = Path(__file__).resolve().parents[1] / 'runs' / 'datasets/inaoe'
 INAOE_FEET = INAOE / 'extracted/ThermoDataBase'
 N_FOLDS = 5
 FOLD_SEED = 20261003

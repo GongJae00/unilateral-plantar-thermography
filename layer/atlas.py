@@ -9,7 +9,6 @@ than TRUNCATE_MM stops pulling, so a leak at the ankle, a cut toe or a ragged ed
     PYTHONPATH=. uv run python layer/atlas.py --out <npy>      # rebuild the mean sole outline from INAOE's 334 feet
 """
 import argparse
-import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +18,7 @@ from skimage.measure import find_contours
 from data.inaoe import GRID, INAOE_FEET, load_foot
 
 # The mean sole outline as frozen with layer v2, sha256 pinned in the same folder (protocol addendum 7)
-ATLAS_OUTLINE = Path(os.environ['RESEARCH_DATA_ROOT']) / 'experiments/plantar-thermal-reference/N151_layer_v2/inaoe_atlas_outline.npy'
+ATLAS_OUTLINE = Path(__file__).resolve().parents[1] / 'runs' / 'N151_layer_v2/inaoe_atlas_outline.npy'
 TRUNCATE_MM = 6.0   # a chamfer distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
 # px of empty margin around the outline for the fit: off-image atlas points read the nearest border pixel, and on an
 # image cropped to the foot (INAOE) a scale-up that pushed the atlas past the border found near-zero distances

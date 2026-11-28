@@ -24,14 +24,14 @@ from data.inaoe import load
 from layer.cells import FROZEN_V2, TOE_ROWS, frozen_folds
 from lesions.placement import peak_distance
 
-DATA = Path(os.environ['RESEARCH_DATA_ROOT'])
+RUNS = Path(__file__).resolve().parents[1] / 'runs'
 FOLDS = frozen_folds()     # by pair row, the cache's foot number
 COLUMNS = ['toe', 'body', 'toe_foot', 'body_foot', 'toe_peak_cm', 'body_peak_cm']
 
 
 def recipe_nets(recipe, device):
     """(nets per fold, population reference per fold or None) of a recipe in configs/alarm.json."""
-    nets = {fold: load_nets(DATA / recipe['nets'], fold, device) for fold in np.unique(FOLDS)}
+    nets = {fold: load_nets(RUNS / recipe['nets'], fold, device) for fold in np.unique(FOLDS)}
     if recipe['other_foot'] != 'population':
         return nets, None
     pairs, _ = load(FROZEN_V2)
