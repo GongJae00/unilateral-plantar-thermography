@@ -63,11 +63,11 @@ The folders follow the computation in order, and every command runs from the rep
 | `layer/` | Trimmed outline, atlas fit, cells, pixel weights and the reading region |
 | `lesions/` | Bioheat hotspot profiles, placement by anatomy, the lesion field, the lesion reads |
 | `alarm/` | The network, its training and scoring, and the toe and sole thresholds |
-| `comparison/` | The six-site rule and its two-foot variants, the one-foot rules, the criteria |
+| `comparison/` | The six-site rule and its two-foot variants, the one-foot rules, the criteria, the located readouts |
 | `configs/` | The two network recipes, the lesion law and the lesion kinds |
-| `results/` | `alarm.json`, every reported number |
+| `results/` | `alarm.json`, the criteria; `located.json`, the located leads by rise, alarm rate, credit radius, toe share and lesion kind, and each detector's margin over its threshold |
 | `figures/` | Figures drawn from `results/alarm.json` |
-| `tests/` | Pins of the cells, lesions, training draws, scores and criteria |
+| `tests/` | Pins of the cells, lesions, training draws, scores, criteria and located readouts |
 | `records/` | The real-lesion scoring protocol and the specifications of two earlier studies |
 
 | Term | Where |
@@ -95,7 +95,7 @@ uv run python -m alarm.train --recipe one_foot --out <one-foot nets>
 uv run python -m alarm.train --recipe two_foot --out <two-foot nets>
 ```
 
-The reported numbers come from the lesion reads `L`, here the folder of the stored run. The same four scoring commands run on the kinds folder, which `comparison.criteria` reads from its `--kinds` argument:
+The reported numbers come from the lesion reads `L`, here the folder of the stored run. The same four scoring commands run on the kinds folder, which `comparison.criteria` and `comparison.located` read from their `--kinds` argument:
 
 ```bash
 L=runs/explore_2026-11-11/lesion_v3_reading_peaks
@@ -104,6 +104,7 @@ uv run python -m comparison.rules --tables $L
 uv run python -m alarm.score --recipe one_foot --tables $L
 uv run python -m alarm.score --recipe two_foot --tables $L
 uv run python -m comparison.criteria --tables $L
+uv run python -m comparison.located --tables $L
 uv run python -m figures.alarm_figures
 uv run pytest
 ```
