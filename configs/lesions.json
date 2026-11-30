@@ -13,5 +13,17 @@
     "thickness_mm": [0.5, 2.0],
     "diameter_cm": [1.5, 3.0]
   },
-  "warm_field": {"p": 0.5, "diameter_cm": [4.0, 8.0], "offset_sd_fraction": 0.25, "surface_ratio": [0.2, 0.6]}
+  "warm_field": {"p": 0.5, "diameter_cm": [4.0, 8.0], "offset_sd_fraction": 0.25, "surface_ratio": [0.2, 0.6]},
+  "second_generator": {
+    "seed": 20261242,
+    "amplitudes_c": [1.0, 1.5, 2.0, 3.0],
+    "lp_mm": [5.0, 15.0],
+    "depth_mm": [1.5, 10.0],
+    "depth_jitter": 0.3,
+    "min_depth_mm": 1.0,
+    "n_sources": [1, 6],
+    "spread_mm": [3.0, 12.0],
+    "aspect": [1.0, 3.0],
+    "weight_sd": 0.5
+  }
 }

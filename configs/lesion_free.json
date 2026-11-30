@@ -1,0 +1,71 @@
+{
+  "sd_floor_degc": 0.1,
+  "rows": {
+    "patchcore_resnet": {
+      "detector": "patchcore",
+      "net": "one_net",
+      "backbone": "resnet50",
+      "weights": "IMAGENET1K_V1",
+      "weights_hash": "0676ba61",
+      "image_size": [256, 96],
+      "patchcore_dims": 384,
+      "projection_dims": 128,
+      "coreset_share": 0.1,
+      "smoothing_cells": 2.0,
+      "seed": 0
+    },
+    "padim_dinov2": {
+      "detector": "padim",
+      "net": "one_net",
+      "backbone": "dinov2_small",
+      "repo": "facebook/dinov2-small",
+      "revision": "ed25f3a31f01632728cabb09d1542f84ab7b0056",
+      "image_size": [448, 168],
+      "patch_pixels": 14,
+      "blocks": [8, 12],
+      "channels": 100,
+      "ridge": 0.01,
+      "min_feet": 20,
+      "smoothing_cells": 2.0,
+      "seed": 0
+    },
+    "multi_f1": {
+      "detector": "inpainting",
+      "net": "one_net",
+      "hidden_radii_cm": [1.5, 2.5],
+      "train_radii_cm": [0.5, 2.5],
+      "most_discs": 3,
+      "lattice_passes": 4,
+      "width": 16,
+      "steps": 3000,
+      "batch": 32,
+      "learning_rate": 0.002,
+      "seed": 0,
+      "fwhm_cm": 1.0
+    },
+    "sd2_f1": {
+      "detector": "denoising",
+      "net": "one_net",
+      "noise_grid": [32, 12],
+      "noise_sd": 2.0,
+      "width": 16,
+      "steps": 3000,
+      "batch": 32,
+      "learning_rate": 0.002,
+      "seed": 0,
+      "fwhm_cm": 1.0
+    },
+    "two_denoising_f2": {
+      "detector": "denoising",
+      "net": "final",
+      "noise_grid": [64, 24],
+      "noise_sd": 1.0,
+      "width": 16,
+      "steps": 3000,
+      "batch": 32,
+      "learning_rate": 0.002,
+      "seed": 0,
+      "fwhm_cm": 2.0
+    }
+  }
+}

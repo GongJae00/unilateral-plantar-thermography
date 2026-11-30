@@ -1,0 +1,59 @@
+{
+  "banks": {
+    "centre_surround": {"fwhm_cm": [0.75, 1.5, 2.5, 3.5], "surround": 3.0}
+  },
+  "filters": {
+    "two_plain_w5_f1": {
+      "detector": "whitened_matched_filter",
+      "net": "final",
+      "fwhm_cm": 1.0,
+      "components": 5,
+      "sd_floor_degc": 0.1
+    },
+    "dog_lr": {
+      "detector": "centre_surround",
+      "net": "final",
+      "source": "tolerant_difference",
+      "bank": "centre_surround",
+      "standardised_by": "scale"
+    },
+    "null_lr": {
+      "detector": "centre_surround",
+      "net": "final",
+      "source": "tolerant_difference",
+      "bank": null,
+      "standardised_by": "cell",
+      "null_min_feet": 20
+    },
+    "null_dog_lr": {
+      "detector": "centre_surround",
+      "net": "final",
+      "source": "tolerant_difference",
+      "bank": "centre_surround",
+      "standardised_by": "cell",
+      "null_min_feet": 20
+    },
+    "one_w10_f1": {
+      "detector": "whitened_matched_filter",
+      "net": "one_net",
+      "fwhm_cm": 1.0,
+      "components": 10,
+      "sd_floor_degc": 0.1
+    },
+    "dog_own": {
+      "detector": "centre_surround",
+      "net": "one_net",
+      "source": "own_temperature",
+      "bank": "centre_surround",
+      "standardised_by": "scale"
+    },
+    "null_dog_own": {
+      "detector": "centre_surround",
+      "net": "one_net",
+      "source": "own_temperature",
+      "bank": "centre_surround",
+      "standardised_by": "cell",
+      "null_min_feet": 20
+    }
+  }
+}
