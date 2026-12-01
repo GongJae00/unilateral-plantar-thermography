@@ -3,9 +3,10 @@
   - the stored nets load into LinearUNet with exactly its parameters (strict), and the reader is linear: its output on a
     sum of two inputs is the sum of its outputs, and it has no normalisation or nonlinearity layer;
   - every lesion-free read and +2 degC lesion read of fold 0 (49 of INAOE's 244 feet), scored on the CPU, equals the
-    stored linear_scores.csv, which was scored on cuda: outputs within 0.005 (the CPU-cuda gap of tests/test_alarm.py;
-    0.003 measured over all reads), and the peak distances equal except where the two devices rank two near-equal maxima
-    of a read differently (0.4 % of all reads measured, bar 1 %); the full run is the module's CLI;
+    stored linear_scores.csv: outputs within 0.005 (0.003 measured over all reads), and the peak distances equal except
+    where the stored run and the CPU rank two near-equal maxima of a read differently (0.4 % of all reads measured, bar
+    1 %). The gap is the TF32 convolution of N283b's cuda run: scored on cuda with TF32 off, the module equals its CPU
+    scores to 1e-5 with no peak moved. The full run is the module's CLI;
   - the first three steps of fold 0, seed 0 on the CPU end at the weights N283b's training path gave (sha256), and the
     step pre-hook clips the gradient's norm at CLIP_NORM;
   - the comparison of the one-foot model with the linear reader, from all reads scored on the CPU, is the stored
@@ -101,8 +102,8 @@ def test_training_first_steps_equal_the_stored_path(tmp_path, one_thread):
 
 def test_comparison_with_the_one_foot_model_is_the_stored_row(scores):
     """The point values are the stored ones. The interval ends move by up to 1e-3 (measured): the scores differ from the
-    stored ones by up to 0.003, on CPU and on cuda alike, which shifts, in a few of the 2000 person resamples, a
-    threshold across one lesion-free unit's output."""
+    stored ones by up to 0.003, the TF32 rounding of N283b's cuda run, which shifts, in a few of the 2000 person
+    resamples, a threshold across one lesion-free unit's output."""
     ported = F.against_net(C.tables(C.TABLES), scores, 'linear', 'one_net').set_index('group')
     stored = pd.read_csv(FAMILY_TABLE)
     stored = stored[stored.reader == 'linear'].set_index('group')
