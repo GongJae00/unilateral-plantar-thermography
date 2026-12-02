@@ -40,6 +40,7 @@ RECORDS = {      # row: (stored scores, the row's prefix in them, weights of its
 NET_ROWS = [row for row, (*_, weights) in RECORDS.items() if weights]
 FAMILY_TABLE = EXPLORE / 'family_table_N292' / 'family_table.csv'
 TWO_FOOT_COMPARISONS = EXPLORE / 'denoising_two_foot_scale_N296' / 'two_denoising_comparisons.csv'
+SECOND_GENERATOR = S.RUNS / 'explore_2026-12-02' / 'second_generator_N360'       # the second generator's reads (N261)
 TOLERANCE = 1e-9
 GAP = ['method', 'best', 'gap', 'low', 'high']
 FEATURE_RELATIVE_TOLERANCE = 1e-4
@@ -86,7 +87,7 @@ def test_stored_nets_load_with_exactly_the_modules_parameters(row):
 @pytest.mark.parametrize('row', RECORDS)
 def test_fold_0_scores_equal_the_stored_scores(row, fold_0_reads):
     weights = RECORDS[row][2]
-    ported = F.fold_scores(row, 0, EXPLORE / weights if weights else None, fold_0_reads)
+    ported = F.fold_scores(row, 0, EXPLORE / weights if weights else None, fold_0_reads, C.TABLES)
     merged = ported.merge(stored_scores(row), on=KEY, suffixes=('', '_stored'), validate='one_to_one')
     assert len(merged) == len(ported) == sum(len(rows) for rows in fold_0_reads.values())
     for column in [c for c in ported.columns if c.startswith(row + '_')]:
@@ -120,3 +121,18 @@ def test_comparison_with_the_net_is_the_stored_row(row, official):
     groups = ported.index.intersection(stored.index)
     assert len(groups) == len(ported) == 7
     assert np.abs(ported.loc[groups, GAP] - stored.loc[groups, GAP]).max().max() <= TOLERANCE
+
+
+def test_autoencoder_on_the_second_generator_equals_the_stored_scores():
+    """The denoising autoencoder (sd2_f1) on the second generator's fold-0 reads, from its stored weights, equals the
+    scores comparison.rivals reads from the generator's rivals/ folder (N294's, renamed to the row by N359)."""
+    reads = {foot: rows for foot, (rows, _) in foot_reads(C.tables(SECOND_GENERATOR)).items() if S.FOLDS[foot] == 0}
+    ported = F.fold_scores('sd2_f1', 0, EXPLORE / RECORDS['sd2_f1'][2], reads, SECOND_GENERATOR)
+    stored = pd.read_csv(SECOND_GENERATOR / 'rivals' / 'sd2_f1_scores.csv')
+    merged = ported.merge(stored, on=KEY, suffixes=('', '_stored'), validate='one_to_one')
+    assert len(merged) == len(ported) == sum(len(rows) for rows in reads.values())
+    for column in [c for c in ported.columns if c.startswith('sd2_f1_')]:
+        values, stored_values = merged[column].to_numpy(float), merged[column + '_stored'].to_numpy(float)
+        finite = np.isfinite(stored_values)
+        assert np.array_equal(np.isfinite(values), finite)
+        assert np.abs(values[finite] - stored_values[finite]).max() <= TOLERANCE

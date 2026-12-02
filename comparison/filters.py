@@ -58,7 +58,7 @@ FILTERS = CONFIG['filters']
 WHITENED = {name: spec for name, spec in FILTERS.items() if spec['detector'] == 'whitened_matched_filter'}
 CENTRE_SURROUND = {name: spec for name, spec in FILTERS.items() if spec['detector'] == 'centre_surround'}
 NET_OF = {name: spec['net'] for name, spec in FILTERS.items()}
-NET_RECIPE = {'final': C.STOCK['two_foot'], 'one_net': C.STOCK['one_foot']}
+NET_RECIPE = {net: C.ALARM[mode] for net, mode in C.MODE_OF.items()}   # the region each mode reads, the stock pair's too
 RULES_OF = {'final': C.RULES, 'one_net': C.PLACED_RULES}
 FAMILY = {'final': 'two', 'one_net': 'one'}
 PLAIN = {'other_foot': 'plain'}              # the other foot as net_inputs gives it
@@ -331,8 +331,7 @@ def comparison_task(free, lesions, task):
     kind, net, method = task
     if kind == 'share':
         return lead_share(free, lesions, method, net, RULES_OF[net])
-    against = [net] if kind == 'net' else RULES_OF[net]
-    return C.comparison(free, lesions, lambda units: C.SHARE, {'all': np.ones(len(lesions), bool)}, method, against, credit='located')['all']
+    return C.located_gap(free, lesions, method, [net] if kind == 'net' else RULES_OF[net])
 
 
 def comparisons(free, lesions, workers):
@@ -368,7 +367,7 @@ if __name__ == '__main__':
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
-    official = C.tables(C.TABLES, C.STOCK)
+    official = C.tables(C.TABLES)
     reads = foot_reads(official)
     readings = lesion_free_readings(reads, args.workers)
     pairs, scale = load(FROZEN_V2)

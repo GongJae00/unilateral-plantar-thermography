@@ -23,10 +23,10 @@ read (alarm.net.toe_body), and over the whole region with the distance from the 
 read from their weights (`score`).
 
     PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.lesion_free train <row> --weights <folder> [--device cuda]
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.lesion_free score <row> --out <folder> [--weights <folder>]
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.lesion_free compare <name> --net one_net --scores <csv> --out <folder>
+    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.lesion_free score <row> --out <folder> [--weights <folder>] [--tables <build>]
+    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.lesion_free compare <name> --net one_net --scores <csv> --out <folder> [--tables <build>]
 
-`score` writes <row>_scores.csv (every lesion-free read and +2 degC lesion read of comparison.criteria.TABLES, columns
+`score` writes <row>_scores.csv (every lesion-free read and +2 degC lesion read of a lesions build, comparison.criteria.TABLES unless --tables, columns
 <row>_toe, _body, _toe_foot, _toe_peak_cm, _body_foot, _body_peak_cm) and <row>_comparison.csv, by lesion group the
 located sensitivity of the net it shadows (method) and of the row (best) and their difference (gap) with its interval,
 on the paired person resampling of comparison.criteria. `compare` writes the comparison of any scores file whose columns
@@ -49,7 +49,7 @@ from scipy import ndimage
 from alarm import score as S
 from alarm.net import UNet, foot_planes, scored_region
 from comparison import criteria as C
-from comparison.filters import (FOLDS, FWHM_PER_SIGMA, KEY, NET_RECIPE, PLAIN, correlate, covered_mean, foot_reads, kernel_1d, load_cache,
+from comparison.filters import (FOLDS, FWHM_PER_SIGMA, NET_RECIPE, PLAIN, correlate, covered_mean, foot_reads, kernel_1d, load_cache,
                                 pair_signals, read_columns, reads_other_foot, signal_and_validity, units_and_lesions)
 from data.inaoe import load
 from layer.cells import FROZEN_V2
@@ -328,10 +328,10 @@ TRAIN = {'inpainting': train_inpainting, 'denoising': train_denoising}
 MAPS = {'patchcore': patchcore_maps, 'padim': padim_maps, 'inpainting': inpainting_maps, 'denoising': denoising_maps}
 
 
-def foot_scores(name, spec, model, fit, foot, rows):
+def foot_scores(name, spec, model, fit, foot, rows, tables):
     """The row's toe and body outputs, whole-region maxima and peak distances (columns <row>_toe, _body, _toe_foot,
     _toe_peak_cm, _body_foot, _body_peak_cm) for the given cache rows of one INAOE foot."""
-    cache = load_cache(foot)
+    cache = load_cache(foot, tables)
     temp, mask, zone, cell_cm = cache['temp'][rows], cache['mask'][rows], cache['zone'][rows], cache['cm'][rows]
     ref_temp, ref_mask = cache['ref_temp'][0], cache['ref_mask'][0]
     planes = foot_planes(temp, mask, ref_temp, ref_mask, cell_cm[0], PLAIN).numpy().astype(np.float64)
@@ -350,7 +350,7 @@ def fold_inputs(spec, fold):
     return pairs, scale, fit_standardisation(pairs, scale, fold, reads_other_foot(spec))
 
 
-def fold_scores(name, fold, weights, reads):
+def fold_scores(name, fold, weights, reads, tables):
     """The row's scores for the reads of the feet of one fold, from a model fitted on the feet outside it (the feature
     detectors) or read from weights/fold<fold>.pt (the nets)."""
     spec = ROWS[name]
@@ -364,7 +364,7 @@ def fold_scores(name, fold, weights, reads):
         model.load_state_dict(torch.load(weights / f'fold{fold}.pt'))
         model.eval()
     feet = [foot for foot in sorted(reads) if S.FOLDS[foot] == fold]
-    return pd.concat([foot_scores(name, spec, model, fit, foot, reads[foot]) for foot in feet], ignore_index=True)
+    return pd.concat([foot_scores(name, spec, model, fit, foot, reads[foot], tables) for foot in feet], ignore_index=True)
 
 
 def train_fold(name, fold, weights, device):
@@ -410,12 +410,14 @@ if __name__ == '__main__':
     score.add_argument('row', choices=list(ROWS))
     score.add_argument('--weights', type=Path)
     score.add_argument('--out', type=Path, required=True)
+    score.add_argument('--tables', type=Path, default=C.TABLES)
     score.add_argument('--workers', type=int, default=1)
     compare = commands.add_parser('compare')
     compare.add_argument('row')
     compare.add_argument('--net', choices=list(NET_RECIPE), required=True)
     compare.add_argument('--scores', type=Path, required=True)
     compare.add_argument('--out', type=Path, required=True)
+    compare.add_argument('--tables', type=Path, default=C.TABLES)
     args = parser.parse_args()
     torch.set_num_threads(1)
     scoring_threads = 4   # the stored scores' thread count: fold 3's greedy coreset has a near-tie (1-2 float32 eps at
@@ -425,13 +427,13 @@ if __name__ == '__main__':
         for fold in FOLDS:
             train_fold(args.row, fold, args.weights, args.device)
     elif args.command == 'score':
-        official = C.tables(C.TABLES, C.STOCK)
+        official = C.tables(args.tables)
         reads = {foot: rows for foot, (rows, _) in foot_reads(official).items()}
         with Pool(args.workers, initializer=torch.set_num_threads, initargs=(scoring_threads,)) as pool:
-            scores = pd.concat(pool.starmap(fold_scores, [(args.row, fold, args.weights, reads) for fold in FOLDS]), ignore_index=True)
+            scores = pd.concat(pool.starmap(fold_scores, [(args.row, fold, args.weights, reads, args.tables) for fold in FOLDS]), ignore_index=True)
         args.out.mkdir(parents=True, exist_ok=True)
         scores.to_csv(args.out / f'{args.row}_scores.csv', index=False)
         write_comparison(official, scores, args.row, ROWS[args.row]['net'], args.out)
     else:
         args.out.mkdir(parents=True, exist_ok=True)
-        write_comparison(C.tables(C.TABLES, C.STOCK), pd.read_csv(args.scores), args.row, args.net, args.out)
+        write_comparison(C.tables(args.tables), pd.read_csv(args.scores), args.row, args.net, args.out)

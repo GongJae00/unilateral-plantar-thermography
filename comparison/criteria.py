@@ -51,7 +51,8 @@ CONFIG = json.loads(Path('configs/alarm.json').read_text())
 SHARE = CONFIG['alarm_share']
 ALARM = mode_recipes(CONFIG)     # the one net's two modes, whose tables the reported numbers read
 STOCK = CONFIG['stock']          # the retired pair of nets, whose tables the explore records before the one net read
-TOE_SHARE = {'final': ALARM['two_foot']['toe_share'], 'one_net': ALARM['one_foot']['toe_share']}   # each mode's toe share of the units, the stock pair's too
+MODE_OF = {'final': 'two_foot', 'one_net': 'one_foot'}   # each mode's detector name in the tables, the stock pair's too
+TOE_SHARE = {net: ALARM[mode]['toe_share'] for net, mode in MODE_OF.items()}   # each mode's toe share of the units
 TABLES = Path(__file__).resolve().parents[1] / 'runs' / 'explore_2026-11-11/lesion_v3_reading_peaks'
 KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds_peaks'
 RESULTS = Path('results/alarm.json')
@@ -160,6 +161,11 @@ def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, se
             spread[g].append(m - b)
     return {g: dict(method=m, best=b, rule=r, gap=m - b, low=np.percentile(spread[g], 2.5), high=np.percentile(spread[g], 97.5))
             for g, (m, b, r) in point.items()}
+
+
+def located_gap(free, lesions, method, against):
+    """comparison over all lesions with located credit at the rule's alarm rate: the paper's lead of one detector."""
+    return comparison(free, lesions, lambda units: SHARE, {'all': np.ones(len(lesions), bool)}, method, against, credit='located')['all']
 
 
 def transfer(free, inaoe_free, thresholds, size, draws=TRANSFER_DRAWS, seed=SEED):

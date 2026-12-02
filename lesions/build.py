@@ -38,6 +38,7 @@ from lesions.placement import ZONES, draw, foot_frame
 
 SPEC_FIELDS = ['diameter_cm', 'aspect', 'orientation', 'n_lobes', 'roughness', 'rough_scale_cm', 'depth_mm', 'thick_mm',
                'callus_mm', 'depth_class', 'callus_diameter_cm', 'field_ratio', 'field_diameter_cm']
+FOCAL_LAW = (lesion_spec, lesion_field, SPEC_FIELDS)    # a lesion law: its draw, its field, the draws its rows record
 
 
 def read_on_cells(temp, mask, pixel_mm, cells):
@@ -45,13 +46,14 @@ def read_on_cells(temp, mask, pixel_mm, cells):
     return cell_temperatures(temp, trimmed_outline(temp, mask, pixel_mm), pixel_mm, cells)
 
 
-def lesion_reads(key, temp, mask, pixel_mm, cells, insert, base):
+def lesion_reads(key, temp, mask, pixel_mm, cells, insert, base, law=FOCAL_LAW):
     """Every lesion of one target foot at every amplitude, read on the target's cells: (rows, reads). insert(h, cooling,
-    a) is the native image with the lesion; mask is the outline the lesion is drawn in. Heat may occupy the pixels
-    inside it that the layer's gate keeps (reliability above 0); the rim is kept, so the lesion does not depend on the
-    layer's 4 mm trust ramp."""
+    a) is the native image with the lesion; mask is the outline the lesion is drawn in; law draws each lesion and its
+    field (lesions/mechanisms.py has another). Heat may occupy the pixels inside it that the layer's gate keeps
+    (reliability above 0); the rim is kept, so the lesion does not depend on the layer's 4 mm trust ramp."""
     frame = foot_frame(temp, mask, pixel_mm)
     valid = (reliability(temp, mask, pixel_mm) > 0) & mask
+    spec_of, field_of, spec_fields = law
     rows, reads = [], []
     for z, zone in enumerate(ZONES):
         layer = 'heel' if zone == 'heel' else 'forefoot'
@@ -62,12 +64,12 @@ def lesion_reads(key, temp, mask, pixel_mm, cells, insert, base):
             if centre is None:
                 rows.append(meta)
                 continue
-            spec = lesion_spec(zone, rng)
-            h, dw_per_degc, cooling, valid_share, fine_edge_share = lesion_field(spec, temp, mask, valid, centre, layer, pixel_mm, rng)
+            spec = spec_of(zone, rng)
+            h, dw_per_degc, cooling, valid_share, fine_edge_share = field_of(spec, temp, mask, valid, centre, layer, pixel_mm, rng)
 
             on_cells = ndimage.map_coordinates(h, cells[0].T, order=1).reshape(GRID)
             zone_cells = on_cells >= 0.5 * on_cells.max() if on_cells.max() > 0 else np.zeros(GRID, bool)
-            meta |= {f: spec[f] for f in SPEC_FIELDS} | dict(
+            meta |= {f: spec[f] for f in spec_fields} | dict(
                 dw_per_degc=dw_per_degc, valid_share=valid_share, fine_edge_share=fine_edge_share, centre_row=int(centre[0]),
                 centre_col=int(centre[1]), cell_peak=float(on_cells.max()), zone_cells=int(zone_cells.sum()))
             for a in CONFIG['amplitudes_c']:
@@ -84,7 +86,7 @@ def save(path, reads, refs):
                         ref_temp=np.stack([r[0] for r in refs]).astype(np.float32), ref_mask=np.stack([r[1] for r in refs]))
 
 
-def inaoe_foot(i, subject, side, ref, cell_cm, cache):
+def inaoe_foot(i, subject, side, ref, cell_cm, cache, law=FOCAL_LAW):
     """One diabetic INAOE foot, row i of the frozen v2 pairs, against its stored other foot ref = (temp, mask)."""
     temp, _ = load_foot(next(INAOE_FEET.glob(f'*/{subject}')), subject, side)
     mask = temp > 0
@@ -94,7 +96,7 @@ def inaoe_foot(i, subject, side, ref, cell_cm, cache):
 
     base = dict(dataset='INAOE', unit=subject, name=subject, foot=i, side=side, outline='given', target='target')
     rows, reads = lesion_reads((CONFIG['dataset_codes']['INAOE'], i), temp, mask, MM_PER_CSV_PIXEL, cells,
-                               lambda h, cooling, a: np.where(mask, temp + cooling + a * h, 0), base)
+                               lambda h, cooling, a: np.where(mask, temp + cooling + a * h, 0), base, law)
     for r in rows:
         if 'cache_row' in r:
             r['cache_row'] += 1

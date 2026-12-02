@@ -1,4 +1,4 @@
-"""The two conditions against the runs that first read them: lesions.conditions rebuilds the mirrored-warmth builds of
+"""The conditions against the runs that first read them: lesions.conditions rebuilds the mirrored-warmth builds of
 runs/explore_2026-11-30/mirrored_warmth_N298 and the cut builds of runs/explore_2026-11-30/partial_amputation_N302
 identically (rows.csv byte for byte, every cache array with its dtype), and comparison.conditions on those stored builds
 gives mirrored_warmth.json and partial_amputation.json (its hallux and toes entries) value for value, on the stock pair's
@@ -9,6 +9,7 @@ import filecmp
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from alarm import score as S
@@ -51,7 +52,8 @@ def mine(tmp_path_factory):
     folder = tmp_path_factory.mktemp('conditions')
     for name, stored in STORED_BUILDS.items():
         (folder / name).symlink_to(stored)
-    return K.conditions(C.TABLES, folder, C.STOCK)
+    stored = C.tables(C.TABLES, C.STOCK)
+    return C.plain({'mirrored warmth': K.mirrored_warmth(stored, folder, C.STOCK), 'cut feet': K.cut_feet(stored, folder, C.STOCK)})
 
 
 def test_readouts_equal_the_stored_runs(mine):
@@ -63,3 +65,25 @@ def test_readouts_equal_the_stored_runs(mine):
     assert set(computed) == set(stored)
     for path, value in stored.items():
         assert computed[path] == value if isinstance(value, str) else abs(computed[path] - value) <= TOLERANCE, path
+
+
+def test_flat_other_foot_holds_the_other_foot_at_its_mean(tmp_path):
+    """Every kept read is the stored one, against the stored other foot's outline held at that foot's mean temperature
+    over the outline (float32), zero outside it."""
+    L.flat_build(C.TABLES, tmp_path)
+    match = ['foot', 'read', 'zone', 'k']
+    stored_rows = pd.read_csv(C.TABLES / 'rows.csv', keep_default_na=False, low_memory=False)
+    stored_rows = stored_rows[L.kept(stored_rows)]
+    rows = pd.read_csv(tmp_path / 'rows.csv', keep_default_na=False, low_memory=False)
+    both = rows.merge(stored_rows[[*match, 'cache_row']], on=match, suffixes=('', '_stored'), validate='one_to_one')
+    assert len(both) == len(rows) == len(stored_rows)
+    for foot, part in list(both.groupby('foot'))[::25]:
+        flat, stored = np.load(tmp_path / 'cache' / f'INAOE_{foot:03d}.npz'), np.load(C.TABLES / 'cache' / f'INAOE_{foot:03d}.npz')
+        new, old = part.cache_row.astype(int).to_numpy(), part.cache_row_stored.astype(int).to_numpy()
+        for key in ['temp', 'mask', 'zone', 'cm']:
+            assert np.array_equal(flat[key][new], stored[key][old]), key
+        other_temp, other_mask = flat['ref_temp'][flat['ref'][new]], flat['ref_mask'][flat['ref'][new]]
+        stored_temp, stored_mask = stored['ref_temp'][stored['ref'][old]], stored['ref_mask'][stored['ref'][old]]
+        assert np.array_equal(other_mask, stored_mask)
+        for temp, mask, unflattened in zip(other_temp, other_mask, stored_temp):
+            assert (temp[mask] == np.float32(unflattened[mask].mean())).all() and (temp[~mask] == 0).all()

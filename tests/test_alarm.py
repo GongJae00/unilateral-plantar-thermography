@@ -24,6 +24,7 @@ import torch
 
 import alarm.score as S
 import alarm.train as T
+import comparison.criteria as C
 from alarm.net import READS_OTHER_FOOT, alarm_map, fold_alarm_map, foot_planes, mode_recipes, net_inputs, toe_body
 from alarm.thresholds import split_thresholds
 from data.inaoe import load
@@ -138,6 +139,18 @@ def test_alarm_outputs_equal_lesion_v3(name, inaoe, external):
     finite = np.isfinite(stored)
     assert np.array_equal(finite, np.isfinite(got)) and np.abs(got[finite] - stored[finite]).max() <= SAME
 
+
+
+@pytest.mark.parametrize('mode', ['two_foot', 'one_foot'])
+def test_live_modes_equal_the_reported_tables(mode):
+    """The one net's two modes, scored on the CPU by alarm.score with configs/alarm.json as it stands, against the tables
+    the reported results read (comparison.criteria.TABLES), which were scored on cuda with TF32 off, where the CPU-cuda
+    gap is about 1e-5: one INAOE foot, read by its own fold's nets, and one IAC capture, read by all fifteen."""
+    recipe = mode_recipes(CONFIG)[mode]
+    key = ['dataset', 'foot', 'cache_row']
+    scored = S.score(C.TABLES, recipe, 'cpu', feet={('INAOE', 7), ('IAC', 0)}).set_index(key)
+    stored = pd.read_csv(C.TABLES / S.table_name(recipe)).set_index(key).loc[scored.index]
+    np.testing.assert_allclose(scored[S.COLUMNS].to_numpy(float), stored[S.COLUMNS].to_numpy(float), atol=1e-4, equal_nan=True)
 
 def test_net_inputs_remove_the_mean_of_each_foot(inaoe, external):
     """The target's plane of every read has zero mean over the target's valid cells."""

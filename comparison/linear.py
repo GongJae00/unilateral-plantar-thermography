@@ -125,5 +125,5 @@ if __name__ == '__main__':
     if args.command == 'train':
         train(args.out, args.device)
     else:
-        reads = {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES, C.STOCK)).items()}
+        reads = {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES)).items()}
         score(reads, args.weights, args.workers).to_csv(args.out / 'linear_scores.csv', index=False)

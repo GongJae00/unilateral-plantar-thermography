@@ -1,0 +1,565 @@
+{
+ "seed": 20261341,
+ "lesions_per_zone": 3,
+ "amplitudes_c": [
+  0.5,
+  1.0,
+  1.5,
+  2.0,
+  3.0,
+  4.0,
+  6.0
+ ],
+ "callus": {
+  "zone_p": {
+   "hallux": 0.5,
+   "toes2_5": 0.3,
+   "MTH1": 0.6,
+   "MTH2": 0.6,
+   "MTH3_4": 0.6,
+   "MTH5": 0.6,
+   "midfoot_lateral": 0.3,
+   "midfoot_central": 0.1,
+   "heel": 0.3
+  },
+  "thickness_mm": [
+   0.5,
+   2.0
+  ],
+  "diameter_cm": [
+   1.5,
+   3.0
+  ],
+  "source": "configs/lesions.json callus law (PMC10708640 callus cooling); no survey gives callus size, thickness or site shares (site_size_mix.md, Not found)"
+ },
+ "mechanisms": {
+  "pre_ulcer": {
+   "about": "focal inflammation at or under callus before skin breakdown, the pathway the 2.2 degC rule targets",
+   "zones": {
+    "hallux": 22.0,
+    "toes2_5": 18.8,
+    "MTH1": 26.8,
+    "MTH2": 5.6,
+    "MTH3_4": 11.2,
+    "MTH5": 9.3,
+    "midfoot_central": 1.7,
+    "midfoot_lateral": 3.4,
+    "heel": 1.1
+   },
+   "kind": "focal",
+   "diameter_cm": {
+    "median": 1.6,
+    "gsd": 1.5,
+    "range": [
+     0.5,
+     4.5
+    ]
+   },
+   "toe_diameter_cm": {
+    "median": 1.0,
+    "gsd": 1.4,
+    "range": [
+     0.4,
+     2.0
+    ]
+   },
+   "aspect": [
+    1.0,
+    2.0
+   ],
+   "lobes_p": [
+    0.6,
+    0.3,
+    0.1
+   ],
+   "roughness": [
+    0.0,
+    0.5
+   ],
+   "deep_p": 0.4,
+   "dermal_mm": [
+    1.0,
+    3.0
+   ],
+   "deep_mm": {
+    "sole": [
+     3.0,
+     8.0
+    ],
+    "heel": [
+     3.0,
+     10.0
+    ]
+   },
+   "thick_mm": [
+    1.0,
+    3.0
+   ],
+   "callus_p": 1.0,
+   "warm_field": {
+    "p": 0.4,
+    "diameter_cm": [
+     4.0,
+     8.0
+    ],
+    "surface_ratio": [
+     0.2,
+     0.6
+    ]
+   },
+   "co_warming": {
+    "p": 0.0,
+    "ratio": [
+     0.0,
+     0.0
+    ]
+   },
+   "source": "Stess 1986: a warm band about 1.6 cm across; van Netten 2013: regions of interest about 1.2 cm across; Nishide 2009: warmth limited to the callus; Oe 2017: a warm area spreading beyond it; Armstrong 1997, Armstrong 2007, Houghton 2013: site differences of 1.9-3.9 degC; zones Ledoux 2013",
+   "build_share": 1.0,
+   "sites_source": "sites of plantar ulcers in remission cohorts, the people a home monitor serves: DIATEMP primary-site recurrences (Bus 2021 Table 2, n=101) pooled with the most recently healed ulcer (Bus 2013 Table 1, n=171); MT heads split 1:1 MT1 to MT2-5 by Bus 2013, MT2-5 per head equally (MTH3_4 two heads), the medial border of the 1st ray to MTH1 and the lateral border of the 5th ray to MTH5, midfoot 1:2 central to lateral; Ledoux 2013 (heel 21 %, hallux 40 %, a general veteran cohort) and Qin 2022 callus hotspots (MTH2 30 %, MTH5 23 %) are the alternatives",
+   "depth_source": "Nishide 2009 (abstract): warmth under callus came with a subcutaneous low-echoic lesion (10 % of 63 calluses); depths set from plantar soft-tissue thickness"
+  },
+  "deep_injury": {
+   "about": "deep tissue injury at the fat-bone interface under a metatarsal head or the heel",
+   "zones": {
+    "hallux": 2,
+    "toes2_5": 0,
+    "MTH1": 3,
+    "MTH2": 2,
+    "MTH3_4": 3,
+    "MTH5": 3,
+    "midfoot_lateral": 1,
+    "midfoot_central": 0,
+    "heel": 10
+   },
+   "kind": "focal",
+   "diameter_cm": {
+    "median": 2.5,
+    "gsd": 1.4,
+    "range": [
+     1.2,
+     5.0
+    ]
+   },
+   "aspect": [
+    1.0,
+    2.0
+   ],
+   "lobes_p": [
+    0.7,
+    0.3,
+    0.0
+   ],
+   "roughness": [
+    0.0,
+    0.3
+   ],
+   "deep_p": 1.0,
+   "dermal_mm": [
+    1.0,
+    3.0
+   ],
+   "deep_mm": {
+    "sole": [
+     5.0,
+     9.0
+    ],
+    "heel": [
+     6.0,
+     12.0
+    ]
+   },
+   "thick_mm": [
+    2.0,
+    4.0
+   ],
+   "callus_p": 0.5,
+   "warm_field": {
+    "p": 0.3,
+    "diameter_cm": [
+     4.0,
+     8.0
+    ],
+    "surface_ratio": [
+     0.2,
+     0.5
+    ]
+   },
+   "co_warming": {
+    "p": 0.0,
+    "ratio": [
+     0.0,
+     0.0
+    ]
+   },
+   "source": "Higashino 2014: deep tissue injuries warm with a hypoechoic area beneath; Bhargava 2014: a rise of 0.25-0.9 degC in a model of deep origin",
+   "build_share": 1.0,
+   "warm_source": "Farid 2012 30 of 85 warm; Higashino 2014 12 of 28 early ulcers high; Koerner 2019 6 of 12 anomalies warm"
+  },
+  "ulcer": {
+   "about": "an open neuropathic ulcer: cooler moist bed inside a warm inflamed rim",
+   "zones": {
+    "hallux": 22.0,
+    "toes2_5": 18.8,
+    "MTH1": 26.8,
+    "MTH2": 5.6,
+    "MTH3_4": 11.2,
+    "MTH5": 9.3,
+    "midfoot_central": 1.7,
+    "midfoot_lateral": 3.4,
+    "heel": 1.1
+   },
+   "kind": "ring",
+   "diameter_cm": {
+    "median": 1.5,
+    "gsd": 1.5,
+    "range": [
+     0.6,
+     4.5
+    ]
+   },
+   "aspect": [
+    1.0,
+    1.5
+   ],
+   "lobes_p": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "roughness": [
+    0.0,
+    0.0
+   ],
+   "deep_p": 0.0,
+   "dermal_mm": [
+    1.0,
+    2.5
+   ],
+   "deep_mm": {
+    "sole": [
+     3.0,
+     6.0
+    ],
+    "heel": [
+     3.0,
+     6.0
+    ]
+   },
+   "thick_mm": [
+    1.0,
+    2.0
+   ],
+   "callus_p": 0.0,
+   "warm_field": {
+    "p": 0.3,
+    "diameter_cm": [
+     3.0,
+     6.0
+    ],
+    "surface_ratio": [
+     0.2,
+     0.5
+    ]
+   },
+   "co_warming": {
+    "p": 0.0,
+    "ratio": [
+     0.0,
+     0.0
+    ]
+   },
+   "wound_bed": {
+    "diameter_cm": {
+     "median": 1.0,
+     "gsd": 1.9,
+     "range": [
+      0.3,
+      4.0
+     ]
+    },
+    "rim_width_cm": [
+     0.4,
+     0.9
+    ],
+    "cooling_c": {
+     "median": 0.55,
+     "gsd": 1.8,
+     "range": [
+      0.1,
+      3.0
+     ]
+    },
+    "source": "size: Collins 2025 wound area median 1.0 cm2 (n=268, mostly toes) and Eurodiale 2008 37 % under 1 cm2; suppression and cooling: calibrated so that |the image on the circle 1 cm outside the bed's edge minus the bed mean| lands on Collins 2025 Figure 1 (a circle's mean spreads less than Collins' single point) (read from the plot): |point 1 cm out minus bed mean| in uninfected wounds mean about 0.82, SD about 0.73 degC, periwound warmer in most, so median about 0.6 and IQR about 0.25-1.15 degC; infected wounds mean about 1.45. Molasy 2026 warmest periwound minus coldest bed 2.15 (IQR 1.43-4.20) degC on leg ulcers is the max-min envelope",
+    "rim_minus_bed_c": {
+     "median": 0.6,
+     "q1": 0.25,
+     "q3": 1.15
+    },
+    "suppression": [
+     0.3,
+     0.9
+    ],
+    "model": "the moist bed without epidermis loses heat to evaporation: on the bed the warming (the rim's conducted warmth included) is cut by the share suppression, which leaves the warm rim around a cooler bed that the cells read, and a fixed cooling_c is added. One centimetre outside the edge the rim's warmth has decayed to the bed's (Stess 1986's halo sits about 3 mm outside a 1 cm wound's edge; on the calibration builds the warming there minus the bed's is a median -0.01 per degC), so Collins 2025's periwound point minus bed is set by cooling_c and the skin's own texture, and cooling_c is calibrated to it on 24-foot builds (read as those builds' periwound minus bed); suppression is not constrained by that point and is set so the kept cells read the rim warmer than the bed (those builds' rim minus bed). Collins' larger difference in infected wounds (mean about 1.45 against 0.82 degC) belongs to the infection mechanism's wider warmth, which carries no bed here"
+   },
+   "source": "Stess 1986: a warm band out to 8 mm from the centre of active plantar ulcers; Holman 2024: about half of new ulcers at most 1 cm2 at first assessment; Collins 2025: the periwound 1 cm out minus the bed; Armstrong 1997: the ulcer site 3.1 degC above the contralateral site at presentation",
+   "build_share": 1.0,
+   "sites_source": "sites of plantar ulcers in remission cohorts, the people a home monitor serves: DIATEMP primary-site recurrences (Bus 2021 Table 2, n=101) pooled with the most recently healed ulcer (Bus 2013 Table 1, n=171); MT heads split 1:1 MT1 to MT2-5 by Bus 2013, MT2-5 per head equally (MTH3_4 two heads), the medial border of the 1st ray to MTH1 and the lateral border of the 5th ray to MTH5, midfoot 1:2 central to lateral; Ledoux 2013 (heel 21 %, hallux 40 %, a general veteran cohort) and Qin 2022 callus hotspots (MTH2 30 %, MTH5 23 %) are the alternatives"
+  },
+  "infection": {
+   "about": "infected ulcer, cellulitis or deep space abscess: a broad warm area, often with the whole foot warmer",
+   "zones": {
+    "hallux": 22.0,
+    "toes2_5": 18.8,
+    "MTH1": 26.8,
+    "MTH2": 5.6,
+    "MTH3_4": 11.2,
+    "MTH5": 9.3,
+    "midfoot_central": 1.7,
+    "midfoot_lateral": 3.4,
+    "heel": 1.1
+   },
+   "kind": "diffuse",
+   "diameter_cm": {
+    "median": 5.0,
+    "gsd": 1.4,
+    "range": [
+     2.5,
+     10.0
+    ]
+   },
+   "toe_diameter_cm": {
+    "median": 2.0,
+    "gsd": 1.3,
+    "range": [
+     1.2,
+     3.0
+    ]
+   },
+   "aspect": [
+    1.0,
+    1.8
+   ],
+   "lobes_p": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "roughness": [
+    0.0,
+    0.0
+   ],
+   "deep_p": 0.5,
+   "dermal_mm": [
+    1.0,
+    3.0
+   ],
+   "deep_mm": {
+    "sole": [
+     3.0,
+     8.0
+    ],
+    "heel": [
+     3.0,
+     10.0
+    ]
+   },
+   "thick_mm": [
+    1.0,
+    3.0
+   ],
+   "callus_p": 0.2,
+   "warm_field": {
+    "p": 0.0,
+    "diameter_cm": [
+     4.0,
+     8.0
+    ],
+    "surface_ratio": [
+     0.0,
+     0.0
+    ]
+   },
+   "co_warming": {
+    "p": 0.7,
+    "ratio": [
+     0.6,
+     2.0
+    ],
+    "source": "Hutting 2020 Table 2: foot-mean differences 1.6, -0.6, 1.6 degC in three soft-tissue infections, near the spot difference",
+    "calibration": "ratio set on the 24-foot calibration build so that the foot share (mean of the planted rise over the foot over its peak) lands in the measured range; the co-warming peak stays below the lesion peak while ratio < 1/(1 - co-warming at the lesion)"
+   },
+   "source": "van Netten 2013: diffuse complications differ by more than 3 degC between the foot means; Chanmugam 2017: infected sites 4-5 degC warmer; Armstrong 2006, Hutting 2020, Hazenberg 2014: 1.6-1.8 degC at the foot level",
+   "build_share": 1.0,
+   "warm_source": "Harwick 2022: 87 % of cellulitis warm",
+   "sites_source": "infection arises in ulcers: the ulcer site law"
+  },
+  "osteomyelitis": {
+   "about": "bone infection of a toe or metatarsal head: a warm toe or a deep focus",
+   "zones": {
+    "hallux": 6,
+    "toes2_5": 6,
+    "MTH1": 3,
+    "MTH2": 1,
+    "MTH3_4": 2,
+    "MTH5": 3,
+    "midfoot_lateral": 0,
+    "midfoot_central": 0,
+    "heel": 1
+   },
+   "kind": "focal",
+   "diameter_cm": {
+    "median": 1.8,
+    "gsd": 1.3,
+    "range": [
+     1.0,
+     3.0
+    ]
+   },
+   "toe_diameter_cm": {
+    "median": 1.6,
+    "gsd": 1.2,
+    "range": [
+     1.0,
+     2.2
+    ]
+   },
+   "aspect": [
+    1.0,
+    1.6
+   ],
+   "lobes_p": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "roughness": [
+    0.0,
+    0.2
+   ],
+   "deep_p": 0.8,
+   "dermal_mm": [
+    1.0,
+    3.0
+   ],
+   "deep_mm": {
+    "sole": [
+     4.0,
+     9.0
+    ],
+    "heel": [
+     6.0,
+     12.0
+    ]
+   },
+   "thick_mm": [
+    2.0,
+    4.0
+   ],
+   "callus_p": 0.0,
+   "warm_field": {
+    "p": 0.3,
+    "diameter_cm": [
+     3.0,
+     6.0
+    ],
+    "surface_ratio": [
+     0.2,
+     0.5
+    ]
+   },
+   "co_warming": {
+    "p": 0.9,
+    "ratio": [
+     1.0,
+     2.4
+    ],
+    "source": "van Netten 2013 foot-mean over ROI difference 0.61 and 1.0; Hutting 2020 foot means as large as the ROI",
+    "calibration": "ratio set on the 24-foot calibration build so that the foot share (mean of the planted rise over the foot over its peak) lands in the measured range; the co-warming peak stays below the lesion peak while ratio < 1/(1 - co-warming at the lesion)"
+   },
+   "source": "pending survey",
+   "build_share": 1.0,
+   "warm_source": "Newman 1991: 18 of 28 osteomyelitis cases without clinical inflammation; thermography reads warmth the hand misses, so between 0.36 and 1"
+  },
+  "charcot": {
+   "about": "active Charcot neuro-osteoarthropathy: a broad deep warm midfoot with the foot warmer",
+   "zones": {
+    "hallux": 0,
+    "toes2_5": 0,
+    "MTH1": 0.5,
+    "MTH2": 0.5,
+    "MTH3_4": 0.5,
+    "MTH5": 0.5,
+    "midfoot_central": 5,
+    "midfoot_lateral": 2.5,
+    "heel": 1
+   },
+   "kind": "diffuse",
+   "diameter_cm": {
+    "median": 7.0,
+    "gsd": 1.3,
+    "range": [
+     4.0,
+     12.0
+    ]
+   },
+   "aspect": [
+    1.0,
+    1.8
+   ],
+   "lobes_p": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "roughness": [
+    0.0,
+    0.0
+   ],
+   "deep_p": 1.0,
+   "dermal_mm": [
+    1.0,
+    3.0
+   ],
+   "deep_mm": {
+    "sole": [
+     4.0,
+     10.0
+    ],
+    "heel": [
+     6.0,
+     12.0
+    ]
+   },
+   "thick_mm": [
+    2.0,
+    4.0
+   ],
+   "callus_p": 0.0,
+   "warm_field": {
+    "p": 0.0,
+    "diameter_cm": [
+     4.0,
+     8.0
+    ],
+    "surface_ratio": [
+     0.0,
+     0.0
+    ]
+   },
+   "co_warming": {
+    "p": 1.0,
+    "ratio": [
+     1.0,
+     2.4
+    ],
+    "source": "van Netten 2013 foot-mean over ROI difference 0.71 and 0.81 in two Charcot feet",
+    "calibration": "ratio set on the 24-foot calibration build so that the foot share (mean of the planted rise over the foot over its peak) lands in the measured range; the co-warming peak stays below the lesion peak while ratio < 1/(1 - co-warming at the lesion)"
+   },
+   "source": "Jones 2023, Ghosh 2025, Rastogi 2024: 1.6-8.0 degC, medians 3.0-3.4; van Netten 2013, Cantarero-Lozano 2026: whole-foot mean differences above 3 degC; Eleftheriadou 2025: the camera reads the superficial part",
+   "build_share": 1.0,
+   "warm_source": "active Charcot is defined by its warmth",
+   "sites_source": "Bradley 2025 tarsometatarsal 58 %, midtarsal 83 % (n=12); Giurato 2026 review midfoot up to 86 %; forefoot and hindfoot patterns the rest"
+  }
+ }
+}

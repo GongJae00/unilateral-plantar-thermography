@@ -1,4 +1,4 @@
-"""The comparison under the two conditions of lesions/conditions.py, at +2 degC (comparison.criteria.AMPLITUDE) with
+"""The comparison under the three conditions of lesions/conditions.py, at +2 degC (comparison.criteria.AMPLITUDE) with
 located credit on INAOE: each detector's catch, and with its person-resampled interval the two-foot model minus the
 strongest two-foot rule, the one-foot model minus the best one-foot rule, and the two-foot model minus the one-foot
 model.
@@ -6,6 +6,8 @@ model.
   mirrored warmth  the stored build (share 0) and each mirrored build, at the stored lesion-free thresholds
   cut feet         each cut build, its thresholds set on the cut lesion-free feet, beside the stored build read on the
                    same lesions (uncut)
+  flat other foot  the two-foot mode on the stored build minus the same mode on the flat build, each at its own
+                   lesion-free thresholds, on the same lesions: what the mode takes from the other foot's temperatures
 
 Reads the stored tables and the condition builds and writes results/conditions.json:
     uv run python -m comparison.conditions --tables <stored build> --conditions <dir of lesions.conditions>
@@ -14,7 +16,9 @@ import argparse
 import json
 from pathlib import Path
 
+
 from comparison import criteria as C
+from comparison import filters as F
 from lesions import conditions as L
 
 RESULTS = Path('results/conditions.json')
@@ -28,19 +32,40 @@ def readouts(table):
                 two_foot_model_minus_one_foot_model=entry['two_foot_minus_one_foot']['located']['all'])
 
 
-def conditions(tables, folder, recipes=C.ALARM):
-    stored = C.tables(tables, recipes)
-    mirrored = {'0': readouts(stored[L.kept(stored).to_numpy()])}
+def mirrored_warmth(stored, folder, recipes):
+    out = {'0': readouts(stored[L.kept(stored).to_numpy()])}
     for share in L.MIRROR_SHARES:
-        mirrored[f'{share:g}'] = readouts(C.tables(folder / f'mirror_{share:g}', recipes))
+        out[f'{share:g}'] = readouts(C.tables(folder / f'mirror_{share:g}', recipes))
+    return out
 
-    cut_feet = {}
+
+def cut_feet(stored, folder, recipes):
+    out = {}
     for cut in L.CUTS:
         uncut = stored[L.kept(stored, L.CUT_ZONES[cut]).to_numpy()]
-        cut_feet[cut] = dict(lesions=int((uncut.read == 'lesion').sum()),
-                             cut=readouts(C.tables(folder / f'cut_{cut}', recipes)),
-                             uncut=readouts(uncut))
-    return C.plain({'mirrored warmth': mirrored, 'cut feet': cut_feet})
+        out[cut] = dict(lesions=int((uncut.read == 'lesion').sum()),
+                        cut=readouts(C.tables(folder / f'cut_{cut}', recipes)),
+                        uncut=readouts(uncut))
+    return out
+
+
+def flat_other_foot(stored, folder, recipes):
+    """The two-foot mode minus itself on the flat build (registered as the detector 'flat'), its lesions and lesion-free
+    reads matched by foot, zone and draw."""
+    flat = C.tables(folder / 'flat_other_foot', recipes)
+    match = ['foot', 'read', 'zone', 'k']
+    official = stored[L.kept(stored).to_numpy()]
+    flat = flat[[*match, *[c for c in flat.columns if c.startswith('net_')]]].rename(columns=lambda c: c.replace('net_', 'flat_', 1))
+    scores = official[[*F.KEY, 'read', 'zone', 'k']].merge(flat, on=match, validate='one_to_one').drop(columns=['read', 'zone', 'k'])
+    free, lesions = F.units_and_lesions(official, scores, {'flat': 'final'})
+    return C.located_gap(free, lesions, 'final', ['flat'])
+
+
+def conditions(tables, folder, recipes=C.ALARM):
+    stored = C.tables(tables, recipes)
+    return C.plain({'mirrored warmth': mirrored_warmth(stored, folder, recipes),
+                    'cut feet': cut_feet(stored, folder, recipes),
+                    'flat other foot': flat_other_foot(stored, folder, recipes)})
 
 
 if __name__ == '__main__':

@@ -1,7 +1,8 @@
 """Each record in results/ equals its module run on the stored tables the README names, as the one net reads them in
 its two modes: alarm.json is comparison.criteria on the lesion reads and the kinds, located.json comparison.located on
-the same two, cameras.json and references.json their modules on the lesion reads, and conditions.json
-comparison.conditions on the lesion reads and the conditions folder. Each record was written by the same computation,
+the same two, cameras.json and references.json their modules on the lesion reads, conditions.json
+comparison.conditions on the lesion reads and the conditions folder, mechanisms.json comparison.mechanisms on the
+mechanism build, and rivals.json comparison.rivals on the rivals' scores and the second generator's tables. Each record was written by the same computation,
 so its floats are compared at 1e-9 (NaN where a band of rows holds no foot)."""
 import json
 from pathlib import Path
@@ -9,16 +10,21 @@ from pathlib import Path
 import pytest
 
 from alarm import score as S
-from comparison import cameras, conditions, located, references
+from comparison import cameras, conditions, located, mechanisms, references, rivals
 from comparison import criteria as C
 
 CONDITIONS = S.RUNS / 'explore_2026-12-02/conditions_N298_N302'
+MECHANISMS = S.RUNS / 'explore_2026-12-01/mechanism_lesions_N341'
+RIVALS = S.RUNS / 'explore_2026-12-02/rival_scores_N359'
+SECOND_GENERATOR = S.RUNS / 'explore_2026-12-02/second_generator_N360'
 TOLERANCE = 1e-9
 RECORDS = {'alarm': lambda: C.criteria(C.TABLES, C.KINDS_TABLES),
            'located': lambda: located.located_readouts(C.TABLES, C.KINDS_TABLES),
            'cameras': lambda: cameras.camera_alarms(C.tables(C.TABLES)),
            'references': lambda: references.reference_residuals(C.tables(C.TABLES), C.TABLES),
-           'conditions': lambda: conditions.conditions(C.TABLES, CONDITIONS)}
+           'conditions': lambda: conditions.conditions(C.TABLES, CONDITIONS),
+           'mechanisms': lambda: mechanisms.mechanism_readouts(MECHANISMS),
+           'rivals': lambda: rivals.rival_readouts(RIVALS, SECOND_GENERATOR)}
 
 
 def values(record, prefix=()):
