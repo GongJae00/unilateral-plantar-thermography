@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.external import MIN_DICE, captures
+from data.external import captures
 from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
 from layer.atlas import cell_points
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, FROZEN_V2, INAOE_FIT_PIXEL_MM, cell_temperatures, reliability, trimmed_outline
@@ -108,8 +108,9 @@ def inaoe_foot(i, subject, side, ref, cell_cm, cache, law=FOCAL_LAW):
 def external_capture(foot, capture, cache):
     """One external capture, foot its index within its dataset. 'target' is the foot on the image's right (data.external
     names it L), 'other' the mirrored one; both are read on their consensus and their given outlines."""
-    base = dict(dataset=capture['dataset'], unit=capture['person'], name=capture['name'], foot=foot, agreement=capture['agreement'])
-    if capture['agreement'] < MIN_DICE:
+    base = dict(dataset=capture['dataset'], unit=capture['person'], name=capture['name'], foot=foot,
+                agreement=capture['agreement'], toe_agreement=capture['toe_agreement'])
+    if not capture['kept']:
         return [dict(base, read='excluded')]
     pixel_mm = capture['pixel_mm']
     images = dict(target=capture['feet']['L'][0], other=capture['feet']['R'][0])

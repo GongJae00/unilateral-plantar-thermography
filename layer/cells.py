@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.external import MIN_DICE, captures
+from data.external import captures
 from data.inaoe import GRID, INAOE, INAOE_FEET, MM_PER_CSV_PIXEL, demographics, load_foot, subject_folds
 from layer.atlas import cell_points
 
@@ -157,7 +157,7 @@ if __name__ == '__main__':
     out = parser.parse_args().out
     out.mkdir(parents=True, exist_ok=True)
     subjects = sorted(p for p in INAOE_FEET.glob('*/*') if p.is_dir())
-    kept = [c for c in captures() if c['agreement'] >= MIN_DICE]
+    kept = [c for c in captures() if c['kept']]
     with Pool(12) as pool:
         inaoe = pool.map(inaoe_feet, subjects)
         external = pool.map(external_feet, kept)
@@ -174,4 +174,4 @@ if __name__ == '__main__':
     records = [dict(dataset=c['dataset'], name=c['name'], person=c['person'], **pair) for c, feet in zip(kept, external) for pair in foot_pairs(feet)]
     np.savez_compressed(out / 'external_pairs.npz', **{k: np.array([r[k] for r in records]) for k in ('dataset', 'name', 'person', 'side', 'cell_cm')},
                         **stacked(records))
-    print(len(subjects), 'INAOE subjects,', len(kept), 'external captures kept at Dice >=', MIN_DICE)
+    print(len(subjects), 'INAOE subjects,', len(kept), 'external captures kept')
