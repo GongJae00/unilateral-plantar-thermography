@@ -425,7 +425,7 @@ if __name__ == '__main__':
         for fold in FOLDS:
             train_fold(args.row, fold, args.weights, args.device)
     elif args.command == 'score':
-        official = C.tables(C.TABLES)
+        official = C.tables(C.TABLES, C.STOCK)
         reads = {foot: rows for foot, (rows, _) in foot_reads(official).items()}
         with Pool(args.workers, initializer=torch.set_num_threads, initargs=(scoring_threads,)) as pool:
             scores = pd.concat(pool.starmap(fold_scores, [(args.row, fold, args.weights, reads) for fold in FOLDS]), ignore_index=True)
@@ -434,4 +434,4 @@ if __name__ == '__main__':
         write_comparison(official, scores, args.row, ROWS[args.row]['net'], args.out)
     else:
         args.out.mkdir(parents=True, exist_ok=True)
-        write_comparison(C.tables(C.TABLES), pd.read_csv(args.scores), args.row, args.net, args.out)
+        write_comparison(C.tables(C.TABLES, C.STOCK), pd.read_csv(args.scores), args.row, args.net, args.out)

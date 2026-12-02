@@ -22,3 +22,4 @@ def restored_criteria():
     for registry, before in [(C.SPLIT, split), (C.TOE_SHARE, toe_share)]:
         registry.clear()
         registry.update(before)
+

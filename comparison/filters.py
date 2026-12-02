@@ -58,7 +58,7 @@ FILTERS = CONFIG['filters']
 WHITENED = {name: spec for name, spec in FILTERS.items() if spec['detector'] == 'whitened_matched_filter'}
 CENTRE_SURROUND = {name: spec for name, spec in FILTERS.items() if spec['detector'] == 'centre_surround'}
 NET_OF = {name: spec['net'] for name, spec in FILTERS.items()}
-NET_RECIPE = {'final': C.CONFIG['two_foot'], 'one_net': C.CONFIG['one_foot']}
+NET_RECIPE = {'final': C.STOCK['two_foot'], 'one_net': C.STOCK['one_foot']}
 RULES_OF = {'final': C.RULES, 'one_net': C.PLACED_RULES}
 FAMILY = {'final': 'two', 'one_net': 'one'}
 PLAIN = {'other_foot': 'plain'}              # the other foot as net_inputs gives it
@@ -368,7 +368,7 @@ if __name__ == '__main__':
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
-    official = C.tables(C.TABLES)
+    official = C.tables(C.TABLES, C.STOCK)
     reads = foot_reads(official)
     readings = lesion_free_readings(reads, args.workers)
     pairs, scale = load(FROZEN_V2)

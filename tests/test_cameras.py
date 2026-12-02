@@ -10,6 +10,7 @@ from alarm import score as S
 from comparison import cameras as K
 from comparison import criteria as C
 
+
 STORED = json.loads((S.RUNS / 'explore_2026-11-30/one_foot_transfer_N300/one_foot_transfer.json').read_text())
 STORED = {key.replace('malh12', 'cinvestav'): value for key, value in STORED.items()}
 STORED_NAMES = {'within_0_22_0_42': 'within_band'}
@@ -18,7 +19,7 @@ TOLERANCE = 1e-9
 
 @pytest.fixture(scope='module')
 def mine():
-    return K.camera_alarms(C.tables(C.TABLES))
+    return K.camera_alarms(C.tables(C.TABLES, C.STOCK))
 
 
 def values(record, prefix=()):

@@ -3,7 +3,7 @@ as the criteria C1-C6 and C8, which were written down before the comparison was 
 and the threshold refit they are read on are those of records/real_lesion_protocol.json, addendum 9. Writes
 results/alarm.json.
 
-Units: an INAOE subject (two diabetic feet, each the target against the other); an external capture (both feet as
+Units: an INAOE subject with diabetes (two feet, each the target against the other); an external capture (both feet as
 targets) for alarms, its person for resampling (IAC person; malh12 session, since the set gives no persons and repeats feet over consecutive captures: comparison/sessions.py groups its captures into sessions, and a session is read on its first capture). A unit alarms
 when any of its lesion-free reads reaches the threshold; a lesion is caught when the readout in its zone does. The
 one-foot block (C6 credits) also credits a lesion in two other ways, at the same thresholds: on the foot, when the
@@ -11,7 +11,7 @@ readout anywhere on the foot reaches the threshold, and located, when it does an
 LOCATED_CM of the lesion's centre (the centroid of its zone's cells). A net's peak is the cell of whichever output has
 the larger margin over its threshold, a rule's the cell or site where its statistic is taken (comparison/rules.py).
 
-Every detector alarms on the same share of INAOE's lesion-free diabetic subjects, the 2.2 degC six-site rule's own
+Every detector alarms on the same share of INAOE's lesion-free subjects with diabetes, the 2.2 degC six-site rule's own
 share on the registered grid, 0.3197, fixed before the layer (alarm.thresholds; on the cells the rule alarms on 0.279, 34 of 122),
 except the literal rules, which keep 2.2 degC. At an external site's own threshold (C4) the
 share is the literal rule's share of that site's lesion-free captures. The strongest rule is the best of RULES for each
@@ -41,6 +41,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from alarm.net import mode_recipes
 from alarm.score import table_name
 from alarm.thresholds import split_thresholds, threshold
 from comparison.rules import RULE_DEGC, STATISTICS
@@ -48,8 +49,9 @@ from lesions.placement import TOE_ZONES, ZONES
 
 CONFIG = json.loads(Path('configs/alarm.json').read_text())
 SHARE = CONFIG['alarm_share']
-TOE_SHARE = {'final': CONFIG['two_foot']['toe_share'], 'one_net': CONFIG['one_foot']['toe_share']}   # each net's toe share of the units
-NETS = {name: Path(CONFIG[name]['nets']).parent.name for name in ['two_foot', 'one_foot']}
+ALARM = mode_recipes(CONFIG)     # the one net's two modes, whose tables the reported numbers read
+STOCK = CONFIG['stock']          # the retired pair of nets, whose tables the explore records before the one net read
+TOE_SHARE = {'final': ALARM['two_foot']['toe_share'], 'one_net': ALARM['one_foot']['toe_share']}   # each mode's toe share of the units, the stock pair's too
 TABLES = Path(__file__).resolve().parents[1] / 'runs' / 'explore_2026-11-11/lesion_v3_reading_peaks'
 KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds_peaks'
 RESULTS = Path('results/alarm.json')
@@ -77,7 +79,7 @@ TRANSFER = ['final', 'matched', 'anatomic']   # the detectors read after few-ima
 TRANSFER_SIZES = [5, 10, 20]
 TRANSFER_DRAWS = 500
 TOE_BUDGET = [0.0, 0.06, 0.09, 0.12, 0.16, 0.20, 0.24, 0.28]   # the toe output's share of the units, for the budget curve
-SHARES = [0.05, 0.067, 0.10, 0.16, 0.20, 0.25, SHARE]    # alarm shares for the lead's dependence on the operating point
+SHARES = [0.05, 0.067, 0.10, 0.16, 0.20, 0.25, SHARE]    # alarm rates for the lead's dependence on the operating point
 SHARED_RULES = [r for r in RULES if r not in LITERAL_RULES]   # the rules set at the share, not at 2.2 degC
 # Incident plantar ulcers by site, Ledoux et al. 2013 (J Diabetes Complications 27:621, Table 2; 47 ulcers): hallux 19,
 # lesser toes 5, first head 3, second to fourth heads 5, fifth head 4, lateral midfoot 1, medial midfoot 0, heel 10.
@@ -132,7 +134,7 @@ def alarms(free, lesions, share, detectors, toe_share=None, credit='at the lesio
 
 def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, seed=SEED, toe_share=None, credit='at the lesion'):
     """Catch of `method` minus the best of `against` on each lesion group: point value and resampled interval.
-    free: one row per unit with its person; lesions with their person; share_of(free) gives the alarm share; a group is
+    free: one row per unit with its person; lesions with their person; share_of(free) gives the alarm rate; a group is
     a membership or a weight per lesion."""
     persons = free.person.unique()
     free_rows = {p: np.where(free.person.to_numpy() == p)[0] for p in persons}
@@ -163,7 +165,7 @@ def comparison(free, lesions, share_of, groups, method, against, draws=DRAWS, se
 def transfer(free, inaoe_free, thresholds, size, draws=TRANSFER_DRAWS, seed=SEED):
     """Few-image threshold transfer (protocol addendum 6) on one site's lesion-free captures: each draw takes `size`
     captures as a new clinic's lesion-free images, shifts each output's INAOE threshold by the median of their maxima
-    minus the median of INAOE's lesion-free subject maxima, and reads the alarm share on the other captures.
+    minus the median of INAOE's lesion-free subject maxima, and reads the alarm rate on the other captures.
     thresholds: {detector: {column: INAOE threshold}}. {detector: realised alarm per draw}. No lesion and no label of
     the site enters."""
     rng = np.random.default_rng(seed)
@@ -178,15 +180,16 @@ def transfer(free, inaoe_free, thresholds, size, draws=TRANSFER_DRAWS, seed=SEED
     return {d: np.array(v) for d, v in realised.items()}
 
 
-def tables(directory):
-    """Every read of rows.csv with its rule statistics and the nets' readouts (net_ and one_ before the score columns)."""
+def tables(directory, recipes=ALARM):
+    """Every read of rows.csv with its rule statistics and the readouts of the recipes' two-foot and one-foot nets (net_
+    and one_ before the score columns)."""
     # lesion_v3's rows.csv also holds the rule statistics its build read; the ones read here are rules.csv's
     rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False, usecols=lambda c: c not in STATISTICS)
     rows = rows[rows.read.isin(['free', 'lesion']) & (rows.cache_row != '')].astype({'cache_row': int, 'foot': int})
     key = ['dataset', 'foot', 'cache_row']
     for path, prefix in [(directory / 'rules.csv', ''),
-                         (directory / table_name(CONFIG['two_foot']), 'net_'),
-                         (directory / table_name(CONFIG['one_foot']), 'one_')]:
+                         (directory / table_name(recipes['two_foot']), 'net_'),
+                         (directory / table_name(recipes['one_foot']), 'one_')]:
         scores = pd.read_csv(path)
         rows = rows.merge(scores.rename(columns={c: prefix + c for c in scores.columns if c not in key}), on=key, how='left')
     numeric = ['amplitude', 'diameter_cm', 'aspect', 'n_lobes']
@@ -394,8 +397,8 @@ def rises(curve):
 
 
 def share_dependence(table):
-    """The +2 degC lead, over all lesions and weighted by ulcer site, at each alarm share in SHARES, against the rules
-    set at the share."""
+    """The +2 degC lead, over all lesions and weighted by ulcer site, at each alarm rate in SHARES, against the rules
+    set at the rate."""
     free = free_units(table, 'INAOE')
     lesions = lesion_reads(table, 'INAOE')
     groups = {'all': np.ones(len(lesions)), 'ulcer sites': ulcer_weights(lesions)}
@@ -421,10 +424,10 @@ def toe_budget(table):
     return out
 
 
-def lesion_kinds(directory):
+def lesion_kinds(directory, recipes=ALARM):
     """The generator stress: both nets against their rules on tables built with lesions/build.py --kinds, by lesion
     kind, at +AMPLITUDE degC and at the largest rise built; thresholds from these tables' own lesion-free INAOE feet."""
-    table = tables(directory)
+    table = tables(directory, recipes)
     free = free_units(table, 'INAOE')
     out = {}
     for amplitude in [AMPLITUDE, float(table.amplitude.max())]:
@@ -447,11 +450,12 @@ def plain(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def criteria(directory, kinds=None):
-    table = tables(directory)
+def criteria(directory, kinds=None, recipes=ALARM):
+    table = tables(directory, recipes)
     curve = catch_by_amplitude(table)
-    by_credit = dict(focal=credits(table)) | (dict(kinds=credits(tables(kinds))) if kinds else {})
-    return plain((dict(lesion_kinds=lesion_kinds(kinds)) if kinds else {}) | dict(nets=NETS, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
+    by_credit = dict(focal=credits(table)) | (dict(kinds=credits(tables(kinds, recipes))) if kinds else {})
+    nets = {mode: recipe['nets'] for mode, recipe in recipes.items()}
+    return plain((dict(lesion_kinds=lesion_kinds(kinds, recipes)) if kinds else {}) | dict(nets=nets, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
                       in_source=in_source(table), C5=carried_over(table), C6=one_foot(table) | dict(credits=by_credit), C4=own_threshold(table),
                       catch_by_amplitude=curve, rises=rises(curve), share_dependence=share_dependence(table), toe_budget=toe_budget(table)))
 

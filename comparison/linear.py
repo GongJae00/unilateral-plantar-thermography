@@ -37,7 +37,7 @@ from layer.cells import FROZEN_V2, frozen_folds
 
 CLIP_NORM = 1.0
 READ_ARRAYS = ['temp', 'mask', 'zone', 'cm', 'ref']      # the cache's arrays with one entry per read
-RECIPE = C.CONFIG['one_foot']
+RECIPE = C.STOCK['one_foot']
 
 
 class LinearUNet(nn.Module):
@@ -78,7 +78,7 @@ def train(out, device, recipe=RECIPE, folds=None):
     # the pinned modules take no net argument: alarm.train builds its net by the name UNet, alarm.net.load_nets (read_nets) too
     with mock.patch.object(alarm.train, 'UNet', LinearUNet), register_optimizer_step_pre_hook(clip_gradient_norm):
         for fold in np.unique(fold_of_pair) if folds is None else folds:
-            alarm.train.fit_fold(fold, pairs, scale, fold_of_pair, recipe, out, device)
+            alarm.train.fit_fold(fold, pairs, scale, fold_of_pair, recipe, {out: recipe}, device)
 
 
 def read_nets(weights):
@@ -125,5 +125,5 @@ if __name__ == '__main__':
     if args.command == 'train':
         train(args.out, args.device)
     else:
-        reads = {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES)).items()}
+        reads = {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES, C.STOCK)).items()}
         score(reads, args.weights, args.workers).to_csv(args.out / 'linear_scores.csv', index=False)

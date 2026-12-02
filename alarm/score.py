@@ -4,11 +4,13 @@ reading region, inside the lesion's zone for a lesion read (alarm.net.toe_body),
 the distance from the cell where each output peaks to the lesion's centre (lesions.placement.peak_distance).
 
 An INAOE foot is read by the seed nets of its own held-out fold, so no net has seen it; an external capture by every
-fold's nets (15). A population-reference recipe reads each fold's nets against the reference of that fold's training
-feet and averages over the nets. Reads that share an other foot and a cell size are scored as one stack.
-Writes net_<nets folder>.csv (a two-foot recipe) or net_<nets folder>_one_foot.csv beside rows.csv: dataset, foot,
-cache_row, toe, body, toe_foot, body_foot, toe_peak_cm, body_peak_cm, the tables comparison/criteria.py reads.
-    PYTHONPATH=. uv run python -m alarm.score --recipe two_foot|one_foot --tables <lesions build dir> [--device cuda]
+fold's nets (15). A reference that reads the population reads each fold's nets against the population of that fold's
+training feet and averages over the nets. Reads that share an other foot and a cell size are scored as one stack.
+Writes net_<name>.csv (the two-foot mode) or net_<name>_one_foot.csv (the one-foot mode) beside rows.csv, name the
+folder above the recipe's weights: dataset, foot, cache_row, toe, body, toe_foot, body_foot, toe_peak_cm, body_peak_cm, the tables
+comparison/criteria.py reads.
+    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot [--stock] --tables <lesions build dir> [--device cuda]
+--stock scores the retired pair of nets (configs/alarm.json 'stock'), the nets the real-lesion protocol registers.
 """
 import argparse
 import json
@@ -19,7 +21,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from alarm.net import READS_OTHER_FOOT, alarm_map, fold_alarm_map, foot_planes, load_nets, population_reference, scored_region, toe_body
+from alarm.net import READS_OTHER_FOOT, READS_POPULATION, alarm_map, fold_alarm_map, foot_planes, load_nets, mode_recipes, population_reference, scored_region, toe_body
 from data.inaoe import load
 from layer.cells import FROZEN_V2, TOE_ROWS, frozen_folds
 from lesions.placement import peak_distance
@@ -32,7 +34,7 @@ COLUMNS = ['toe', 'body', 'toe_foot', 'body_foot', 'toe_peak_cm', 'body_peak_cm'
 def recipe_nets(recipe, device):
     """(nets per fold, population reference per fold or None) of a recipe in configs/alarm.json."""
     nets = {fold: load_nets(RUNS / recipe['nets'], fold, device) for fold in np.unique(FOLDS)}
-    if recipe['other_foot'] != 'population':
+    if recipe['other_foot'] not in READS_POPULATION:
         return nets, None
     pairs, _ = load(FROZEN_V2)
     return nets, {fold: population_reference(pairs['temp'][FOLDS != fold], pairs['mask'][FOLDS != fold], device) for fold in nets}
@@ -94,11 +96,14 @@ def table_name(recipe):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--recipe', choices=['two_foot', 'one_foot'], required=True)
+    parser.add_argument('--mode', choices=['two_foot', 'one_foot'], required=True)
     parser.add_argument('--tables', type=Path, required=True)
     parser.add_argument('--device', default='cuda')
+    parser.add_argument('--stock', action='store_true')
     a = parser.parse_args()
     torch.set_num_threads(int(os.environ.get('TORCH_THREADS', 1)))
-    recipe = json.loads(Path('configs/alarm.json').read_text())[a.recipe]
+    torch.backends.cudnn.allow_tf32 = False     # float32 convolutions on cuda, as the CPU computes them (TF32 moves scores by up to 0.003)
+    config = json.loads(Path('configs/alarm.json').read_text())
+    recipe = (config['stock'] if a.stock else mode_recipes(config))[a.mode]
     score(a.tables, recipe, a.device).to_csv(a.tables / table_name(recipe), index=False)
     print('wrote', a.tables / table_name(recipe))

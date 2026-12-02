@@ -39,7 +39,7 @@ def stored_scores():
 
 @pytest.fixture(scope='module')
 def official():
-    return C.tables(C.TABLES)
+    return C.tables(C.TABLES, C.STOCK)
 
 
 @pytest.fixture(scope='module')

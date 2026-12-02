@@ -4,7 +4,13 @@ feet. A foot alarms when the largest output over its toe rows, or over the rest 
 output's threshold (alarm/thresholds.py): the toe cells are noisier and would otherwise raise the one threshold every
 site shares.
 
-The reference is a recipe's choice (configs/alarm.json, 'other_foot'):
+The reference is a recipe's choice ('other_foot'). The alarm (configs/alarm.json) is one net read in two modes:
+  kept          eight planes: toe_tolerant's six (below), with the population's mean and SD (as population gives them)
+                inserted as planes 4-5; the two-foot mode, when the other foot is imaged;
+  dropped       the same eight with the other foot's planes zero; the one-foot mode. The net learns both because
+                training zeroes the other foot's planes on a share of its items (alarm/train.py).
+The stock pair, the two nets the one net replaced and the rival detectors were built from (configs/alarm.json
+'stock'), reads one each of:
   plain         the other foot on the same cells, as net_inputs gives it;
   toe_tolerant  the same, but in the toe rows the other foot is read as its warmest valid cell within a toe_window wide
                 square, because the layer does not resolve single toes and a toe is compared with the other foot's
@@ -25,10 +31,18 @@ import torch.nn.functional as F
 from layer.cells import TOE_ROWS, reading_region
 
 OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
-READS_OTHER_FOOT = {'plain', 'toe_tolerant'}
+MODES = ('kept', 'dropped')     # the one net's references: eight planes, the other foot's two kept or zeroed
+READS_OTHER_FOOT = {'plain', 'toe_tolerant', 'kept'}
+READS_POPULATION = {'population', *MODES}
 POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
 SEEDS = [0, 1, 2]
 WIDTH = 16
+
+
+def mode_recipes(config):
+    """configs/alarm.json's two reading modes of the one net as complete recipes: the net's own recipe ('alarm') with
+    each mode's keys (the other foot kept or dropped, the toe share, the folder of the weights scaled for the mode)."""
+    return {mode: config['alarm'] | config[mode] for mode in ['two_foot', 'one_foot']}
 
 
 def toe_tolerant(planes, window):
@@ -66,8 +80,15 @@ def net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm):
 
 
 def alarm_planes(temp, mask, ref_temp, ref_mask, row_cm, col_cm, recipe, population=None):
-    """The six input planes of a batch of pairs (tensors, batch first) under the recipe's reference."""
+    """The input planes of a batch of pairs (tensors, batch first) under the recipe's reference."""
     planes = net_inputs(temp, mask, ref_temp, ref_mask, row_cm, col_cm)
+    if recipe['other_foot'] in MODES:
+        if recipe['other_foot'] == 'kept':
+            planes = toe_tolerant(planes, recipe['toe_window'])
+        else:
+            planes[:, OTHER_FOOT] = 0
+        mean, sd = population
+        return torch.cat([planes[:, :4], (mean * planes[:, 1])[:, None], (sd * planes[:, 1])[:, None], planes[:, 4:]], 1)
     if recipe['other_foot'] == 'toe_tolerant':
         return toe_tolerant(planes, recipe['toe_window'])
     if recipe['other_foot'] == 'zeroed':

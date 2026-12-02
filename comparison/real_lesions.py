@@ -1,10 +1,11 @@
 """Real marked lesions scored as records/real_lesion_protocol.json sets out in addenda 10-13: the located sensitivity
-of each net minus that of the strongest of its rules, at the alarm share its lesion-free units fix, the two primaries
+of each net minus that of the strongest of its rules, at the alarm rate its lesion-free units fix, the two primaries
 in the fixed order of addendum 11, with the non-learned rivals of 11(e), the shares of 10(g), the reference-standard
 origins of 11(f) and the reported rows of 10(c), 10(e) and 11(c).
 
-A source folder holds three tables, written by the source's adapter from the reads of alarm/score.py and
-comparison/rules.py (and of the rival scripts pinned in runs/protocol_addendum_11_pin/rivals/):
+A source folder holds three tables, written by the source's adapter from the reads of alarm/score.py on the stock
+pair the protocol registers (--stock), of comparison/rules.py and of the rival scripts pinned in
+runs/protocol_addendum_11_pin/rivals/:
   free.csv           one row per lesion-free unit, an image of a person with no mark on either foot: unit, person,
                      kind ('two', an image with both feet, the unit alarming when either foot does; 'one', a native
                      one-foot reading of addendum 11(c), the unit a foot), literal_site (kind 'two': the largest
@@ -57,6 +58,7 @@ RULES = {'first': C.RULES, 'second': C.PLACED_RULES}
 RIVALS = {'first': ['dog_lr', 'null_lr', 'null_dog_lr', 'two_plain_w5_f1'],     # addenda 12 and 13
           'second': ['dog_own', 'null_dog_own', 'one_w10_f1']}
 RIVAL_NET = {rival: NET[primary] for primary, names in RIVALS.items() for rival in names}
+PLANTED = json.loads((Path(__file__).resolve().parents[1] / 'records' / 'real_lesion_planted.json').read_text())   # the values the protocol registers
 
 
 def literal_site_difference(temp, ref_temp, mask, ref_mask):
@@ -199,7 +201,7 @@ def mark_groups(marks):
 
 
 def detector_rows(free, lesions, unmarked_feet, shares, detectors):
-    """Point readouts of every detector at the primary's thresholds: its alarm share on the lesion-free units and on
+    """Point readouts of every detector at the primary's thresholds: its alarm rate on the lesion-free units and on
     the unmarked feet of marked persons (10(c)), its located and 1 cm catch (10(e)), and the median distance from its
     peak to the mark's centre over the marks it alarms on (secondary_readouts)."""
     marks = kind_marks(lesions, shares)
@@ -215,16 +217,10 @@ def detector_rows(free, lesions, unmarked_feet, shares, detectors):
     return rows
 
 
-def planted_focal():
-    """INAOE's planted located results at the registered amplitude (results/alarm.json C6.credits.focal)."""
-    return json.loads(C.RESULTS.read_text())['C6']['credits']['focal'][f'{C.AMPLITUDE:g}']
-
-
 def planted_leads():
-    """The planted located leads, whose quarter anchors each primary's point gain on images with both feet (11(d),
-    10(h))."""
-    focal = planted_focal()
-    return dict(first=focal['two_foot_rules_located']['all']['gap'], second=focal['gap']['located']['all']['gap'])
+    """The registered planted located leads of the two primaries, whose quarter anchors each primary's point gain on
+    images with both feet (11(d), 10(h))."""
+    return {name: lead['gap'] for name, lead in PLANTED['planted_leads'].items()}
 
 
 def primary(free, lesions, unmarked_feet, share_of, name):
@@ -291,7 +287,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', type=Path, required=True)
     a = parser.parse_args()
-    one_foot = {f'one_{part}': t for part, t in json.loads(C.RESULTS.read_text())['C6']['thresholds'].items()}
+    one_foot = {f'one_{part}': t for part, t in PLANTED['one_foot_thresholds'].items()}
     # flags parse as bool, so a blank flag fails rather than reading True; literal_site is blank for kind 'one'
     columns = dict(free={'person': str, 'literal_site': float}, lesions={'person': str, 'mirrored': bool, 'other_toe_amputation': bool},
                    unmarked_feet={'person': str})

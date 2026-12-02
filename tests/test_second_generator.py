@@ -26,6 +26,7 @@ from layer.cells import FROZEN_V2
 from lesions import second_generator as G
 from lesions.placement import ZONES
 
+
 SWAP = S.RUNS / 'explore_2026-11-12/generator_swap_N242'
 LOCATED = S.RUNS / 'explore_2026-11-12/generator_located_N261'
 TOLERANCE = 1e-9
@@ -89,7 +90,7 @@ def test_peak_on_the_skin_is_the_target_rise():
 
 def test_located_credits_on_the_stored_n261_tables():
     stored_credits = json.loads((LOCATED / 'credits.json').read_text())[f'{C.AMPLITUDE:g}']
-    table = C.tables(LOCATED / 'reads')
+    table = C.tables(LOCATED / 'reads', C.STOCK)
     mine = C.plain(C.credits(table[(table.read == 'free') | (table.amplitude == C.AMPLITUDE)]))[f'{C.AMPLITUDE:g}']
     assert mine['two_foot_rules_located'] == stored_credits['two_foot_rules_located']
     assert mine['gap']['located'] == stored_credits['gap']['located']

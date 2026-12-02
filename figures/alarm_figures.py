@@ -1,10 +1,10 @@
 """Figures of the final comparison, drawn from results/alarm.json, which comparison.criteria
 writes, so every number is the one the criteria report.
 
-  located_catch.png  INAOE: lesions the one-foot alarm network finds and locates beside the best one-foot rule, by peak
+  located_catch.png  INAOE: lesions the one-foot mode finds and locates beside the best one-foot rule, by peak
                      rise and by region (labels in English; the four below are the talk's, in Korean)
   catch_curve.png    INAOE: the share of lesions caught against the lesion's peak rise, every rule and the final alarm
-                     at the rule's alarm share
+                     at the rule's alarm rate
   catch_by_zone.png  INAOE +2 degC: catch per anatomical zone, the strongest rule of each zone beside the final alarm,
                      with the patient-resampled 95 % interval of the difference
   toe_budget.png     INAOE +2 degC catch at the toes and on the body, and the carried-over lesion-free alarm on IAC,
@@ -28,7 +28,7 @@ RESULT = json.loads(Path('results/alarm.json').read_text())
 plt.rcParams.update({'font.family': 'Malgun Gothic', 'axes.unicode_minus': False, 'font.size': 14})
 NAMES = {'literal': '2.2 °C 규칙', 'matched': '2.2 °C 규칙 (경보 비율 맞춤)', 'offset': '2.2 °C 규칙 (발 평균 차 제거)',
          'tolerant': '모든 칸 비교 규칙', 'anatomic': '2.2 °C 규칙 (해부학 위치)', 'anatomic_literal': '2.2 °C 규칙 (해부학 위치, 2.2 °C)',
-         'final': '경보 네트워크'}
+         'final': '두 발 모드'}
 ZONES_KO = {'hallux': '엄지발가락', 'toes2_5': '제2–5\n발가락', 'MTH1': '제1\n중족골두', 'MTH2': '제2\n중족골두', 'MTH3_4': '제3–4\n중족골두',
             'MTH5': '제5\n중족골두', 'midfoot_central': '중족부\n중앙', 'midfoot_lateral': '중족부\n외측', 'heel': '발뒤꿈치'}
 
@@ -116,8 +116,8 @@ def other_cameras():
     rule, the two-foot alarm and the one-foot alarm, against the share they were set to on INAOE."""
     sites = {'IAC consensus': 'IAC-TecMed\n건강한 지원자 19명', 'malh12 consensus': 'malh12\n진단 미공개 촬영분 31회'}
     series = [('2.2 °C 규칙 (경보 비율 맞춤)', RULE, lambda s: RESULT['C5']['sites'][s]['alarm']['matched']),
-              ('경보 네트워크', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
-              ('한쪽 발 경보 네트워크', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]
+              ('두 발 모드', ALARM, lambda s: RESULT['C5']['sites'][s]['alarm']['final']),
+              ('한 발 모드', '#e3a08f', lambda s: RESULT['C6']['alarm'][s]['alarm'])]
     x = np.arange(len(sites))
     fig, ax = plt.subplots(figsize=(8, 5.2))
     for j, (label, color, value) in enumerate(series):
@@ -138,7 +138,7 @@ def other_cameras():
 
 
 def located_catch():
-    """The README's figure, in English: lesions the one-foot alarm network finds and locates (its peak within 2 cm of
+    """The README's figure, in English: lesions the one-foot mode finds and locates (its peak within 2 cm of
     the lesion's centre) beside the best one-foot rule, by the lesion's peak rise and, at +2 degC, by region."""
     focal = RESULT['C6']['credits']['focal']
     rises = sorted(focal, key=float)
@@ -151,7 +151,7 @@ def located_catch():
         x = np.array([float(r) for r in rises])
         left.plot(x, by_rise['best'], 'o-', lw=2, color=RULE)
         left.plot(x, by_rise['method'], 'o-', lw=3.5, color=ALARM)
-        left.text(2.55, 0.86, 'One-foot alarm network', color=ALARM, fontweight='bold', ha='right')
+        left.text(2.55, 0.86, 'One-foot mode', color=ALARM, fontweight='bold', ha='right')
         left.text(4.05, 0.34, 'Best one-foot rule', color='0.35', ha='right')
         left.set_xticks(x)
         left.set_xlabel('Peak rise of the lesion (°C)')

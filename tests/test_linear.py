@@ -42,7 +42,7 @@ pytestmark = [pytest.mark.filterwarnings('ignore::RuntimeWarning'), pytest.mark.
 
 @pytest.fixture(scope='module')
 def reads():
-    return {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES)).items()}
+    return {foot: rows for foot, (rows, _) in foot_reads(C.tables(C.TABLES, C.STOCK)).items()}
 
 
 @pytest.fixture(scope='module')
@@ -104,7 +104,7 @@ def test_comparison_with_the_one_foot_model_is_the_stored_row(scores):
     """The point values are the stored ones. The interval ends move by up to 1e-3 (measured): the scores differ from the
     stored ones by up to 0.003, the TF32 rounding of N283b's cuda run, which shifts, in a few of the 2000 person
     resamples, a threshold across one lesion-free unit's output."""
-    ported = F.against_net(C.tables(C.TABLES), scores, 'linear', 'one_net').set_index('group')
+    ported = F.against_net(C.tables(C.TABLES, C.STOCK), scores, 'linear', 'one_net').set_index('group')
     stored = pd.read_csv(FAMILY_TABLE)
     stored = stored[stored.reader == 'linear'].set_index('group')
     groups = ported.index.intersection(stored.index)

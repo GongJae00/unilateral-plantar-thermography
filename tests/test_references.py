@@ -13,6 +13,7 @@ from alarm import score as S
 from comparison import criteria as C
 from comparison import references as R
 
+
 STORED = json.loads((S.RUNS / 'explore_2026-11-30/other_foot_surrogate_N301/other_foot_surrogate.json').read_text())
 STORED = {key.replace(' warmest', ' largest warm residual').replace('other foot differs by', 'deviations differ from the other foot by'): value
           for key, value in STORED.items()}
@@ -21,7 +22,7 @@ TOLERANCE = 1e-9
 
 @pytest.fixture(scope='module')
 def mine():
-    return R.reference_residuals(C.tables(C.TABLES), C.TABLES)
+    return R.reference_residuals(C.tables(C.TABLES, C.STOCK), C.TABLES)
 
 
 def test_keys_are_the_stored_ones(mine):

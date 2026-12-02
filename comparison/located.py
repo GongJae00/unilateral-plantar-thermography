@@ -5,7 +5,7 @@ located credit (the foot alarms and the detector's peak lies within LOCATED_CM o
 
   by_rise        the two-foot lead at every peak rise of the focal tables, by zone group and weighted by ulcer site
                  (the criteria hold it at +2 degC only; the one-foot lead by rise is C6.credits.focal.<rise>.gap)
-  by_share       both leads at the lower alarm shares of addendum 10(g) and at SHARE, against the rules set at the share:
+  by_share       both leads at the lower alarm rates of addendum 10(g) and at SHARE, against the rules set at the share:
                  below SHARE the literal rules keep 2.2 degC and so alarm on more, leaving SHARED_RULES for two feet
   cross_rate     each model at a lower share against its rules at SHARE, on criteria.comparison's paired resampling
                  (same persons, seed, draws and rng order), the best rule chosen again on each draw

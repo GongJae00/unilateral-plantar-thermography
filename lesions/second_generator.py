@@ -37,9 +37,9 @@ the stream [seed, foot, zone, k].
 writes in <dir> the tables comparison.criteria reads: rows.csv (a lesion-free read per foot and one row per lesion
 and rise, with its laws, centre, cell peak, zone size and the half-peak shape of its surface rise at +2 degC),
 malh12_sessions.csv (empty: INAOE only) and cache/INAOE_<foot>.npz (as lesions/build.py). The rule statistics and the
-nets' readouts on them are then written by
+net's readouts in both modes are then written by
     PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.rules --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --recipe two_foot|one_foot --tables <dir> --device cpu
+    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir> --device cpu
 """
 import argparse
 from multiprocessing import Pool

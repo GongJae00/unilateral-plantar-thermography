@@ -1,57 +1,59 @@
-# A one-foot alarm for diabetic foot lesions on a single plantar thermogram
+# Finding and Locating Pre-Ulcerative Warmth in a Single Plantar Thermogram, With Both Feet and With the Other Foot Hidden
 
 Code and results of a feasibility study; the manuscript is in preparation.
 
-A diabetic foot ulcer is preceded by a local rise in skin temperature. The clinical rule finds it by comparing six sites of the sole with the same sites on the other foot and alarming at a difference of 2.2 °C, which needs a second foot that is present, lesion-free and well aligned. This repository holds an alarm that reads one foot in one thermogram: a small network returns, at every cell of the sole, the temperature rise it attributes to a lesion, and the foot alarms when the largest rise passes a threshold. No public thermogram set marks early lesions, so the alarm is tested on virtual lesions planted into real diabetic feet, against the rules that also read one foot, with every detector set to alarm on the same share of diabetic subjects without a lesion.
+A foot ulcer in a person with diabetes is preceded by a local rise in skin temperature. The clinical rule finds it by comparing six sites of the sole with the same sites on the other foot and alarming at a difference of 2.2 °C, so it needs the other foot in the image. This repository holds a model that reads every cell of one plantar thermogram and returns the temperature rise it attributes to a lesion. One set of weights is read in two modes: the two-foot mode reads the target foot beside the mirrored other foot, and the one-foot mode reads the target foot alone against the mean and spread of lesion-free feet, for a foot whose pair is not imaged or was amputated. No public thermogram set marks early lesions, so the model is tested on lesions planted into real lesion-free thermograms of people with diabetes, against the rule and the rules that read one foot, with every detector set to the rule's own alarm rate.
 
 <br>
 
 <p align="center">
-  <img src="figures/located_catch.png" alt="Left: share of virtual lesions found and located against the lesion's peak rise, for the one-foot alarm network and the best one-foot rule. Right: the same share for lesions of 2 °C in the toes, metatarsal heads, midfoot and heel." width="100%">
+  <img src="figures/located_catch.png" alt="Left: share of planted lesions located against the lesion's peak rise, for the one-foot mode and the best one-foot rule. Right: the same share for lesions of 2 °C in the toes, metatarsal heads, midfoot and heel." width="100%">
 </p>
 
-<p align="center"><em>Virtual lesions on the 244 feet of the 122 diabetic subjects of the INAOE database that each detector finds and locates, with every detector set to alarm on 0.32 of the subjects without a lesion. The rule is the best of four one-foot rules at each point. Toes are the hallux and toes 2–5, heads the four metatarsal-head zones, midfoot its central and lateral zones.</em></p>
+<p align="center"><em>Planted lesions on the 244 feet of the 122 people with diabetes in the INAOE database that the one-foot mode and the best one-foot rule locate, each set to alarm on 0.32 of the people without a lesion. The rule is the best of four one-foot rules at each point. Toes are the hallux and toes 2–5, heads the four metatarsal-head zones, midfoot its central and lateral zones.</em></p>
 
 <br>
 
 ## Overview
 
-The feet come from three public sets: the INAOE database (167 subjects: the networks train on all of them, and the thresholds and tests use the 122 with diabetes, each foot scored by networks that never saw its patient), and the IAC-TecMed and malh12 sets from two other cameras, which have no lesions and check the alarm share (see Data).
+The feet come from three public sets: the INAOE database (167 people; the model trains on all of them, and the thresholds and tests use the 122 with diabetes, each foot scored by weights that never saw its person), and the IAC-TecMed and CINVESTAV sets from two other cameras, which have no lesions and show how far the alarm rate carries (see Data).
 
 1. **Measurement layer.** Feet differ in size, pose and outline, so every foot is placed on one atlas of 128 × 48 cells, fitted by position, angle, length and width, so that a cell is the same anatomical place on every foot. Each pixel is weighted by how reliably it measures skin: the weight falls to zero at the outline and in toe gaps, where background mixes into the reading. A detector reads the cells of a reading region that leaves out the rim and the skin beside toe gaps (`layer/`).
-2. **Virtual lesions.** A lesion is a buried heat source seen through a layered bioheat model of the sole, 1–4 °C at its peak and 0.6–5 cm across at half its peak, at two centres in each of nine anatomical zones of every foot, kept on foot tissue so that its warmth does not cross a toe gap. Half of the lesions carry a wider warm field and some a callus that cools the peak. A lesion read is one foot with one planted lesion, as a detector sees it (`lesions/`).
-3. **Alarm network.** A small U-Net is trained on INAOE feet with planted round hotspots to return the planted rise at every cell, in five folds held out by patient, so that every foot is scored by networks that never saw its patient. A single foot has no second foot to say what is normal, so the one-foot network reads the foot beside a one-foot reference, the per-cell mean and spread of INAOE feet. A two-foot network, which reads the mirrored other foot instead, measures what the second foot would add. A foot alarms when the largest output over the toe rows, or over the rest of the sole, passes that part's threshold (`alarm/`).
-4. **Same alarm share.** A detector with a looser threshold finds more lesions and alarms on more lesion-free feet, so every detector compared here is set on INAOE's 122 diabetic subjects to alarm on 0.32 of them. That is the share on which the 2.2 °C six-site rule alarmed on the registered images before the measurement layer; read on the layer's cells, the rule alarms on 0.28. The network is compared with four rules that need no second foot: the warmest cell, the largest cell temperature above the foot's median, the same as a z-score against INAOE's feet, and the range of the six site temperatures within the foot (`comparison/`).
-5. **Located catch.** A lesion counts as found and located when the foot alarms and the detector's peak lies within 2 cm of the lesion's centre, so that an alarm raised elsewhere on the foot earns no credit.
+2. **Planted lesions.** A lesion is a buried heat source seen through a layered bioheat model of the sole, 1–4 °C at its peak and 0.6–5 cm across at half its peak, at two centres in each of nine anatomical zones of every foot, kept on foot tissue so that its warmth does not cross a toe gap. Half of the lesions carry a wider warm field and some a callus that cools the peak. A lesion read is one foot with one planted lesion, as a detector sees it (`lesions/`).
+3. **One model, two modes.** A small U-Net is trained on INAOE feet with planted round hotspots to return the planted rise at every cell, in five folds held out by person, with three seeds averaged. Its input is the target foot's deviation from its own mean, the mirrored other foot's deviation, each foot's valid cells, the per-cell mean and spread of lesion-free feet, and the cell size. In training, the other foot's planes are set to zero on half of the items (modality dropout, Neverova et al., IEEE TPAMI 2016), so the same weights read a foot with its pair or alone. A foot alarms when the largest output over the toe rows, or over the rest of the sole, passes that part's threshold (`alarm/`).
+4. **One alarm rate.** A detector with a looser threshold finds more lesions and alarms on more lesion-free feet, so every detector is set on INAOE's 122 people with diabetes to alarm on 0.32 of them, the rate of the 2.2 °C six-site rule there. The two-foot mode is compared with six forms of that rule, the one-foot mode with four rules that need no second foot: the foot's maximum temperature, the largest cell temperature above the foot's median, the same as a z-score against lesion-free feet, and the range of the six site temperatures within the foot (`comparison/`).
+5. **Located lesions.** A lesion counts as located when the foot alarms and the detector's peak lies within 2 cm of the lesion's centre, so that an alarm raised elsewhere on the foot earns no credit.
 
 ## Results
 
-At the same alarm share, the one-foot network finds and locates about twice as many virtual lesions of 1.5–3 °C as the best one-foot rule. All numbers are in `results/alarm.json`, written by `comparison/criteria.py`; the one-foot comparison is under `C6.credits`. Brackets are 95 % intervals over resampled subjects, with the best rule chosen again in every resample.
+At the rule's alarm rate, the two-foot mode locates 0.60 of the +2 °C lesions against 0.30 for the best form of the rule, and the one-foot mode 0.53 against 0.24 for the best one-foot rule. All numbers are in `results/alarm.json`, written by `comparison/criteria.py`, under `C6.credits`, and in `results/located.json`. Brackets are 95 % intervals over resampled people, with the best rule chosen again in every resample.
 
-| Lesions found and located | Network | Best rule | Difference |
+| Lesions located | Model | Best rule | Difference |
 |---|---|---|---|
-| +1.5 °C | 0.33 | 0.17 | +0.16 [+0.08, +0.20] |
-| +2 °C, 4,392 lesions | 0.55 | 0.24 | +0.31 [+0.22, +0.35] |
-| +3 °C | 0.86 | 0.51 | +0.35 [+0.26, +0.41] |
-| +2 °C, zones weighted by ulcer sites | 0.52 | 0.28 | +0.24 [+0.15, +0.29] |
-| +2 °C, five kinds of lesion | 0.57 | 0.25 | +0.32 [+0.20, +0.36] |
-| +2 °C, toes | 0.39 | 0.32 | +0.07 [−0.03, +0.15] |
+| Two-foot mode, +1.5 °C | 0.35 | 0.14 | +0.22 [+0.15, +0.26] |
+| Two-foot mode, +2 °C | 0.60 | 0.30 | +0.30 [+0.23, +0.39] |
+| Two-foot mode, +3 °C | 0.88 | 0.71 | +0.17 [+0.13, +0.27] |
+| Two-foot mode, +2 °C, toes | 0.44 | 0.31 | +0.13 [+0.09, +0.29] |
+| One-foot mode, +1.5 °C | 0.30 | 0.17 | +0.13 [+0.07, +0.20] |
+| One-foot mode, +2 °C | 0.53 | 0.24 | +0.29 [+0.21, +0.35] |
+| One-foot mode, +3 °C | 0.84 | 0.51 | +0.33 [+0.26, +0.41] |
+| One-foot mode, +2 °C, toes | 0.37 | 0.32 | +0.05 [−0.05, +0.13] |
 
-- **Range of the gain.** Over all lesions the network leads from 1.5 to 4 °C, where it finds 0.96. At 1 °C both find little (0.14 against 0.10), and on the toes the warmest-cell rule finds more (0.18 against 0.08).
-- **Lesion shape.** The network was trained on round hotspots, and the gain is not specific to them. On a mixture drawn with equal chance from focal lesions, diffuse areas, bands, multiple spots and callus-sized rings (`lesions/build.py --kinds`), it is +0.32 against +0.31 on focal lesions. By kind, credited at the lesion, it ranges from +0.18 [+0.06, +0.25] for diffuse areas to +0.41 [+0.26, +0.47] for multiple spots. The kinds change the shape on the skin, not the heat model beneath it.
-- **Toes.** On the toes the gain at 2 °C is not resolved. The ulcer-weighted row, which weights the zones by the 47 incident plantar ulcers of Ledoux et al. (J Diabetes Complications 2013), 24 of them on the toes, still lies above zero.
-- **Second foot.** The two-foot network finds and locates 0.57 of the 2 °C lesions, the one-foot network 0.55; the difference is +0.02 [−0.07, +0.11]. The two recipes also differ in their training settings and toe allotment, so this bounds what a second foot adds here without isolating it.
-- **Other cameras.** With INAOE's thresholds unchanged, the one-foot network alarms on 0.16 of IAC-TecMed's 75 lesion-free captures and 0.29 of malh12's 31 sessions on a common outline, and on 0.13 and 0.32 on the datasets' own outlines. The six-site rule set to the same share alarms on 0.12 and 0.13 of the same captures, so the network's alarm share carries over less tightly than the rule's. Neither camera is a held-out test, because training choices were made partly on these alarms.
+- **Second foot.** Reading the other foot adds 0.07 [+0.02, +0.11] to the share of +2 °C lesions located, a small part of either mode's lead over the rules.
+- **Lesion shape.** The model was trained on round hotspots, and the lead is not specific to them. On a mixture drawn with equal chance from focal lesions, diffuse areas, bands, multiple spots and callus-sized rings (`lesions/build.py --kinds`), the leads at +2 °C are +0.28 [+0.20, +0.37] for the two-foot mode and +0.26 [+0.18, +0.34] for the one-foot mode. The kinds change the shape on the skin, not the heat model beneath it.
+- **Toes.** In the toes the one-foot mode's lead over the foot's maximum temperature is not resolved (+0.05 [−0.05, +0.13]), while the two-foot mode keeps a lead there (+0.13 [+0.09, +0.29]).
+- **Conditions.** When the other foot is warm at the mirrored site by half the lesion's rise, the two-foot mode still locates 0.51 of the lesions and the best form of the rule 0.08; when both feet carry the same lesion, 0.41 against 0.03, while the one-foot mode, which does not read the other foot, keeps 0.53. On feet with the great toe or all toes removed, each mode leads the rules by +0.21 to +0.27 at +2 °C, against +0.29 to +0.35 on the same lesions read on the whole foot (`results/conditions.json`, written by `comparison/conditions.py`).
+- **Other cameras.** With INAOE's thresholds unchanged, the two-foot mode alarms on 0.12 of the IAC-TecMed captures and 0.23 of the CINVESTAV sessions, against 0.12 and 0.13 for the rule with its matched threshold; the one-foot mode alarms on 0.04 and 0.29, against 0.00 and 0.35 for the foot's maximum temperature (`results/cameras.json` and `C5` in `results/alarm.json`). Neither camera is a held-out test, because training choices were made partly on these alarms.
 
-The lesions are simulated, and no labelled real lesion enters these numbers. They state how faint a rise of the modelled kind each detector finds at a fixed alarm share, not a sensitivity in patients. `records/real_lesion_protocol.json`, fixed before any labelled real lesion was requested or seen, sets how the project's detectors would be scored on such lesions; the networks retrained for `configs/alarm.json` are not yet entered in it, and no such data has been received.
+The lesions are simulated, and no labelled real lesion enters these numbers. They state how faint a rise of the modelled kind each detector locates at a fixed alarm rate, not a sensitivity in patients. `records/real_lesion_protocol.json`, fixed before any labelled real lesion was requested or seen, sets how the project's detectors would be scored on such lesions; the model of `configs/alarm.json` is not yet entered in it, and no such data has been received.
 
 ## Data
 
 The three datasets are public, and none is redistributed here. The code reads them, extracted, from the git-ignored `runs/datasets/`, and the stored runs from `runs/`.
 
-- **INAOE** Plantar Thermogram Database: 167 subjects, 122 with diabetes, as per-foot temperature CSVs; CC BY 4.0. https://doi.org/10.21227/tm4t-9n15
+- **INAOE** Plantar Thermogram Database: 167 people, 122 with diabetes, as per-foot temperature CSVs; CC BY 4.0. https://doi.org/10.21227/tm4t-9n15
 - **IAC-TecMed** (Arteaga-Marrero et al., Appl. Sci. 2021, 11:7396): both soles of 19 healthy volunteers, four captures each, of which 75 are used; CC BY 4.0. https://iac.es/en/science-and-technology/technology-transfer-iactec/forms
-- **malh12** (Maldonado et al., Infrared Phys. Technol. 2020, doi:10.1016/j.infrared.2020.103187): 108 captures of both soles with temperature CSVs, persons and diagnoses not given. The 82 whose outlines pass quality control and agree with the segmenter are used, grouped into 31 sessions by `comparison/sessions.py`; CC BY-SA 4.0. https://github.com/malh12/Infrared-thermography-foot-soles-dataset
+- **CINVESTAV** (Maldonado et al., Infrared Phys. Technol. 2020, doi:10.1016/j.infrared.2020.103187): 108 captures of both soles with temperature CSVs, persons and diagnoses not given. The 82 whose outlines pass quality control and agree with the segmenter are used, grouped into 31 sessions by `comparison/sessions.py`, and named `malh12` in the code and records; CC BY-SA 4.0. https://github.com/malh12/Infrared-thermography-foot-soles-dataset
 
 ## Code
 
@@ -59,30 +61,30 @@ The folders follow the computation in order, and every command runs from the rep
 
 | Folder | What it computes |
 |---|---|
-| `data/` | INAOE feet and subject folds; IAC-TecMed and malh12 captures as foot pairs |
+| `data/` | INAOE feet and person folds; IAC-TecMed and CINVESTAV captures as foot pairs |
 | `layer/` | Trimmed outline, atlas fit, cells, pixel weights and the reading region |
-| `lesions/` | Bioheat hotspot profiles, placement by anatomy, the lesion field, the lesion reads |
-| `alarm/` | The network, its training and scoring, and the toe and sole thresholds |
-| `comparison/` | The six-site rule and its two-foot variants, the one-foot rules, the criteria, the located readouts |
-| `configs/` | The two network recipes, the lesion law and the lesion kinds |
-| `results/` | `alarm.json`, the criteria; `located.json`, the located leads by rise, alarm rate, credit radius, toe share and lesion kind, and each detector's margin over its threshold |
+| `lesions/` | Bioheat hotspot profiles, placement by anatomy, the lesion field and reads, a second generator, the conditions |
+| `alarm/` | The model, its training and scoring in both modes, and the toe and sole thresholds |
+| `comparison/` | The rules, the criteria and located readouts, the rival detectors, the other cameras, the conditions |
+| `configs/` | The model's recipe and modes, the lesion law, the lesion kinds, the rival detectors |
+| `results/` | The numbers each comparison module writes |
 | `figures/` | Figures drawn from `results/alarm.json` |
-| `tests/` | Pins of the cells, lesions, training draws, scores, criteria and located readouts |
-| `records/` | The real-lesion scoring protocol and the specifications of two earlier studies |
+| `tests/` | Pins of the cells, lesions, training draws, scores, criteria and readouts against their stored runs |
+| `records/` | The real-lesion scoring protocol with the planted values it registers, and the specifications of two earlier studies |
 
 | Term | Where |
 |---|---|
 | Pixel weight, reading region | `reliability`, `reading_region` in `layer/cells.py` |
-| Virtual lesion | `lesion_field`, `surface_rise` in `lesions/field.py` |
+| Planted lesion | `lesion_field`, `surface_rise` in `lesions/field.py` |
 | Nine zones and their landmarks | `lesions/placement.py` |
-| One-foot reference | `population_reference` in `alarm/net.py` |
-| Training hotspots | `surface_profile` in `lesions/hotspots.py`, `hotspot_bank` in `alarm/train.py` |
-| Training loss | `fit_net` in `alarm/train.py` |
+| Model input, two modes | `net_inputs`, `alarm_planes`, `MODES` in `alarm/net.py` |
+| Lesion-free reference | `population_reference` in `alarm/net.py` |
+| Training hotspots, modality dropout | `hotspot_bank`, `training_batch` in `alarm/train.py` |
 | Toe and sole thresholds | `split_thresholds` in `alarm/thresholds.py` |
-| One-foot rules | `one_foot`, `site_range` in `comparison/rules.py` |
-| Located catch | `credited` in `comparison/criteria.py` |
+| Rules | `comparison/rules.py` |
+| Located lesion | `credited` in `comparison/criteria.py` |
 
-The earlier stages build the cells, the lesion reads and the networks from the images. The stored run's cells are in the folder named `FROZEN_V2` in `layer/cells.py` and its networks in the folders named in `configs/alarm.json`; a rebuild writes to new folders and sets those two names to them.
+The earlier stages build the cells, the lesion reads and the model from the images. The stored run's cells are in the folder named `FROZEN_V2` in `layer/cells.py`, and its weights in the folders named in `configs/alarm.json`. Seed 0 of those weights was trained by `alarm.train`, and seeds 1 and 2 by the exploratory code it was ported from; on the CPU, `alarm.train` reproduced that code's first training steps exactly at seeds 0 and 1. A rebuild writes to new folders and sets those names to them.
 
 ```bash
 uv sync
@@ -91,24 +93,33 @@ uv run python -m layer.cells --out <cells folder>
 uv run python -m lesions.build --out <reads folder>
 uv run python -m lesions.build --out <kinds folder> \
     --kinds configs/lesion_kinds.json
-uv run python -m alarm.train --recipe one_foot --out <one-foot nets>
-uv run python -m alarm.train --recipe two_foot --out <two-foot nets>
+uv run python -m lesions.conditions --source <reads folder> \
+    --out <conditions folder>
+uv run python -m alarm.train --out <weights folder>
 ```
 
-The reported numbers come from the lesion reads `L`, here the folder of the stored run. The same four scoring commands run on the kinds folder, which `comparison.criteria` and `comparison.located` read from their `--kinds` argument:
+The reported numbers come from the stored run's folders of the lesion reads `L`, the kinds `K` and the conditions `D`, and `tests/test_results.py` checks each record in `results/` against them:
 
 ```bash
 L=runs/explore_2026-11-11/lesion_v3_reading_peaks
+K=runs/explore_2026-11-12/lesion_kinds_peaks
+D=runs/explore_2026-12-02/conditions_N298_N302
 uv run python -m comparison.sessions --tables $L
-uv run python -m comparison.rules --tables $L
-uv run python -m alarm.score --recipe one_foot --tables $L
-uv run python -m alarm.score --recipe two_foot --tables $L
-uv run python -m comparison.criteria --tables $L
-uv run python -m comparison.located --tables $L
+uv run python -m comparison.sessions --tables $K
+for T in $L $K $D/*; do
+  uv run python -m comparison.rules --tables $T
+  uv run python -m alarm.score --mode two_foot --tables $T
+  uv run python -m alarm.score --mode one_foot --tables $T
+done
+uv run python -m comparison.criteria --tables $L --kinds $K
+uv run python -m comparison.located --tables $L --kinds $K
+uv run python -m comparison.cameras --tables $L
+uv run python -m comparison.references --tables $L
+uv run python -m comparison.conditions --tables $L --conditions $D
 uv run python -m figures.alarm_figures
 uv run pytest
 ```
 
-The `records/standup_*` files hold the specifications of two earlier studies on the diabetic thermograms of the STANDUP database, which carry no lesion labels, together with the protocol, review sets and quality check of the foot masks drawn for them. The code and results of those studies, and of the detectors the real-lesion protocol names, are in this repository's history at commit `796607c`.
+The `records/standup_*` files hold the specifications of two earlier studies on the thermograms of the STANDUP database, which carry no lesion labels, together with the protocol, review sets and quality check of the foot masks drawn for them. The code and results of those studies, and of the detectors the real-lesion protocol names, are in this repository's history at commit `796607c`.
 
 The code is released under the MIT License (`LICENSE`).

@@ -5,7 +5,7 @@ rows.csv, anatomic.csv and one_atlas.csv). The nets' readouts equal the run's st
 criteria print the official numbers with the same seeds. A planted foot with one hot cell pins where each detector
 peaks and how a lesion is credited. The tables are written by
     OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --recipe two_foot|one_foot --tables <dir>
+    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir>
 """
 import numpy as np
 import pandas as pd
@@ -19,6 +19,7 @@ from data.external import iac_capture, malh12_capture
 from data.inaoe import GRID
 from layer.cells import frozen_folds, reading_region
 from lesions.placement import peak_distance
+
 
 TABLES = C.TABLES
 LESION_V3 = TABLES.parent / 'lesion_v3'
@@ -97,7 +98,7 @@ def test_rules_on_the_lab_region_equal_lesion_v3(dataset, name, lab_stored, monk
 def test_rules_and_nets_read_the_same_cells():
     """A lesion with no cell of the reading region in its zone is unreadable to the every-cell rules and to the nets
     alike, two-foot and one-foot, and no other lesion is."""
-    t = C.tables(TABLES)
+    t = C.tables(TABLES, C.STOCK)
     lesions = t[t.amplitude.notna()]
     unread = lambda columns: np.isneginf(lesions[columns]).all(axis=1)
     assert (unread(['tolerant']) == unread(['net_toe', 'net_body'])).all()
@@ -107,7 +108,7 @@ def test_rules_and_nets_read_the_same_cells():
 
 def test_lesion_free_units():
     """malh12 is counted by session, each read on its first capture, one person per session; IAC by capture, 19 persons."""
-    t = C.tables(TABLES)
+    t = C.tables(TABLES, C.STOCK)
     malh12, iac = C.free_units(t, 'malh12', 'consensus'), C.free_units(t, 'IAC', 'consensus')
     assert (len(malh12), malh12.person.nunique()) == (31, 31)
     assert (len(iac), iac.person.nunique()) == (75, 19)
@@ -115,7 +116,7 @@ def test_lesion_free_units():
 
 @pytest.fixture(scope='module')
 def result():
-    return C.criteria(TABLES)
+    return C.criteria(TABLES, recipes=C.STOCK)
 
 
 def rounded(value):
@@ -239,7 +240,7 @@ def test_net_scores(name):
     """The alarm's readout on every read of the fixed captures equals the run's stored scores, which were computed on
     cuda (here on the CPU): outputs within 0.01, and peaks equal except where a near-tie between neighbouring cells
     resolves differently on the two devices, on at most 3 of the 552 reads and by less than one cell's diagonal."""
-    recipe = C.CONFIG[name]
+    recipe = C.STOCK[name]
     feet = {(dataset, foot) for (dataset, _), numbers in FEET.items() for foot in numbers}
     mine = S.score(TABLES, recipe, 'cpu', feet).set_index(KEY)
     stored = pd.read_csv(TABLES / S.table_name(recipe)).set_index(KEY).loc[mine.index]

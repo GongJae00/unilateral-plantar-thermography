@@ -8,9 +8,14 @@ TRAIN_DEPTHS mm through the layered bioheat profiles of lesions/hotspots.py, at 
 batch of BATCH feet is warmed, with amplitudes log-uniform in AMPLITUDE_RANGE; the rest stay lesion-free. Both groups of
 INAOE subjects are used: the premise that INAOE's feet carry no hotspot is also the calibration's.
 
+The alarm is one net read in two modes (alarm/net.py, 'kept' and 'dropped'). It is trained on the eight planes with the
+other foot, and on other_foot_dropout of each batch's items that foot's two planes are zero, so that one set of weights
+reads a foot with or without its pair (Neverova et al.'s ModDrop). The dropout draws come from a generator of their own,
+so the hotspot, camera and pattern draws of a seed are the stock recipe's. Each mode gets its own scaling and file.
+
 Per held-out fold of INAOE's five subject folds, SCALING_SHARE of the training subjects are held out of training, the
-same for every seed; each net's output is centred and divided by its mean and SD over those subjects' lesion-free
-diabetic alarm-region cells, so the seeds and folds share one scale. Seeds change the initialisation and the training
+same for every seed; each net's output is centred and divided by its mean and SD over the lesion-free
+alarm-region cells of those subjects who have diabetes, so the seeds and folds share one scale. Seeds change the initialisation and the training
 draws. AdamW, cosine learning rate, STEPS steps.
 
 With camera_augmentation (a recipe choice), part of every batch is read as if by another camera: both feet's
@@ -37,12 +42,13 @@ import torch
 
 from scipy import ndimage
 
-from alarm.net import WIDTH, UNet, alarm_planes, population_reference, predict
+from alarm.net import MODES, OTHER_FOOT, READS_POPULATION, WIDTH, UNet, alarm_planes, mode_recipes, population_reference, predict
 from data.inaoe import load
 from layer.cells import FROZEN_V2, TOE_ROWS, frozen_folds
 from lesions.hotspots import hotspot_profiles, site_of, unit_hotspot
 
 SEED = 20261004
+DROPOUT_STREAM = 347                       # the other-foot dropout generator's key beside SEED; the reported nets used it
 TRAIN_SOURCES, TRAIN_DEPTHS = [0.75, 1.0, 1.25, 1.75, 2.0, 2.5, 3.0, 3.5], [1.5, 3.0, 6.0]
 SHAPES_PER_FOOT = 48
 EROSION_CELLS = 2                          # the alarm region: the cells both feet cover, this many cells inside their edge
@@ -115,7 +121,7 @@ def regional_pattern(rng, target, size):
             + draw(REGION_C['width']) * (col / (width - 1) - 0.5))
 
 
-def training_batch(rng, tensors, bank, regions, fit_feet, recipe, population):
+def training_batch(rng, dropout_rng, tensors, bank, regions, fit_feet, recipe, population):
     """One batch: (input planes, inserted rise, loss weight, alarm region)."""
     temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
     idx = rng.choice(fit_feet, BATCH)
@@ -130,16 +136,19 @@ def training_batch(rng, tensors, bank, regions, fit_feet, recipe, population):
         target = regional_pattern(rng, target, recipe['regional_pattern'])
     rise = a * h
     planes = alarm_planes(target + rise, mask[idx], other, ref_mask[idx], row_cm[idx], col_cm[idx], recipe, population)
+    if recipe.get('other_foot_dropout'):
+        kept = torch.tensor(dropout_rng.random(BATCH) >= recipe['other_foot_dropout'], device=temp.device)
+        planes[:, OTHER_FOOT] *= kept[:, None, None, None].float()
     weight = 1 + (SIGNAL_WEIGHT - 1) * ((h > SIGNAL_FLOOR) & (a > 0)).float()
     return planes, rise, weight, regions[idx]
 
 
-def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng):
-    net = UNet(in_ch=6, width=WIDTH, out_ch=1).to(tensors[0].device)
+def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng, dropout_rng):
+    net = UNet(in_ch=8 if recipe['other_foot'] in MODES else 6, width=WIDTH, out_ch=1).to(tensors[0].device)
     optimizer = torch.optim.AdamW(net.parameters(), LEARNING_RATE, weight_decay=WEIGHT_DECAY)
     steps = recipe['steps']
     for step in range(steps):
-        planes, rise, weight, region = training_batch(rng, tensors, bank, regions, fit_feet, recipe, population)
+        planes, rise, weight, region = training_batch(rng, dropout_rng, tensors, bank, regions, fit_feet, recipe, population)
         loss = (weight * (net(planes)[0] - rise) ** 2)[region].sum() / weight[region].sum()
         optimizer.zero_grad()
         loss.backward()
@@ -153,7 +162,7 @@ def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng):
 
 @torch.no_grad()
 def scaling(net, tensors, scaling_diabetic, regions, recipe, population):
-    """Mean and SD of the net's output over the scaling subjects' lesion-free diabetic alarm-region cells."""
+    """Mean and SD of the net's output over the lesion-free alarm-region cells of the scaling subjects who have diabetes."""
     temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
     values = []
     for i in scaling_diabetic:
@@ -164,8 +173,9 @@ def scaling(net, tensors, scaling_diabetic, regions, recipe, population):
     return values.mean(), values.std()
 
 
-def fit_fold(fold, pairs, scale, folds, recipe, out, device):
-    """The recipe's seed nets for one held-out fold, saved as net_fold{fold}_seed{seed}.pt with their scaling."""
+def fit_fold(fold, pairs, scale, folds, recipe, saved, device):
+    """The recipe's seed nets for one held-out fold, saved as net_fold{fold}_seed{seed}.pt in each folder of `saved`
+    with the scaling of the reading recipe it maps to ({folder: recipe}; the alarm's two modes, a stock net's own)."""
     regions = np.array([alarm_region(m, r) for m, r in zip(pairs['mask'], pairs['ref_mask'])])
     tensors = [torch.tensor(np.asarray(v), device=device) for v in
                [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32), scale[:, 1].astype(np.float32)]]
@@ -175,29 +185,32 @@ def fit_fold(fold, pairs, scale, folds, recipe, out, device):
     held_for_scaling = np.isin(pairs['subject'][training], scaling_subjects)
     fit_feet = training[~held_for_scaling]
     scaling_diabetic = [i for i in training[held_for_scaling] if pairs['group'][i] == 'DM']
-    population = population_reference(pairs['temp'][training], pairs['mask'][training], device) if recipe['other_foot'] == 'population' else None
+    population = population_reference(pairs['temp'][training], pairs['mask'][training], device) if recipe['other_foot'] in READS_POPULATION else None
     for seed in recipe['seeds']:
         rng = np.random.default_rng([SEED, seed, int(fold)])
+        dropout_rng = np.random.default_rng([SEED, DROPOUT_STREAM, seed, int(fold)])
         torch.manual_seed(SEED + 100 * seed + int(fold))
         bank = hotspot_bank(pairs, scale, regions, rng, recipe.get('toe_sites', 0.0))
-        net = fit_net(tensors, bank, torch.tensor(regions, device=device), fit_feet, recipe, population, rng)
-        mean, sd = scaling(net, tensors, scaling_diabetic, regions, recipe, population)
-        torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), Path(out) / f'net_fold{fold}_seed{seed}.pt')
-        print(f'fold {fold} seed {seed}: scaling mean {mean:+.3f} SD {sd:.3f}', flush=True)
+        net = fit_net(tensors, bank, torch.tensor(regions, device=device), fit_feet, recipe, population, rng, dropout_rng)
+        for folder, read in saved.items():
+            mean, sd = scaling(net, tensors, scaling_diabetic, regions, read, population)
+            torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), Path(folder) / f'net_fold{fold}_seed{seed}.pt')
+            print(f'fold {fold} seed {seed} {Path(folder).name}: scaling mean {mean:+.3f} SD {sd:.3f}', flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--recipe', choices=['two_foot', 'one_foot'], required=True)
-    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True, help='writes <out>/two_foot and <out>/one_foot, one file per net in each')
     parser.add_argument('--device', default='cuda')
     parser.add_argument('--folds', type=int, nargs='+', help='held-out folds to train (default: all five)')
     parser.add_argument('--seeds', type=int, nargs='+', help="seeds to train (default: the recipe's)")
     a = parser.parse_args()
-    recipe = json.loads(Path('configs/alarm.json').read_text())[a.recipe]
-    recipe['seeds'] = a.seeds or recipe['seeds']
-    a.out.mkdir(parents=True, exist_ok=True)
+    modes = mode_recipes(json.loads(Path('configs/alarm.json').read_text()))
+    recipe = modes['two_foot']      # trained on the two-foot planes, the other foot's zeroed at the recipe's dropout rate
+    recipe = recipe | dict(seeds=a.seeds or recipe['seeds'])
+    for mode in modes:
+        (a.out / mode).mkdir(parents=True, exist_ok=True)
     pairs, scale = load(FROZEN_V2)
     folds = frozen_folds()
     for fold in a.folds or np.unique(folds):
-        fit_fold(fold, pairs, scale, folds, recipe, a.out, a.device)
+        fit_fold(fold, pairs, scale, folds, recipe, {a.out / mode: read for mode, read in modes.items()}, a.device)

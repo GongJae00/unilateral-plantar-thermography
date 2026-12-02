@@ -1,6 +1,6 @@
 """The real-lesion scorer's reader test, as records/real_lesion_protocol.json addenda 10(j) and 11(g) set it, run before
 any real lesion is read. On INAOE's planted lesions at +2 degC, with comparison.criteria's draw, the scorer reproduces
-the stored located leads of both primaries exactly, and the stored rival rows of N263 and N264; with addendum 10(f)'s
+the registered located leads of both primaries exactly (records/real_lesion_planted.json, read on the stock pair), and the stored rival rows of N263 and N264; with addendum 10(f)'s
 draw on the stored split into a marked and an unmarked half, every draw is finite, the point value is
 comparison.criteria's readout on the same split, and the draws are the registered order written out apart. The
 literal six-site rule on the registered grid alarms on 39 of INAOE's 122 subjects, the 0.3197 every share was set to. A mark's cells are those a warm mark heats on a real foot. An
@@ -21,16 +21,17 @@ from layer.atlas import cell_points
 from layer.cells import INAOE_FIT_PIXEL_MM, cell_temperatures, trimmed_outline
 from lesions.placement import peak_distance
 
+
 PIN = S.RUNS / 'protocol_addendum_14_pin'
 EXPLORE = S.RUNS / 'explore_2026-11-29'
-FOCAL = R.planted_focal()
+PLANTED = R.PLANTED['planted_leads']
 KEY = ['dataset', 'foot', 'cache_row']
 GAP = ['method', 'best', 'gap', 'low', 'high']
 
 
 @pytest.fixture(scope='module')
 def table():
-    return C.tables(C.TABLES)
+    return C.tables(C.TABLES, C.STOCK)
 
 
 @pytest.fixture(scope='module')
@@ -45,11 +46,11 @@ def split(planted):
     return json.loads((PIN / 'reader_split.json').read_text())
 
 
-@pytest.mark.parametrize('name, stored', [('first', FOCAL['two_foot_rules_located']['all']), ('second', FOCAL['gap']['located']['all'])])
-def test_planted_located_leads(planted, name, stored):
+@pytest.mark.parametrize('name', ['first', 'second'])
+def test_planted_located_leads(planted, name):
     free, lesions = planted
     mine = R.located_gap(free, lesions, {'two': R.fixed_share(C.SHARE)}, R.NET[name], R.RULES[name], R.all_marks(lesions), draw='joint')['all']
-    assert {k: mine[k] for k in [*GAP, 'rule']} == {k: stored[k] for k in [*GAP, 'rule']}
+    assert {k: mine[k] for k in [*GAP, 'rule']} == PLANTED[name]
 
 
 @pytest.mark.parametrize('folder, rivals', [('kernel_located_N263', {'one_w10_f1': 'Kone_chosen', 'two_plain_w5_f1': 'Ktwo_chosen'}),
@@ -174,7 +175,7 @@ def test_external_lesion_free_scores(table, recipe):
     cache is scored whole, as it was stored: on cuda a stack of other size can take other kernels."""
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     free = table[(table.dataset == 'IAC') & (table.read == 'free')].set_index(KEY).index
-    mine = S.score(C.TABLES, C.CONFIG[recipe], device, {('IAC', f) for f in free.get_level_values('foot')}).set_index(KEY).loc[free]
-    stored = pd.read_csv(C.TABLES / S.table_name(C.CONFIG[recipe])).set_index(KEY).loc[free]
+    mine = S.score(C.TABLES, C.STOCK[recipe], device, {('IAC', f) for f in free.get_level_values('foot')}).set_index(KEY).loc[free]
+    stored = pd.read_csv(C.TABLES / S.table_name(C.STOCK[recipe])).set_index(KEY).loc[free]
     largest = np.abs(mine[['toe', 'body', 'toe_foot', 'body_foot']].to_numpy() - stored[['toe', 'body', 'toe_foot', 'body_foot']].to_numpy()).max()
     assert free.get_level_values('foot').nunique() == 75 and largest <= (1e-4 if device == 'cuda' else 0.01), largest
