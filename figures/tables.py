@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from comparison import cameras, criteria, references, rivals
+from data.external import iac_metadata, iac_people
 from data.inaoe import demographics
 from detectors.rules import RULE_DEGC, TOLERANCE_CM
 from lesions.build import RISE
@@ -16,7 +17,7 @@ from lesions.field import CONFIG as LESION_CONFIG
 
 CINVESTAV_CAPTURES = 108       # thermograms in the set's archive
 MINUS = '\N{MINUS SIGN}'
-ALARM, CAMERAS, REFERENCES, RIVALS = (json.loads(module.RESULTS.read_text()) for module in (criteria, cameras, references, rivals))
+ALARM, REFERENCES, RIVALS = (json.loads(module.RESULTS.read_text()) for module in (criteria, references, rivals))
 COUNTS = {4: 'four', 5: 'five', 6: 'six'}
 CENTER_SURROUND = {reading: [f'{form}_{reading}' for form in forms] for reading, forms in
                    dict(two_foot=['center_surround', 'cellwise', 'cellwise_center_surround'], one_foot=['center_surround', 'cellwise_center_surround']).items()}
@@ -44,12 +45,15 @@ def sources():
     def people(group):
         age = group.age.astype(float)
         return [len(group), (group.sex == 'F').sum(), f'{age.mean():.1f} ({age.std():.1f})']
+    iac = [iac_metadata(person) for person in iac_people()]
+    [iac_diabetes] = {fields['Diabetic'] for fields in iac}
     none = r'\multicolumn{1}{c}{---}'
     groups = [
         [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'Yes', *people(with_diabetes), captures['INAOE']['used'], taken['INAOE']],
         ['', '', 'No', *people(without_diabetes), len(without_diabetes), len(without_diabetes)],
-        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'No', CAMERAS['IAC consensus']['persons'], none, none, captures['IAC']['used'], taken['IAC']],
-        ['CINVESTAV', 'Fluke Ti32', 'Not stated', none, none, none, captures['CINVESTAV']['used'], taken['CINVESTAV']]]
+        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', iac_diabetes, len(iac), sum(fields['Sex'] == 'Woman' for fields in iac), none,
+         captures['IAC']['used'], taken['IAC']],
+        ['CINVESTAV', 'Fluke Ti32', 'Not given', none, none, none, captures['CINVESTAV']['used'], taken['CINVESTAV']]]
     rows = [r' & & & \multicolumn{3}{c}{People} & \multicolumn{2}{c}{Thermograms} \\', r'\cmidrule(lr){4-6}\cmidrule(l){7-8}',
             r'Source & Camera & Diabetes & Number & Women & Age, y & Used & Taken \\', r'\midrule',
             *(' & '.join(map(str, group)) + r' \\' for group in groups)]
@@ -57,7 +61,8 @@ def sources():
         'Age as mean (SD). INAOE, the INAOE plantar thermogram database, one thermogram of both feet per person at 1 m. '
         'IAC-TecMed, volunteers without foot disease, four thermograms each. CINVESTAV, the CINVESTAV foot-sole set \\cite{maldonado2020}, '
         'which names no people and repeats feet over consecutive thermograms; its used thermograms fall in '
-        f"{ALARM['cinvestav_sessions']} sessions, each read once and resampled as one person. The sex and age of these two sets' people are not used. "
+        f"{ALARM['cinvestav_sessions']} sessions, each read once and resampled as one person. Its release gives no sex or age, "
+        'and one IAC-TecMed age reads 2 years, so no mean is given. '
         f"A thermogram is used when its foot outlines pass quality control: {no_outline} of CINVESTAV's {CINVESTAV_CAPTURES} had no visible-image "
         f"outline that did, and {captures['IAC']['left_out']} of IAC-TecMed's and {captures['CINVESTAV']['left_out']} of CINVESTAV's had a visible-image "
         f"outline and a thermal one that disagreed about the foot. Planted lesions: {LESION_CONFIG['lesions_per_zone']} in each of the nine plantar zones "

@@ -298,6 +298,7 @@
   "high": 0.13615664845173037
  },
  "cooled territory": {
+  "share_of_foot": 0.7942011102580848,
   "one_foot": {
    "alarm_rate": {
     "two_foot": {

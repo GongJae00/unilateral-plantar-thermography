@@ -108,6 +108,10 @@ def flat_build(source, folder):
     derived_build(source, folder, stored_rows(source), arrays)
 
 
+def posterior_tibial(pairs):
+    return pairs['angio'][:, [ANGIOSOMES.index(a) for a in POSTERIOR_TIBIAL]].any(1) & pairs['mask']
+
+
 def cooling_field(valid, territory, cm):
     """-COOLING_DEGC over the territory with a Gaussian edge: its indicator smoothed by COOLING_SIGMA_CM and divided by
     the smoothed foot, so the edge does not fade at the outline, zero off the foot, and scaled so that the territory's
@@ -125,7 +129,7 @@ def cooled_build(source, folder, sides):
     rows = stored_rows(source)
     free = rows[rows.read == 'free']
     pairs, scale = inaoe_pairs()
-    territory = pairs['angio'][:, [ANGIOSOMES.index(a) for a in POSTERIOR_TIBIAL]].any(1) & pairs['mask']
+    territory = posterior_tibial(pairs)
     fields = {foot: cooling_field(pairs['mask'][foot], territory[foot], scale[foot]) for foot in free.foot[free.side.isin(sides)]}
     partner = {}
     for foot, other in free.groupby('unit').foot.agg(list):

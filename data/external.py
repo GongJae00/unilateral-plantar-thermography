@@ -58,10 +58,17 @@ PARALLAX_MM = 2.0      # the visible-image outline's parallax error: how deep th
                        # pixels both outlines call foot
 
 
+def iac_people():
+    return sorted(folder.name for folder in IAC.iterdir() if folder.is_dir())
+
+
+def iac_metadata(person):
+    lines = (IAC / person / f'Metadata_{person}.csv').read_text(encoding='latin-1').splitlines()
+    return dict(line.split(';', 1) for line in lines if ';' in line)
+
+
 def iac_foot_length_cm(person):
-    metadata = (IAC / person / f'Metadata_{person}.csv').read_text(encoding='latin-1').splitlines()
-    fields = dict(line.split(';', 1) for line in metadata if ';' in line)
-    return float(fields['Foot size (EUR)']) / 1.5 - 1.5
+    return float(iac_metadata(person)['Foot size (EUR)']) / 1.5 - 1.5
 
 
 def iac_capture(name):
@@ -198,8 +205,7 @@ def consensus_capture(dataset, name, person, temp, image_left, image_right, pixe
 
 def captures():
     """Every IAC and quality-checked CINVESTAV capture, each with its number within its dataset (foot) that a lesions build keys it by."""
-    people = sorted(folder.name for folder in IAC.iterdir() if folder.is_dir())
-    for foot, name in enumerate(f'{person}_{time}' for person in people for time in IAC_TIMES):
+    for foot, name in enumerate(f'{person}_{time}' for person in iac_people() for time in IAC_TIMES):
         yield iac_capture(name) | dict(foot=foot)
     for foot, path in enumerate(sorted((OUTLINES / 'visible_CINVESTAV').glob('*.npz'))):
         yield cinvestav_capture(path.stem) | dict(foot=foot)

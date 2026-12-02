@@ -8,7 +8,7 @@ leads and the model with both feet minus the model with one.
                    thresholds, on the same lesions: what it takes from the other foot's temperatures
   cooled territory the territory cooled on the right foot or on both: each detector's share of lesion-free people alarmed at
                    the reported thresholds, beside the reported share, and the comparison with the thresholds set again on
-                   the cooled lesion-free feet
+                   the cooled lesion-free feet; first the territory's share of a foot's cells, the median over the feet
 
 Writes results/conditions.json:
     uv run python -m comparison.conditions
@@ -16,8 +16,11 @@ Writes results/conditions.json:
 import json
 from pathlib import Path
 
+import numpy as np
+
 from comparison import criteria as C
 from data.inaoe import REPORTED
+from layer.cells import inaoe_pairs
 from lesions import conditions as L
 from lesions.build import RISE
 
@@ -55,7 +58,8 @@ def flat_other_foot(reported, folder):
 def cooled_territory(reported, folder):
     free = C.free_units(reported, 'INAOE')
     thresholds = {detector: C.detector_thresholds(free, detector) for detector in C.DETECTORS}
-    out = {}
+    pairs, feet = inaoe_pairs()[0], reported.foot[reported.read == 'free']
+    out = dict(share_of_foot=np.median((L.posterior_tibial(pairs).sum((1, 2)) / pairs['mask'].sum((1, 2)))[feet]))
     for name in L.COOLINGS:
         table = C.tables(folder / f'cooled_{name}')
         cooled = C.free_units(table, 'INAOE')
