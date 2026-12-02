@@ -9,6 +9,7 @@ import pytest
 
 from comparison import criteria as C
 from comparison import located as L
+from data.inaoe import ANGIOSOMES, INAOE_FEET, angiosome_means, load_foot
 
 STORED = json.loads(C.RESULTS.read_text())['C6']['credits']
 FOCAL, KINDS = STORED['focal']['2'], STORED['kinds']['2']
@@ -55,18 +56,41 @@ def test_margin_detectors_are_the_strongest_rules():
 
 
 def test_nominal_credit_radius(focal, monkeypatch):
-    monkeypatch.setattr(L, 'POSSIBLE_PIXEL_MM', [])
-    mine = C.plain(L.credit_radius(*focal))[f'{L.NOMINAL_PIXEL_MM:g} mm']
-    assert C.LOCATED_CM == 2.0 and mine['located_cm'] == 2.0
+    monkeypatch.setattr(L, 'RADII_CM', [2.0])
+    mine = C.plain(L.credit_radius(*focal))['2 cm']
+    assert C.LOCATED_CM == 2.0
     assert mine['two_foot']['all'] == FOCAL['two_foot_rules_located']['all']
     assert mine['one_foot']['all'] == FOCAL['gap']['located']['all']
 
 
-def test_cross_rate_at_the_share(focal, monkeypatch):
-    monkeypatch.setattr(L, 'LOW_SHARES', [])
-    mine = L.cross_rate(*focal)
-    for block, stored in (('two_foot', FOCAL['two_foot_rules_located']['all']), ('one_foot', FOCAL['gap']['located']['all'])):
-        assert np.allclose([mine[block][f'{C.SHARE:g}'][k] for k in GAP], [stored[k] for k in GAP])
+def test_symmetric_people_are_everyone_at_share_zero(focal, monkeypatch):
+    monkeypatch.setattr(L, 'ASYMMETRIC_SHARE', 0.0)
+    mine = C.plain(L.symmetric(*focal))
+    assert mine['people'] == len(focal[0])
+    assert mine['two_foot']['all'] == FOCAL['two_foot_rules_located']['all'] and mine['one_foot']['all'] == FOCAL['gap']['located']['all']
+
+
+def test_matching_rate_locates_as_many_as_the_best_rule(focal):
+    """At the rate the model locates at least as many lesions as the best rule does at SHARE, and one lesion-free person
+    fewer it locates fewer; a rule matches itself at its own rate or below."""
+    free, lesions = focal
+    weights = np.ones(len(lesions))
+    located = lambda share, detector: C.alarms(free, lesions, share, [detector], credit='located')[detector][1].sum()
+    for model, rules in L.BLOCKS.values():
+        best = max(located(C.SHARE, rule) for rule in rules)
+        rate = L.matching_rate(free, lesions, weights, model, rules)
+        assert located(rate, model) >= best > located(rate - 1 / len(free), model)
+        assert L.matching_rate(free, lesions, weights, rules[0], rules[:1]) <= C.SHARE
+
+
+@pytest.mark.parametrize('side', 'RL')
+def test_angiosome_means_are_the_thermogram_means(side):
+    """The database's sheet gives the means of the released temperatures over its released angiosome masks."""
+    sheet = angiosome_means(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc['DM004', side]
+    temp, angiosomes = load_foot(next(INAOE_FEET.glob('*/DM004_M')), 'DM004_M', side)
+    assert temp[temp > 0].mean() == pytest.approx(sheet.foot, abs=1e-6)
+    for name, region in zip(ANGIOSOMES, angiosomes):
+        assert temp[region & (temp > 0)].mean() == pytest.approx(sheet[name], abs=1e-6)
 
 
 def test_own_toe_shares(focal, monkeypatch):

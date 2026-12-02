@@ -7,16 +7,24 @@ located credit (the foot alarms and the detector's peak lies within LOCATED_CM o
                  (the criteria hold it at +2 degC only; the one-foot lead by rise is C6.credits.focal.<rise>.gap)
   by_share       both leads at the lower alarm rates of addendum 10(g) and at SHARE, against the rules set at the share:
                  below SHARE the literal rules keep 2.2 degC and so alarm on more, leaving SHARED_RULES for two feet
-  cross_rate     each model at a lower share against its rules at SHARE, on criteria.comparison's paired resampling
-                 (same persons, seed, draws and rng order), the best rule chosen again on each draw
-  credit_radius  both leads with LOCATED_CM shrunk to 2 cm on INAOE's possible pixel sizes, 1.44-1.61 mm against the
-                 nominal 1.36 mm, so that the credit is 2 cm if the nominal scale is wrong
+  matched_rate   the alarm rate at which each model locates as many lesions as its best rule does at SHARE, with its
+                 interval over criteria.comparison's person resampling, the best rule chosen again on each draw
+  credit_radius  both leads with the peak credited within each of RADII_CM of the lesion's centre. The span holds 2 cm at
+                 any pixel size INAOE's thermograms can have, which its release does not state
+  one_foot_against_two_foot_rules   the one-foot model, which reads one foot alone, against the strongest rule that
+                 reads both, on the same lesions
+  symmetric      both leads without the ASYMMETRIC_SHARE of people whose feet differ most at the six sites on their
+                 lesion-free thermogram, who may hold an unrecorded inflammation: neither their reading nor the lesions
+                 planted into their feet
   toe_share      the two-foot minus the one-foot model at 0.10 and SHARE, with each model's own toe share of the alarms
                  and with both at 0.12 and 0.20
   by_kind        the leads on each lesion kind of the kinds tables, and on the diffuse kind by half-maximum diameter
   on_the_foot    both leads on focal lesions when an alarm anywhere on the foot counts, without location
   margins        each detector's reading as its margin over its threshold in lesion-free interquartile ranges (IQR):
                  lesion-free subjects' sole-wide reading, and +2 degC lesions' reading in their zone, by region
+  territory      across lesion-free people, the rank correlation of each detector's largest reading with the largest
+                 left-right difference of the four angiosomes' mean temperatures, each foot's own mean removed, and the
+                 strongest rule's correlation minus its model's
   tolerant_terms why the tolerant rule reads a +2 degC lesion below its threshold, from its reading split at the cell
                  that sets it
 
@@ -29,15 +37,18 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 
 from comparison import criteria as C
 from comparison.rules import TOLERANCE_CM, reading_region, tolerant_difference
+from data.inaoe import ANGIOSOMES, INAOE_FEET, angiosome_means
 
 RESULTS = Path('results/located.json')
 BLOCKS = {'two_foot': ('final', C.RULES), 'one_foot': ('one_net', C.PLACED_RULES)}
 SHARED_BLOCKS = {'two_foot': ('final', C.SHARED_RULES), 'one_foot': ('one_net', C.PLACED_RULES)}   # below SHARE
 LOW_SHARES = [0.05, 0.10, 0.20]
-NOMINAL_PIXEL_MM, POSSIBLE_PIXEL_MM = 1.36, [1.44, 1.61]
+RADII_CM = [1.0, 2.0, 3.0]
+ASYMMETRIC_SHARE = 0.1
 SECOND_FOOT_SHARES, MATCHED_TOE_SHARES = [0.10, C.SHARE], [0.12, 0.20]
 DIAMETER_BINS_CM = ((1.5, 4), (4, 6), (6, 8))
 MARGIN_DETECTORS = ['tolerant', 'final', 'one_hottest', 'one_net']   # the strongest rule and the model of each block
@@ -79,35 +90,29 @@ def by_share(free, lesions):
     return {f'{share:g}': leads(free, lesions, groups, share, blocks=SHARED_BLOCKS if share < C.SHARE else BLOCKS) for share in [*LOW_SHARES, C.SHARE]}
 
 
-def cross_rate_catch(free, lesions, weights, model, rules, model_share):
-    """Located catch of the model at model_share and of the best rule at SHARE, weighted per lesion."""
-    model_caught = C.alarms(free, lesions, model_share, [model], credit='located')[model][1]
-    rule_caught = C.alarms(free, lesions, C.SHARE, rules, credit='located')
-    best = max(rules, key=lambda r: (rule_caught[r][1] * weights).sum())
-    return (model_caught * weights).sum() / weights.sum(), (rule_caught[best][1] * weights).sum() / weights.sum(), best
+def matching_rate(free, lesions, weights, model, rules):
+    """The smallest alarm rate, in steps of one lesion-free person, at which the model locates as many lesions as the best
+    of `rules` does at SHARE, each lesion counted by its weight."""
+    located = lambda share, detectors: max((C.alarms(free, lesions, share, [d], credit='located')[d][1] * weights).sum() for d in detectors)
+    best = located(C.SHARE, rules)
+    return next(k / len(free) for k in range(1, len(free) + 1) if located(k / len(free), [model]) >= best)
 
 
-def cross_rate_lead(free, lesions, model, rules, share):
-    """The model at share minus its rules at SHARE, with criteria.comparison's paired person resampling."""
+def matched_rate(free, lesions):
+    """matching_rate of each block with the 95 % percentile interval of criteria.comparison's person resampling."""
     persons = free.person.unique()
     free_rows = {p: np.where(free.person.to_numpy() == p)[0] for p in persons}
-    method, best, rule = cross_rate_catch(free, lesions, np.ones(len(lesions)), model, rules, share)
-
-    rng = np.random.default_rng(C.SEED)
-    gap_draws = []
-    for _ in range(C.DRAWS):
-        drawn = rng.choice(persons, len(persons))
-        weights = lesions.person.map(pd.Series(drawn).value_counts()).fillna(0).to_numpy()
-        model_catch, rule_catch, _ = cross_rate_catch(free.iloc[np.concatenate([free_rows[p] for p in drawn])], lesions, weights, model, rules, share)
-        gap_draws.append(model_catch - rule_catch)
-
-    return dict(model_share=share, rule_share=C.SHARE, method=method, best=best, rule=rule, gap=method - best,
-                low=np.percentile(gap_draws, 2.5), high=np.percentile(gap_draws, 97.5))
-
-
-def cross_rate(free, lesions):
-    return {block: {f'{share:g}': cross_rate_lead(free, lesions, model, rules, share) for share in [*LOW_SHARES, C.SHARE]}
-            for block, (model, rules) in BLOCKS.items()}
+    out = {}
+    for block, (model, rules) in BLOCKS.items():
+        rng = np.random.default_rng(C.SEED)
+        rates = []
+        for _ in range(C.DRAWS):
+            drawn = rng.choice(persons, len(persons))
+            weights = lesions.person.map(pd.Series(drawn).value_counts()).fillna(0).to_numpy()
+            rates.append(matching_rate(free.iloc[np.concatenate([free_rows[p] for p in drawn])], lesions, weights, model, rules))
+        out[block] = dict(rate=matching_rate(free, lesions, np.ones(len(lesions)), model, rules),
+                          low=np.percentile(rates, 2.5), high=np.percentile(rates, 97.5))
+    return out
 
 
 def credit_radius(free, lesions):
@@ -115,11 +120,17 @@ def credit_radius(free, lesions):
     module for its comparisons and the nominal 2 cm restored after."""
     nominal_cm = C.LOCATED_CM
     out = {}
-    for pixel_mm in [NOMINAL_PIXEL_MM, *POSSIBLE_PIXEL_MM]:
-        C.LOCATED_CM = nominal_cm * NOMINAL_PIXEL_MM / pixel_mm
-        out[f'{pixel_mm:g} mm'] = dict(located_cm=C.LOCATED_CM) | leads(free, lesions, toe_groups(lesions))
+    for radius_cm in RADII_CM:
+        C.LOCATED_CM = radius_cm
+        out[f'{radius_cm:g} cm'] = leads(free, lesions, toe_groups(lesions))
     C.LOCATED_CM = nominal_cm
     return out
+
+
+def symmetric(free, lesions):
+    asymmetric = free.nlargest(round(ASYMMETRIC_SHARE * len(free)), 'six_site').person
+    kept = [reads[~reads.person.isin(asymmetric)].reset_index(drop=True) for reads in (free, lesions)]
+    return dict(people=len(kept[0])) | leads(*kept, everyone(kept[1]))
 
 
 def toe_share(free, lesions):
@@ -174,6 +185,25 @@ def margins(free, lesions):
             column = next(iter(thresholds))
             out[name]['reading'] = dict(lesion_free=quantiles(free[column]),
                                         regions={g: quantiles(lesions[column].to_numpy()[m]) for g, m in by_region.items()})
+    return out
+
+
+def territory(free):
+    """The margin is the larger of a detector's outputs less its threshold, in degC, so its rank is the detector's largest
+    reading's where it has one output."""
+    means = angiosome_means(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc[free.person.str[:5]]     # the sheet's ids lack the sex suffix
+    contrast = {side: means[side][ANGIOSOMES].sub(means[side].foot, axis=0) for side in 'RL'}
+    difference = (contrast['R'] - contrast['L']).abs().max(axis=1).to_numpy()
+    margins = {name: np.max([free[c].to_numpy() - t for c, t in C.detector_thresholds(free, C.SHARE, name).items()], axis=0) for name in MARGIN_DETECTORS}
+    correlation = lambda name, i: spearmanr(margins[name][i], difference[i])[0]
+
+    rng = np.random.default_rng(C.SEED)
+    people = np.arange(len(free))
+    draws = [rng.integers(0, len(free), len(free)) for _ in range(C.DRAWS)]
+    out = dict(correlation={name: correlation(name, people) for name in MARGIN_DETECTORS})
+    for rule, model in [MARGIN_DETECTORS[:2], MARGIN_DETECTORS[2:]]:
+        gaps = [correlation(rule, i) - correlation(model, i) for i in draws]
+        out[f'{rule} minus {model}'] = dict(gap=correlation(rule, people) - correlation(model, people), low=np.percentile(gaps, 2.5), high=np.percentile(gaps, 97.5))
     return out
 
 
@@ -232,10 +262,12 @@ def located_readouts(directory, kinds_directory):
     kinds = C.tables(kinds_directory)
     free, lesions = C.free_units(focal, 'INAOE'), C.lesion_reads(focal, 'INAOE')
     kinds_free, kinds_lesions = C.free_units(kinds, 'INAOE'), C.lesion_reads(kinds, 'INAOE')
-    return C.plain(dict(by_rise=by_rise(focal, free), by_share=by_share(free, lesions), cross_rate=cross_rate(free, lesions),
-                        credit_radius=credit_radius(free, lesions), toe_share=toe_share(free, lesions),
+    return C.plain(dict(by_rise=by_rise(focal, free), by_share=by_share(free, lesions), matched_rate=matched_rate(free, lesions),
+                        credit_radius=credit_radius(free, lesions), symmetric=symmetric(free, lesions),
+                        one_foot_against_two_foot_rules=C.comparison(free, lesions, lambda f: C.SHARE, everyone(lesions), 'one_net', C.RULES, credit='located')['all'],
+                        toe_share=toe_share(free, lesions),
                         by_kind=by_kind(kinds_free, kinds_lesions), on_the_foot=leads(free, lesions, everyone(lesions), credit='on the foot'),
-                        margins=margins(free, lesions),
+                        margins=margins(free, lesions), territory=territory(free),
                         tolerant_terms=tolerant_terms(tolerant_split(directory, focal, lesions))))
 
 

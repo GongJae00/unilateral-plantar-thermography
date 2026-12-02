@@ -90,6 +90,14 @@ def demographics(xlsx):
     return pd.concat(frames).set_index('subject')
 
 
+def angiosome_means(xlsx):
+    """Per person with diabetes and side ('R', 'L'), the mean temperature of the whole foot and of each angiosome, as the
+    database's sheet gives them (degC)."""
+    sheet = pd.read_excel(xlsx, sheet_name='DM Group', header=None).iloc[2:].dropna(subset=[0]).set_index(0)
+    columns = {'R': range(6, 11), 'L': range(12, 17)}     # General, LCA, LPA, MCA, MPA
+    return pd.concat({side: sheet[list(c)].astype(float).set_axis(['foot', *ANGIOSOMES], axis=1) for side, c in columns.items()}, axis=1)
+
+
 def build(root):
     root = Path(root)
     info = demographics(root / 'Plantar Thermogram Database.xlsx')
