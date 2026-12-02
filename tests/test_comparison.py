@@ -65,9 +65,7 @@ def capture_statistics(dataset, name, stored):
     """Every rule statistic of every read of the capture, lesion-free and lesion, from the cached cells, beside the
     stored rows."""
     folds = frozen_folds()
-    feet = np.sort(stored[stored.dataset == 'INAOE'].foot.unique())   # the INAOE feet rules.table reads, not the cache's files
-    first_reads = [np.load(CACHE / f'INAOE_{f:03d}.npz') for f in feet]
-    atlases = R.population_atlases(np.stack([R.deviation(c['temp'][0], c['mask'][0]) for c in first_reads]), folds[feet])
+    atlases = R.lesion_free_atlases()
     reads = stored[(stored.dataset == dataset) & (stored.name == name)].set_index(KEY)
     mine = []
     for foot in FEET[dataset, name]:

@@ -1,9 +1,12 @@
 """The conditions against the runs that first read them: lesions.conditions rebuilds the mirrored-warmth builds of
 runs/explore_2026-11-30/mirrored_warmth_N298 and the cut builds of runs/explore_2026-11-30/partial_amputation_N302
-identically (rows.csv byte for byte, every cache array with its dtype), and comparison.conditions on those stored builds
-gives mirrored_warmth.json and partial_amputation.json (its hallux and toes entries) value for value, on the stock pair's
-tables those runs read. Share 0 is not compared: it is comparison.criteria.credits on the main tables, the located entry
-of results/alarm.json, and N298 read it on a copy it scored again on cuda. The records hold full-precision floats, so
+identically (rows.csv byte for byte, every cache array with its dtype), and each foot's lesion-free read under a
+cooled territory equals runs/explore_2026-12-01/territory_augmentation_N313's (the same cooling, built there with
+every lesion read). comparison.conditions on the stored mirrored and cut builds gives mirrored_warmth.json and
+partial_amputation.json (its hallux and toes entries) value for value, on the stock pair's tables those runs read,
+whose rules.csv drew the z-score rule's atlas from each build's own feet (before N379).
+Share 0 is not compared: it is comparison.criteria.credits on the main tables, the located entry of
+results/alarm.json, and N298 read it on a copy it scored again on cuda. The records hold full-precision floats, so
 values are compared at 1e-9."""
 import filecmp
 import json
@@ -19,10 +22,11 @@ from lesions import conditions as L
 
 MIRRORED = S.RUNS / 'explore_2026-11-30/mirrored_warmth_N298'
 CUT = S.RUNS / 'explore_2026-11-30/partial_amputation_N302'
+N313 = S.RUNS / 'explore_2026-12-01/territory_augmentation_N313/builds'
+COOLED = {'one_foot': N313 / 'PT_a2', 'both_feet': N313 / 'PT_both_a2'}
 STORED_BUILDS = {f'mirror_{share:g}': MIRRORED / f'mirror_{share:g}' for share in L.MIRROR_SHARES} | \
                 {f'cut_{cut}': CUT / cut for cut in L.CUTS}
 TOLERANCE = 1e-9
-
 
 
 def values(record, prefix=()):
@@ -45,6 +49,25 @@ def test_builds_equal_the_stored_ones(tmp_path):
             assert set(ours) == set(theirs)
             for key in theirs:
                 assert ours[key].dtype == theirs[key].dtype and np.array_equal(ours[key], theirs[key]), (name, cache, key)
+
+
+def test_cooled_builds_equal_the_stored_lesion_free_reads(tmp_path):
+    keys = ['dataset', 'unit', 'name', 'foot', 'read', 'side']
+    for name, sides in L.COOLINGS.items():
+        L.cooled_build(C.TABLES, tmp_path / name, sides)
+        rows = pd.read_csv(tmp_path / name / 'rows.csv', keep_default_na=False, low_memory=False)
+        stored = pd.read_csv(COOLED[name] / 'rows.csv', keep_default_na=False, low_memory=False)
+        stored = stored[stored.read == 'free'].astype({'cache_row': int})
+        assert rows[keys].sort_values('foot').reset_index(drop=True).equals(stored[keys].sort_values('foot').reset_index(drop=True))
+        assert len(list((tmp_path / name / 'cache').glob('*.npz'))) == len(stored)
+        for row in stored.itertuples():
+            ours = np.load(tmp_path / name / 'cache' / f'INAOE_{row.foot:03d}.npz')
+            theirs = np.load(COOLED[name] / 'cache' / f'INAOE_{row.foot:03d}.npz')
+            assert len(ours['temp']) == 1 and all(ours[key].dtype == theirs[key].dtype for key in theirs.files)
+            for key in ['temp', 'mask', 'zone', 'cm']:
+                assert np.array_equal(ours[key][0], theirs[key][row.cache_row]), (name, row.foot, key)
+            for key in ['ref_temp', 'ref_mask']:
+                assert np.array_equal(ours[key][ours['ref'][0]], theirs[key][theirs['ref'][row.cache_row]]), (name, row.foot, key)
 
 
 @pytest.fixture(scope='module')

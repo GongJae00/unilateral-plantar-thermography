@@ -1,13 +1,15 @@
-"""The comparison under the three conditions of lesions/conditions.py, at +2 degC (comparison.criteria.AMPLITUDE) with
+"""The comparison under the conditions of lesions/conditions.py, at +2 degC (comparison.criteria.AMPLITUDE) with
 located credit on INAOE: each detector's catch, and with its person-resampled interval the two-foot model minus the
 strongest two-foot rule, the one-foot model minus the best one-foot rule, and the two-foot model minus the one-foot
-model.
+model; under a cooled territory, which holds no lesion, the lesion-free alarm rate.
 
   mirrored warmth  the stored build (share 0) and each mirrored build, at the stored lesion-free thresholds
   cut feet         each cut build, its thresholds set on the cut lesion-free feet, beside the stored build read on the
                    same lesions (uncut)
   flat other foot  the two-foot mode on the stored build minus the same mode on the flat build, each at its own
                    lesion-free thresholds, on the same lesions: what the mode takes from the other foot's temperatures
+  cooled territory each detector's share of lesion-free people alarmed with the territory cooled on the right foot or on
+                   both, at the stored lesion-free thresholds, beside the stored share
 
 Reads the stored tables and the condition builds and writes results/conditions.json:
     uv run python -m comparison.conditions --tables <stored build> --conditions <dir of lesions.conditions>
@@ -61,11 +63,22 @@ def flat_other_foot(stored, folder, recipes):
     return C.located_gap(free, lesions, 'final', ['flat'])
 
 
+def cooled_territory(stored, folder, recipes):
+    free = C.free_units(stored, 'INAOE')
+    thresholds = {detector: C.detector_thresholds(free, C.SHARE, detector) for detector in C.DETECTORS}
+    out = {}
+    for name in L.COOLINGS:
+        cooled = C.free_units(C.tables(folder / f'cooled_{name}', recipes), 'INAOE')
+        out[name] = {d: dict(stored=C.fires(free, t).mean(), cooled=C.fires(cooled, t).mean()) for d, t in thresholds.items()}
+    return out
+
+
 def conditions(tables, folder, recipes=C.ALARM):
     stored = C.tables(tables, recipes)
     return C.plain({'mirrored warmth': mirrored_warmth(stored, folder, recipes),
                     'cut feet': cut_feet(stored, folder, recipes),
-                    'flat other foot': flat_other_foot(stored, folder, recipes)})
+                    'flat other foot': flat_other_foot(stored, folder, recipes),
+                    'cooled territory': cooled_territory(stored, folder, recipes)})
 
 
 if __name__ == '__main__':

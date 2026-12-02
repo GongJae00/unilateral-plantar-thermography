@@ -83,6 +83,7 @@ TRANSFER_SIZES = [5, 10, 20]
 TRANSFER_DRAWS = 500
 TOE_BUDGET = [0.0, 0.06, 0.09, 0.12, 0.16, 0.20, 0.24, 0.28]   # the toe output's share of the units, for the budget curve
 SHARES = [0.05, 0.067, 0.10, 0.16, 0.20, 0.25, SHARE]    # alarm rates for the lead's dependence on the operating point
+DETECTORS = ['final', 'one_net', *PLACED_RULES, *RULES]   # the model in both modes and every rule, in the records' order
 SHARED_RULES = [r for r in RULES if r not in LITERAL_RULES]   # the rules set at the share, not at 2.2 degC
 # Incident plantar ulcers by site, Ledoux et al. 2013 (J Diabetes Complications 27:621, Table 2; 47 ulcers): hallux 19,
 # lesser toes 5, first head 3, second to fourth heads 5, fifth head 4, lateral midfoot 1, medial midfoot 0, heel 10.
@@ -340,7 +341,6 @@ def credits(table):
     the share of the lesions a detector alarms on whose peak lies within NEAR_CM; and at +AMPLITUDE degC the two-foot
     net minus the one-foot net, and the located catch of the two-foot net minus the best two-foot rule."""
     free = free_units(table, 'INAOE')
-    detectors = ['final', 'one_net', *PLACED_RULES, *RULES]
     out = {}
     for amplitude in sorted(table.amplitude[table.read == 'lesion'].unique()):
         lesions = lesion_reads(table, 'INAOE', amplitude)
@@ -348,10 +348,10 @@ def credits(table):
         groups = zone_groups | {'ulcer sites': ulcer_weights(lesions)}
         entry = dict(lesions=len(lesions), catch={}, gap={}, peak_within={})
         for credit in CREDITS:
-            entry['catch'][credit] = {d: caught.mean() for d, (_, caught) in alarms(free, lesions, SHARE, detectors, credit=credit).items()}
+            entry['catch'][credit] = {d: caught.mean() for d, (_, caught) in alarms(free, lesions, SHARE, DETECTORS, credit=credit).items()}
             entry['gap'][credit] = comparison(free, lesions, lambda f: SHARE, groups, 'one_net', PLACED_RULES, credit=credit)
 
-        for d in detectors:
+        for d in DETECTORS:
             thresholds = detector_thresholds(free, SHARE, d)
             alarmed, distance = credited(lesions, thresholds, 'on the foot'), peak_cm(lesions, thresholds)
             entry['peak_within'][d] = {f'{cm:g} cm': {g: (alarmed & member & (distance <= cm)).sum() / (alarmed & member).sum()
@@ -463,7 +463,7 @@ def criteria(directory, kinds=None, recipes=ALARM):
     curve = catch_by_amplitude(table)
     by_credit = dict(focal=credits(table)) | (dict(kinds=credits(tables(kinds, recipes))) if kinds else {})
     nets = {mode: recipe['nets'] for mode, recipe in recipes.items()}
-    return plain((dict(lesion_kinds=lesion_kinds(kinds, recipes)) if kinds else {}) | dict(nets=nets, alarm_share=SHARE, toe_share=TOE_SHARE, amplitude=AMPLITUDE, C1=placement(directory),
+    return plain((dict(lesion_kinds=lesion_kinds(kinds, recipes)) if kinds else {}) | dict(nets=nets, alarm_share=SHARE, toe_share={net: TOE_SHARE[net] for net in MODE_OF}, amplitude=AMPLITUDE, C1=placement(directory),
                       in_source=in_source(table), C5=carried_over(table), C6=one_foot(table) | dict(credits=by_credit), C4=own_threshold(table),
                       catch_by_amplitude=curve, rises=rises(curve), share_dependence=share_dependence(table), toe_budget=toe_budget(table)))
 

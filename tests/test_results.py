@@ -13,7 +13,7 @@ from alarm import score as S
 from comparison import cameras, conditions, located, mechanisms, references, rivals
 from comparison import criteria as C
 
-CONDITIONS = S.RUNS / 'explore_2026-12-02/conditions_N298_N302'
+CONDITIONS = S.RUNS / 'explore_2026-12-02/conditions_N382'
 MECHANISMS = S.RUNS / 'explore_2026-12-01/mechanism_lesions_N341'
 RIVALS = S.RUNS / 'explore_2026-12-02/rival_scores_N359'
 SECOND_GENERATOR = S.RUNS / 'explore_2026-12-02/second_generator_N360'

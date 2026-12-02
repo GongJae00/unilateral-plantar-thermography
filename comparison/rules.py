@@ -42,9 +42,9 @@ import pandas as pd
 from scipy import ndimage
 
 from data.external import captures
-from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
+from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
 from layer.atlas import cell_points
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, frozen_folds, reading_region, trimmed_outline
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, FROZEN_V2, INAOE_FIT_PIXEL_MM, frozen_folds, reading_region, trimmed_outline
 from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES, foot_frame, peak_distance
 
 RULE_DEGC = 2.2
@@ -275,20 +275,29 @@ def foot_job(item):
     return foot_statistics(np.load(cache / f'{dataset}_{foot:03d}.npz'), reads, sites, atlas).assign(dataset=dataset, foot=foot)
 
 
+def lesion_free_atlases():
+    """The atlases of INAOE's lesion-free feet with diabetes as stored, in the frozen pairs, so that a build that changes
+    a foot, cut or cooled, is read against unchanged people. The nets' population reference (alarm.net) comes from the
+    same pairs but from every foot of the other folds, controls included, over the whole outline and centred on its
+    mean rather than on the reading region's median."""
+    pairs, _ = load(FROZEN_V2)
+    feet = np.flatnonzero(pairs['group'] == 'DM')
+    deviations = np.stack([deviation(pairs['temp'][f], pairs['mask'][f]) for f in feet])
+    return population_atlases(deviations, frozen_folds()[feet])
+
+
 def table(directory, workers):
     """rules.csv of a lesions build: every read's statistics. INAOE feet are read against the atlas of the other folds'
-    lesion-free feet, external captures against all of them. An external capture's sites come from data.external's
-    outline, so a build made on another outline (comparison.criteria.STOCK_TABLES) keeps the rules.csv stored with it."""
+    lesion-free feet, external captures against all of them (lesion_free_atlases). An external capture's sites come
+    from data.external's outline, so a build made on another outline (comparison.criteria.STOCK_TABLES) keeps the
+    rules.csv stored with it."""
     rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False)
     rows = rows[rows.read.isin(['free', 'lesion']) & (rows.cache_row != '')].astype({'cache_row': int, 'foot': int})
     reads = {(d, f): dict(zip(part.cache_row, zip(part.outline, part.target))) for (d, f), part in rows.groupby(['dataset', 'foot'])}
     cache = directory / 'cache'
 
-    folds = frozen_folds()
+    folds, atlases = frozen_folds(), lesion_free_atlases()
     inaoe = sorted(f for d, f in reads if d == 'INAOE')
-    first_reads = [np.load(cache / f'INAOE_{f:03d}.npz') for f in inaoe]
-    deviations = np.stack([deviation(c['temp'][0], c['mask'][0]) for c in first_reads])
-    atlases = population_atlases(deviations, folds[inaoe])
 
     feet = rows[rows.dataset == 'INAOE'].groupby('foot')[['name', 'side']].first()
     jobs = [('INAOE', f, reads['INAOE', f], tuple(feet.loc[f]), atlases[folds[f]], cache) for f in inaoe]

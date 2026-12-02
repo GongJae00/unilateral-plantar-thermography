@@ -43,7 +43,7 @@ At the rule's alarm rate, the two-foot mode locates 0.60 of the +2 °C lesions a
 - **Lesion shape.** The model was trained on round hotspots, and the lead is not specific to them. On a mixture drawn with equal chance from focal lesions, diffuse areas, bands, multiple spots and callus-sized rings (`lesions/build.py --kinds`), the leads at +2 °C are +0.28 [+0.20, +0.37] for the two-foot mode and +0.26 [+0.18, +0.34] for the one-foot mode. The kinds change the shape on the skin, not the heat model beneath it.
 - **Toes.** In the toes the one-foot mode's lead over the foot's maximum temperature is not resolved (+0.05 [−0.05, +0.13]), while the two-foot mode keeps a lead there (+0.13 [+0.09, +0.29]).
 - **Other detectors.** At the same alarm rate, every other detector locates fewer +2 °C lesions than the mode it stands beside. With both feet, untrained filters on the left-right difference and a denoising autoencoder of it trail the two-foot mode by +0.31 to +0.35. With one foot, the closest is a denoising autoencoder trained on lesion-free feet, at 0.40 against 0.53 (+0.12 [+0.06, +0.19]); the one-foot model made linear locates 0.38, untrained filters 0.31 to 0.33, and PatchCore, PaDiM and normative inpainting 0.23 to 0.30. On lesions from a second generator that the model was not trained on, both modes keep a lead of +0.30 over their best rules (`results/rivals.json`, written by `comparison/rivals.py`).
-- **Conditions.** When the other foot is warm at the mirrored site by half the lesion's rise, the two-foot mode still locates 0.51 of the lesions and the best form of the rule 0.08; when both feet carry the same lesion, 0.41 against 0.03, while the one-foot mode, which does not read the other foot, keeps 0.53. On feet with the great toe or all toes removed, each mode leads the rules by +0.21 to +0.27 at +2 °C, against +0.29 to +0.35 on the same lesions read on the whole foot (`results/conditions.json`, written by `comparison/conditions.py`).
+- **Conditions.** When the other foot is warm at the mirrored site by half the lesion's rise, the two-foot mode still locates 0.51 of the lesions and the best form of the rule 0.08; when both feet carry the same lesion, 0.41 against 0.03, while the one-foot mode, which does not read the other foot, keeps 0.53. On feet with the great toe or all toes removed, each mode leads the rules by +0.18 to +0.24 at +2 °C, against +0.29 to +0.35 on the same lesions read on the whole foot. With the posterior tibial territory, about four fifths of the sole, 2 °C colder on both feet, the two-foot mode alarms on 0.52 of lesion-free people and the one-foot mode on 0.64, the per-cell z-score rule on 0.51 and every other rule on at most 0.34, since each of the first three reads a foot centered on itself against lesion-free feet (`results/conditions.json`, written by `comparison/conditions.py`).
 - **Lesion mechanisms.** Lesions drawn by the mechanism that produces them (`lesions/mechanisms.py`, each law with its source in `configs/lesion_mechanisms.json`) show that the lead holds for focal warmth. For pre-ulcerative inflammation, deep tissue injury and open ulcers, each mode leads its best rule by +0.29 to +0.42 at +2 °C, every interval above zero. Infection and osteomyelitis also warm the rest of the foot, and the lead falls to +0.12 to +0.13 and to +0.05. On Charcot feet both modes locate 0.02 of the lesions against 0.05 to 0.06 for the best rules, because each mode reads a foot relative to its own mean, so a warming that raises the whole foot is not in its input (`results/mechanisms.json`, written by `comparison/mechanisms.py`).
 - **Other cameras.** With INAOE's thresholds unchanged, the two-foot mode alarms on 0.08 of the IAC-TecMed captures and 0.24 of the CINVESTAV sessions, against 0.11 and 0.14 for the rule with its matched threshold; the one-foot mode alarms on 0.06 and 0.24, against 0.00 and 0.31 for the foot's maximum temperature (`results/cameras.json` and `C5` in `results/alarm.json`). Neither camera is a held-out test, because training choices were made partly on these alarms.
 
@@ -117,15 +117,15 @@ done
 The reported numbers come from the stored run's folders of the lesion reads `L`, the kinds `K`, the conditions `D`, the mechanisms `M`, the second generator `G` and the rivals' scores `R`, and `tests/test_results.py` checks each record in `results/` against them. The autoencoder's scores on the second generator's lesions are in `$G/rivals`, from `comparison.lesion_free score sd2_f1 --tables $G`.
 
 ```bash
-L=runs/explore_2026-11-11/lesion_v3_reading_peaks
-K=runs/explore_2026-11-12/lesion_kinds_peaks
-D=runs/explore_2026-12-02/conditions_N298_N302
+L=runs/explore_2026-12-02/outline_port_N367/focal
+K=runs/explore_2026-12-02/outline_port_N367/kinds
+D=runs/explore_2026-12-02/conditions_N382
 M=runs/explore_2026-12-01/mechanism_lesions_N341
 G=runs/explore_2026-12-02/second_generator_N360
 R=runs/explore_2026-12-02/rival_scores_N359
 uv run python -m comparison.sessions --tables $L
 uv run python -m comparison.sessions --tables $K
-for T in $L $K $D/* $M $G; do
+for T in $L $K $D/*/ $M $G; do
   uv run python -m comparison.rules --tables $T
   uv run python -m alarm.score --mode two_foot --tables $T
   uv run python -m alarm.score --mode one_foot --tables $T

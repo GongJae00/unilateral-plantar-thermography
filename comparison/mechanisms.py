@@ -15,7 +15,6 @@ from comparison import criteria as C
 from lesions.mechanisms import MECHANISMS
 
 RESULTS = Path('results/mechanisms.json')
-DETECTORS = ['final', 'one_net', *C.PLACED_RULES, *C.RULES]
 
 
 def mechanism_readouts(directory, recipes=C.ALARM):
@@ -23,7 +22,7 @@ def mechanism_readouts(directory, recipes=C.ALARM):
     free, lesions = C.free_units(table, 'INAOE'), C.lesion_reads(table, 'INAOE', C.AMPLITUDE)
     groups = {m: (lesions.mechanism == m).to_numpy() for m in MECHANISMS}
     share = lambda units: C.SHARE
-    caught = C.alarms(free, lesions, C.SHARE, DETECTORS, credit='located')
+    caught = C.alarms(free, lesions, C.SHARE, C.DETECTORS, credit='located')
     return dict(catch={m: {d: float(c[group].mean()) for d, (_, c) in caught.items()} for m, group in groups.items()},
                 two_foot_model_minus_strongest_rule=C.comparison(free, lesions, share, groups, 'final', C.RULES, credit='located'),
                 one_foot_model_minus_best_rule=C.comparison(free, lesions, share, groups, 'one_net', C.PLACED_RULES, credit='located'),
