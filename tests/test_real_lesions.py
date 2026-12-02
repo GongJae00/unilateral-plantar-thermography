@@ -31,7 +31,7 @@ GAP = ['method', 'best', 'gap', 'low', 'high']
 
 @pytest.fixture(scope='module')
 def table():
-    return C.tables(C.TABLES, C.STOCK)
+    return C.tables(C.STOCK_TABLES, C.STOCK)
 
 
 @pytest.fixture(scope='module')
@@ -175,7 +175,7 @@ def test_external_lesion_free_scores(table, recipe):
     cache is scored whole, as it was stored: on cuda a stack of other size can take other kernels."""
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     free = table[(table.dataset == 'IAC') & (table.read == 'free')].set_index(KEY).index
-    mine = S.score(C.TABLES, C.STOCK[recipe], device, {('IAC', f) for f in free.get_level_values('foot')}).set_index(KEY).loc[free]
-    stored = pd.read_csv(C.TABLES / S.table_name(C.STOCK[recipe])).set_index(KEY).loc[free]
+    mine = S.score(C.STOCK_TABLES, C.STOCK[recipe], device, {('IAC', f) for f in free.get_level_values('foot')}).set_index(KEY).loc[free]
+    stored = pd.read_csv(C.STOCK_TABLES / S.table_name(C.STOCK[recipe])).set_index(KEY).loc[free]
     largest = np.abs(mine[['toe', 'body', 'toe_foot', 'body_foot']].to_numpy() - stored[['toe', 'body', 'toe_foot', 'body_foot']].to_numpy()).max()
     assert free.get_level_values('foot').nunique() == 75 and largest <= (1e-4 if device == 'cuda' else 0.01), largest

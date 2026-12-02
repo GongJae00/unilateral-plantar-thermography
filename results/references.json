@@ -65,7 +65,7 @@
   "q3": 1.0929047763347626
  },
  "population largest warm residual": {
-  "median": 2.112126350402832,
+  "median": 2.112126588821411,
   "q1": 1.68171226978302,
   "q3": 2.654078781604767
  },
@@ -85,9 +85,9 @@
   "q3": 1.0376728475093842
  },
  "population rms heel": {
-  "median": 0.7097200155258179,
+  "median": 0.7097199857234955,
   "q1": 0.4725445657968521,
-  "q3": 1.0687532126903534
+  "q3": 1.0687531232833862
  },
  "deviations differ from the other foot by 2.2 degC, share of cells": {
   "median": 0.0,

@@ -19,7 +19,7 @@ TOLERANCE = 1e-9
 
 @pytest.fixture(scope='module')
 def mine():
-    return K.camera_alarms(C.tables(C.TABLES, C.STOCK))
+    return K.camera_alarms(C.tables(C.STOCK_TABLES, C.STOCK))
 
 
 def values(record, prefix=()):

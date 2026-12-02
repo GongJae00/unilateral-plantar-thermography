@@ -33,9 +33,9 @@ def values(record, prefix=()):
 
 def test_builds_equal_the_stored_ones(tmp_path):
     for share in L.MIRROR_SHARES:
-        L.mirrored_build(C.TABLES, tmp_path / f'mirror_{share:g}', share)
+        L.mirrored_build(C.STOCK_TABLES, tmp_path / f'mirror_{share:g}', share)
     for cut in L.CUTS:
-        L.cut_build(C.TABLES, tmp_path / f'cut_{cut}', cut)
+        L.cut_build(C.STOCK_TABLES, tmp_path / f'cut_{cut}', cut)
     for name, stored in STORED_BUILDS.items():
         assert filecmp.cmp(tmp_path / name / 'rows.csv', stored / 'rows.csv', shallow=False), name
         caches = sorted(p.name for p in (stored / 'cache').glob('*.npz'))
@@ -52,7 +52,7 @@ def mine(tmp_path_factory):
     folder = tmp_path_factory.mktemp('conditions')
     for name, stored in STORED_BUILDS.items():
         (folder / name).symlink_to(stored)
-    stored = C.tables(C.TABLES, C.STOCK)
+    stored = C.tables(C.STOCK_TABLES, C.STOCK)
     return C.plain({'mirrored warmth': K.mirrored_warmth(stored, folder, C.STOCK), 'cut feet': K.cut_feet(stored, folder, C.STOCK)})
 
 

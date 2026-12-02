@@ -53,8 +53,10 @@ ALARM = mode_recipes(CONFIG)     # the one net's two modes, whose tables the rep
 STOCK = CONFIG['stock']          # the retired pair of nets, whose tables the explore records before the one net read
 MODE_OF = {'final': 'two_foot', 'one_net': 'one_foot'}   # each mode's detector name in the tables, the stock pair's too
 TOE_SHARE = {net: ALARM[mode]['toe_share'] for net, mode in MODE_OF.items()}   # each mode's toe share of the units
-TABLES = Path(__file__).resolve().parents[1] / 'runs' / 'explore_2026-11-11/lesion_v3_reading_peaks'
-KINDS_TABLES = TABLES.parent.parent / 'explore_2026-11-12/lesion_kinds_peaks'
+RUNS = Path(__file__).resolve().parents[1] / 'runs'
+TABLES = RUNS / 'explore_2026-12-02/outline_port_N367/focal'
+KINDS_TABLES = TABLES.parent / 'kinds'
+STOCK_TABLES = RUNS / 'explore_2026-11-11/lesion_v3_reading_peaks'   # the build on the outline before N364's, whose stock-pair tables the explore records read
 RESULTS = Path('results/alarm.json')
 
 AMPLITUDE = 2.0          # degC, the peak rise the criteria read

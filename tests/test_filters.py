@@ -39,7 +39,7 @@ def stored_scores():
 
 @pytest.fixture(scope='module')
 def official():
-    return C.tables(C.TABLES, C.STOCK)
+    return C.tables(C.STOCK_TABLES, C.STOCK)
 
 
 @pytest.fixture(scope='module')
@@ -62,7 +62,7 @@ def test_filters_are_the_rival_set_of_addendum_11e():
 def test_every_inaoe_foot_has_one_other_foot_and_cell_size(reads):
     """What load_cache and whitened_maps rely on: cache row 0's other foot and the first read's cell size serve every read."""
     for foot in reads:
-        cache = np.load(C.TABLES / 'cache' / f'INAOE_{foot:03d}.npz')
+        cache = np.load(C.STOCK_TABLES / 'cache' / f'INAOE_{foot:03d}.npz')
         assert (cache['ref'] == 0).all() and len(np.unique(cache['cm'], axis=0)) == 1
 
 

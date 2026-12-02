@@ -1,5 +1,5 @@
-"""The sessions of malh12's captures. The set gives no subject, and consecutive captures repeat a foot: 82 captures
-hold 31 sessions. Two consecutive captures (by file name) belong to one session when the layer map of either
+"""The sessions of malh12's captures. The set gives no subject, and consecutive captures repeat a foot: 79 captures
+hold 29 sessions. Two consecutive captures (by file name) belong to one session when the layer map of either
 foot, as deviation from the foot's own mean over the cells both captures cover, correlates at SAME or more. The
 comparison resamples sessions as malh12's persons (comparison/criteria.py).
     PYTHONPATH=. uv run python comparison/sessions.py --tables <lesion tables>     writes <tables>/malh12_sessions.csv

@@ -1,9 +1,9 @@
-"""The comparison stage against its official run on the layer's reading region (2026-11-12) and against lesion_v3, the
-build it came from. The rule statistics read from the cached cells equal the run's rules.csv; read over the region
-lesion_v3 used (every valid cell 2 inside the edge), the statistics it computed equal its stored columns (its build's
-rows.csv, anatomic.csv and one_atlas.csv). The nets' readouts equal the run's stored scores, and the
-criteria print the official numbers with the same seeds. A planted foot with one hot cell pins where each detector
-peaks and how a lesion is credited. The tables are written by
+"""The comparison stage against its stored builds. The rule statistics read from the cached cells equal the reported
+build's rules.csv (comparison.criteria.TABLES); read over the region lesion_v3 used (every valid cell 2 inside the
+edge), INAOE's statistics equal lesion_v3's stored columns (the stored pair's rows.csv beside its anatomic.csv and
+one_atlas.csv; the external outlines have changed since). The retired pair's readouts equal the stored scores of the build it read
+(comparison.criteria.STOCK_TABLES), and the criteria print that build's recorded numbers with the same seeds. A planted
+foot with one hot cell pins where each detector peaks and how a lesion is credited. The tables are written by
     OMP_NUM_THREADS=1 PYTHONPATH=. nice uv run python -m comparison.rules --tables <dir>
     PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir>
 """
@@ -22,7 +22,7 @@ from lesions.placement import peak_distance
 
 
 TABLES = C.TABLES
-LESION_V3 = TABLES.parent / 'lesion_v3'
+LESION_V3 = C.STOCK_TABLES.parent / 'lesion_v3'
 CACHE = TABLES / 'cache'
 FEET = {('INAOE', 'DM004_M'): [96, 97], ('INAOE', 'DM076_M'): [240, 241], ('IAC', 'ADM001_T0'): [0], ('malh12', 'IR000062'): [44]}
 KEY = ['dataset', 'foot', 'cache_row']
@@ -31,8 +31,8 @@ LESION_V3_STATISTICS = [s for s in R.STATISTICS if s not in ('one_hottest', 'one
 CM = np.array([0.25, 0.5])     # (row, col) cell size of the planted foot, unequal so that swapped axes show
 
 
-def reads_table():
-    rows = pd.read_csv(TABLES / 'rows.csv', keep_default_na=False, low_memory=False)
+def reads_table(directory=TABLES):
+    rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False)
     return rows[rows.read.isin(['free', 'lesion']) & (rows.cache_row != '')].astype({'cache_row': int, 'foot': int})
 
 
@@ -45,7 +45,7 @@ def stored():
 @pytest.fixture(scope='module')
 def lab_stored():
     """lesion_v3's rule statistics of every read, over its region (every valid cell 2 inside the edge)."""
-    rows = reads_table()
+    rows = reads_table(C.STOCK_TABLES)
     for path in ['anatomic.csv', 'one_atlas.csv']:
         rows = rows.merge(pd.read_csv(LESION_V3 / path), on=KEY)
     rows[LESION_V3_STATISTICS] = rows[LESION_V3_STATISTICS].apply(pd.to_numeric)
@@ -88,7 +88,7 @@ def test_rules_from_cells(dataset, name, stored):
     assert all(w <= ATOL for w in worst.values()), worst
 
 
-@pytest.mark.parametrize('dataset, name', list(FEET))
+@pytest.mark.parametrize('dataset, name', [key for key in FEET if key[0] == 'INAOE'])
 def test_rules_on_the_lab_region_equal_lesion_v3(dataset, name, lab_stored, monkeypatch):
     monkeypatch.setattr(R, 'reading_region', lambda valid: alarm_region(valid, valid))
     worst = largest_difference(*capture_statistics(dataset, name, lab_stored), LESION_V3_STATISTICS)
@@ -98,7 +98,7 @@ def test_rules_on_the_lab_region_equal_lesion_v3(dataset, name, lab_stored, monk
 def test_rules_and_nets_read_the_same_cells():
     """A lesion with no cell of the reading region in its zone is unreadable to the every-cell rules and to the nets
     alike, two-foot and one-foot, and no other lesion is."""
-    t = C.tables(TABLES, C.STOCK)
+    t = C.tables(C.STOCK_TABLES, C.STOCK)
     lesions = t[t.amplitude.notna()]
     unread = lambda columns: np.isneginf(lesions[columns]).all(axis=1)
     assert (unread(['tolerant']) == unread(['net_toe', 'net_body'])).all()
@@ -108,7 +108,7 @@ def test_rules_and_nets_read_the_same_cells():
 
 def test_lesion_free_units():
     """malh12 is counted by session, each read on its first capture, one person per session; IAC by capture, 19 persons."""
-    t = C.tables(TABLES, C.STOCK)
+    t = C.tables(C.STOCK_TABLES, C.STOCK)
     malh12, iac = C.free_units(t, 'malh12', 'consensus'), C.free_units(t, 'IAC', 'consensus')
     assert (len(malh12), malh12.person.nunique()) == (31, 31)
     assert (len(iac), iac.person.nunique()) == (75, 19)
@@ -116,7 +116,7 @@ def test_lesion_free_units():
 
 @pytest.fixture(scope='module')
 def result():
-    return C.criteria(TABLES, recipes=C.STOCK)
+    return C.criteria(C.STOCK_TABLES, recipes=C.STOCK)
 
 
 def rounded(value):
@@ -242,8 +242,8 @@ def test_net_scores(name):
     resolves differently on the two devices, on at most 3 of the 552 reads and by less than one cell's diagonal."""
     recipe = C.STOCK[name]
     feet = {(dataset, foot) for (dataset, _), numbers in FEET.items() for foot in numbers}
-    mine = S.score(TABLES, recipe, 'cpu', feet).set_index(KEY)
-    stored = pd.read_csv(TABLES / S.table_name(recipe)).set_index(KEY).loc[mine.index]
+    mine = S.score(C.STOCK_TABLES, recipe, 'cpu', feet).set_index(KEY)
+    stored = pd.read_csv(C.STOCK_TABLES / S.table_name(recipe)).set_index(KEY).loc[mine.index]
     assert len(mine) == 4 * 91 + 2 * 94
     for columns, tolerance in [(['toe', 'body', 'toe_foot', 'body_foot'], 0.01), (['toe_peak_cm', 'body_peak_cm'], 0.25)]:
         a, b = mine[columns].to_numpy(), stored[columns].to_numpy()

@@ -22,7 +22,7 @@ TOLERANCE = 1e-9
 
 @pytest.fixture(scope='module')
 def mine():
-    return R.reference_residuals(C.tables(C.TABLES, C.STOCK), C.TABLES)
+    return R.reference_residuals(C.tables(C.STOCK_TABLES, C.STOCK), C.STOCK_TABLES)
 
 
 def test_keys_are_the_stored_ones(mine):

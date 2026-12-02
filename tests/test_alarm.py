@@ -145,12 +145,17 @@ def test_alarm_outputs_equal_lesion_v3(name, inaoe, external):
 def test_live_modes_equal_the_reported_tables(mode):
     """The one net's two modes, scored on the CPU by alarm.score with configs/alarm.json as it stands, against the tables
     the reported results read (comparison.criteria.TABLES), which were scored on cuda with TF32 off, where the CPU-cuda
-    gap is about 1e-5: one INAOE foot, read by its own fold's nets, and one IAC capture, read by all fifteen."""
+    gap is about 1e-5: one INAOE foot, read by its own fold's nets, and one IAC capture, read by all fifteen. Where two
+    cells tie within that gap the peak lands on either (IAC capture 0, read 9: body peak 5.02 cm on cuda, 5.10 on the
+    CPU), so a peak is compared as the located credit it gives."""
     recipe = mode_recipes(CONFIG)[mode]
     key = ['dataset', 'foot', 'cache_row']
     scored = S.score(C.TABLES, recipe, 'cpu', feet={('INAOE', 7), ('IAC', 0)}).set_index(key)
     stored = pd.read_csv(C.TABLES / S.table_name(recipe)).set_index(key).loc[scored.index]
-    np.testing.assert_allclose(scored[S.COLUMNS].to_numpy(float), stored[S.COLUMNS].to_numpy(float), atol=1e-4, equal_nan=True)
+    values = ['toe', 'body', 'toe_foot', 'body_foot']
+    peaks = ['toe_peak_cm', 'body_peak_cm']
+    np.testing.assert_allclose(scored[values].to_numpy(float), stored[values].to_numpy(float), atol=1e-4, equal_nan=True)
+    assert np.array_equal(scored[peaks].to_numpy(float) <= C.LOCATED_CM, stored[peaks].to_numpy(float) <= C.LOCATED_CM)
 
 def test_net_inputs_remove_the_mean_of_each_foot(inaoe, external):
     """The target's plane of every read has zero mean over the target's valid cells."""

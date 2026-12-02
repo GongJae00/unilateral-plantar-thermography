@@ -66,7 +66,7 @@ def stored_scores(row):
 
 @pytest.fixture(scope='module')
 def official():
-    return C.tables(C.TABLES, C.STOCK)
+    return C.tables(C.STOCK_TABLES, C.STOCK)
 
 
 @pytest.fixture(scope='module')
@@ -87,7 +87,7 @@ def test_stored_nets_load_with_exactly_the_modules_parameters(row):
 @pytest.mark.parametrize('row', RECORDS)
 def test_fold_0_scores_equal_the_stored_scores(row, fold_0_reads):
     weights = RECORDS[row][2]
-    ported = F.fold_scores(row, 0, EXPLORE / weights if weights else None, fold_0_reads, C.TABLES)
+    ported = F.fold_scores(row, 0, EXPLORE / weights if weights else None, fold_0_reads, C.STOCK_TABLES)
     merged = ported.merge(stored_scores(row), on=KEY, suffixes=('', '_stored'), validate='one_to_one')
     assert len(merged) == len(ported) == sum(len(rows) for rows in fold_0_reads.values())
     for column in [c for c in ported.columns if c.startswith(row + '_')]:
