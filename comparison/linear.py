@@ -1,9 +1,10 @@
-"""The one-foot model made linear. The recipe, splits, scaling and training draws of the one-foot alarm (configs/alarm.json,
-alarm/train.py) are unchanged; only the reader differs: alarm.net.UNet's topology with the group normalisations and SiLUs
-removed and max pooling replaced by average pooling, so that the output is affine in the six input planes (nearest
-upsampling and the skip concatenations are linear already). Such a product of linear maps has no normalisation to hold
-its gain, and AdamW at the recipe's rate diverged on five of the fifteen fits, so the gradient's global norm is clipped
-at CLIP_NORM before each step.
+"""The model made linear, read with one foot. The recipe, splits, scaling and training draws of the one net
+(configs/alarm.json, alarm/train.py) are unchanged, its zeroing of the other foot on half of each batch included; only
+the reader differs: alarm.net.UNet's topology with the group normalisations and SiLUs removed and max pooling replaced
+by average pooling, so that the output is affine in the eight input planes (nearest upsampling and the skip
+concatenations are linear already). Such a product of linear maps has no normalisation to hold its gain, and AdamW at
+the recipe's rate diverged on five of fifteen such fits, so the gradient's global norm is clipped at CLIP_NORM before
+each step.
 
 The alarm of alarm.score reads the saved nets (the folder `train` wrote, net_fold<fold>_seed<seed>.pt) on the CPU, on
 every lesion-free read and +2 degC lesion read of comparison.criteria.TABLES; the reads are scored as alarm.score scores
@@ -13,7 +14,7 @@ a lesions build, on the cache rows of the paper's comparisons alone.
     PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.linear score --weights <folder> --out <folder>
 
 `score` writes linear_scores.csv, columns linear_toe, linear_body, linear_toe_foot, linear_body_foot,
-linear_toe_peak_cm, linear_body_peak_cm; comparison.lesion_free compare reads it against the one-foot net.
+linear_toe_peak_cm, linear_body_peak_cm; comparison.lesion_free compare reads it against the one-foot mode.
 """
 import argparse
 from multiprocessing import Pool
@@ -37,7 +38,7 @@ from layer.cells import FROZEN_V2, frozen_folds
 
 CLIP_NORM = 1.0
 READ_ARRAYS = ['temp', 'mask', 'zone', 'cm', 'ref']      # the cache's arrays with one entry per read
-RECIPE = C.STOCK['one_foot']
+TRAINED, RECIPE = C.ALARM['two_foot'], C.ALARM['one_foot']     # trained as the one net is, scaled and read in its one-foot mode
 
 
 class LinearUNet(nn.Module):
@@ -70,15 +71,15 @@ def clip_gradient_norm(optimiser, args, kwargs):
     torch.nn.utils.clip_grad_norm_([p for group in optimiser.param_groups for p in group['params']], CLIP_NORM)
 
 
-def train(out, device, recipe=RECIPE, folds=None):
+def train(out, device, recipe=TRAINED, folds=None):
     """The recipe's seed nets of each held-out fold, trained by alarm.train.fit_fold with the linear reader and the
-    clipped gradient norm, both lent to alarm.train for the call, and saved in `out`."""
+    clipped gradient norm, both lent to alarm.train for the call, and saved in `out` with the one-foot mode's scaling."""
     pairs, scale = load(FROZEN_V2)
     fold_of_pair = frozen_folds()
     # the pinned modules take no net argument: alarm.train builds its net by the name UNet, alarm.net.load_nets (read_nets) too
     with mock.patch.object(alarm.train, 'UNet', LinearUNet), register_optimizer_step_pre_hook(clip_gradient_norm):
         for fold in np.unique(fold_of_pair) if folds is None else folds:
-            alarm.train.fit_fold(fold, pairs, scale, fold_of_pair, recipe, {out: recipe}, device)
+            alarm.train.fit_fold(fold, pairs, scale, fold_of_pair, recipe, {out: RECIPE}, device)
 
 
 def read_nets(weights):

@@ -15,7 +15,7 @@ from comparison import criteria as C
 
 CONDITIONS = S.RUNS / 'explore_2026-12-02/conditions_N382'
 MECHANISMS = S.RUNS / 'explore_2026-12-01/mechanism_lesions_N341'
-RIVALS = S.RUNS / 'explore_2026-12-02/rival_scores_N359'
+RIVALS = S.RUNS / 'explore_2026-12-02/linear_one_net_N373/scores'
 SECOND_GENERATOR = S.RUNS / 'explore_2026-12-02/second_generator_N360'
 TOLERANCE = 1e-9
 RECORDS = {'alarm': lambda: C.criteria(C.TABLES, C.KINDS_TABLES),
