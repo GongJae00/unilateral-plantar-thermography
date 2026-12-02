@@ -11,10 +11,10 @@ both (malh12 IR100001, IR100066).
 Where the edge sits is then read from the thermal image (foot_outline), since the visual-image outline lies 1-2 pixels
 off by parallax and the segmenter, working at 256 px, smooths the toes. A camera blurs the step from skin to ground into
 a ramp, and the step lies where the ramp crosses half way between the skin a few millimetres inside and the ground a few
-millimetres outside, both taken locally. Within BAND_MM of the edge, a pixel is foot when it lies on the skin's side of
-that half level and not past the skin level itself, since a heel support warmer than the sole is another object. Where
-the two levels are close (a leg or the other foot touching, a toe as cold as the floor) the image has no edge and the
-pixels both outlines call foot stand. Toes and their gaps are narrower than the millimetres the levels are averaged
+millimetres outside, both taken locally. Within EDGE_SEARCH_MM of the edge, a pixel is foot when it lies on the skin's
+side of that half level and not past the skin level itself, since a heel support warmer than the sole is another object.
+Where the two levels are close (a leg or the other foot touching, a toe as cold as the floor) the image has no edge and
+the pixels both outlines call foot stand. Toes and their gaps are narrower than the millimetres the levels are averaged
 over, so in the toe end, which starts from either outline, the edge is the ridge of the temperature gradient between
 sure foot and sure ground (a marker watershed); for a blurred step that ridge is the ramp's midpoint, the half level
 again. The consensus outline is the result: the connected region holding the deep sole, its interior holes filled.
@@ -49,9 +49,10 @@ MALH12_PIXEL_MM = 280 / 240
 MIN_DICE = 0.90        # below it the dataset outline and the segmenter disagree about the foot itself, not its rim
 MIN_TOE_DICE = 0.80    # the same within the toe end, set by eye on the outlines of the feet below it, not on any score
 
-BAND_MM = 4.0          # how far the edge may move from the pixels both outlines call foot
+EDGE_SEARCH_MM = 4.0   # how far the edge may move from the pixels both outlines call foot
 LEVEL_MM = (3.0, 7.0)  # skin and ground are sampled this far inside and outside the outline
 LEVEL_SIGMA_MM = 6.0   # the local average over which each level is taken
+MIN_SAMPLE_SHARE = 0.05  # the share of a level's local average that sampled pixels must fill
 MIN_CONTRAST_C = 1.5   # below this skin-ground difference, either sign, the image has no edge to follow
 SKIN_TOLERANCE_C = 0.5 # how far past the skin level a pixel may read before it is another warm object
 CORE_MM = 10.0         # the deep sole, which every outline keeps
@@ -97,7 +98,7 @@ def segmenter_foot(given, other_given, segmented):
 
 def toe_end(foot, pixel_mm):
     """The pixels ahead of the line that cuts off the front TOE_END of the foot's length along its long axis, and the
-    band within the foot's width across that axis (BAND_MM either side), past which toes never reach sideways; in
+    band within the foot's width across that axis (EDGE_SEARCH_MM either side), past which toes never reach sideways; in
     left-foot geometry the toes point to row 0."""
     points = np.argwhere(foot).astype(float)
     centre = points.mean(0)
@@ -105,14 +106,13 @@ def toe_end(foot, pixel_mm):
     axis = axis if axis[0] < 0 else -axis
     across_axis = np.array([-axis[1], axis[0]])
 
-    reach, breadth = (points - centre) @ axis, (points - centre) @ across_axis
     grid = np.indices(foot.shape).reshape(2, -1).T - centre
-    along, across = grid @ axis, grid @ across_axis
-
-    front = along >= reach.max() - TOE_END * (reach.max() - reach.min())
-    margin = BAND_MM / pixel_mm
-    within_width = (across >= breadth.min() - margin) & (across <= breadth.max() + margin)
-    return front.reshape(foot.shape), within_width.reshape(foot.shape)
+    along, across = (grid @ axis).reshape(foot.shape), (grid @ across_axis).reshape(foot.shape)
+    tip, heel = along[foot].max(), along[foot].min()
+    front = along >= tip - TOE_END * (tip - heel)
+    margin = EDGE_SEARCH_MM / pixel_mm
+    within_width = (across >= across[foot].min() - margin) & (across <= across[foot].max() + margin)
+    return front, within_width
 
 
 def local_mean(temp, sample, sigma):
@@ -133,31 +133,29 @@ def edge_outline(temp, foot, trusted, others, pixel_mm):
     sigma = LEVEL_SIGMA_MM / pixel_mm
     skin, skin_weight = local_mean(temp, skin_sample, sigma)
     ground, ground_weight = local_mean(temp, ground_sample, sigma)
-    contrast = np.where((skin_weight > 0.05) & (ground_weight > 0.05), skin - ground, 0.0)
+    contrast = np.where((skin_weight > MIN_SAMPLE_SHARE) & (ground_weight > MIN_SAMPLE_SHARE), skin - ground, 0.0)
     half = (skin + ground) / 2
 
-    reach = foot | (away <= BAND_MM)
-    has_edge = np.abs(contrast) >= MIN_CONTRAST_C          # a foot colder than its floor has an edge too
-    on_ramp = (temp - half) * np.sign(contrast) >= 0
-    past_skin = (temp - skin) * np.sign(contrast) > SKIN_TOLERANCE_C
+    reach = foot | (away <= EDGE_SEARCH_MM)
+    has_edge = np.abs(contrast) >= MIN_CONTRAST_C
+    toward_skin = np.sign(contrast)                        # a foot colder than its floor has an edge too
+    on_ramp = (temp - half) * toward_skin >= 0
+    past_skin = (temp - skin) * toward_skin > SKIN_TOLERANCE_C
     candidate = reach & np.where(has_edge, on_ramp & (foot | ~past_skin), trusted)
-    candidate |= trusted_depth > BAND_MM                   # the interior is not re-decided: a cold ulcer bed stays foot
-    components, _ = ndimage.label(candidate)
-    kept = np.isin(components, np.unique(components[(trusted_depth > CORE_MM) & (components > 0)]))
-    return ndimage.binary_fill_holes(kept)
+    return candidate | (trusted_depth > EDGE_SEARCH_MM)    # the interior is not re-decided: a cold ulcer bed stays foot
 
 
 def ridge_outline(temp, start, trusted, others, region, pixel_mm):
     """Within region, the foot as the watershed basin of the temperature gradient flooded from sure foot (the trusted
-    interior) against sure ground (beyond BAND_MM of the start outline, and the other foot). A piece outside the trusted
-    outline that the flood carried right up to sure ground met no ridge on its way: it is a warm object touching the
-    toes, not a toe, and is dropped. The basin may cut no deeper than PARALLAX_MM into the trusted outline: cold toes
-    make the sole's own edge with them steeper than their edge with the floor, and the ridge would follow the sole's
-    edge and cut the toes."""
+    interior) against sure ground (beyond EDGE_SEARCH_MM of the start outline, and the other foot). A piece outside the
+    trusted outline that the flood carried right up to sure ground met no ridge on its way: it is a warm object touching
+    the toes, not a toe, and is dropped. The basin may cut no deeper than PARALLAX_MM into the trusted outline: cold
+    toes make the sole's own edge with them steeper than their edge with the floor, and the ridge would follow the
+    sole's edge and cut the toes."""
     trusted_depth = ndimage.distance_transform_edt(trusted) * pixel_mm
-    sure_foot = trusted_depth > BAND_MM
-    sure_ground = (ndimage.distance_transform_edt(~start) * pixel_mm > BAND_MM) | others
-    gradient = ndimage.gaussian_gradient_magnitude(temp.astype(float), GRADIENT_SIGMA_MM / pixel_mm)
+    sure_foot = trusted_depth > EDGE_SEARCH_MM
+    sure_ground = (ndimage.distance_transform_edt(~start) * pixel_mm > EDGE_SEARCH_MM) | others
+    gradient = ndimage.gaussian_gradient_magnitude(temp, GRADIENT_SIGMA_MM / pixel_mm)
     basin = watershed(gradient, np.where(sure_foot, 2, np.where(sure_ground, 1, 0))) == 2
     pieces, _ = ndimage.label(basin & ~trusted & region)
     unbounded = np.unique(pieces[basin & ndimage.binary_dilation(sure_ground)])
@@ -195,7 +193,7 @@ def consensus_capture(dataset, name, person, temp, image_left, image_right, pixe
     agreement = min(dice(given[side], segmenter[side]) for side in 'LR')
     toe_agreement = min(toe_dice(given[side], segmenter[side], pixel_mm) for side in 'LR')
 
-    other_foot = {side: (given[other] & segmenter[other])[:, ::-1] for side, other in [('L', 'R'), ('R', 'L')]}
+    other_foot = dict(L=(given['R'] & segmenter['R'])[:, ::-1], R=(given['L'] & segmenter['L'])[:, ::-1])
     outlines = {side: foot_outline(temps[side], given[side], segmenter[side], other_foot[side], pixel_mm) for side in 'LR'}
     return dict(dataset=dataset, name=name, person=person, pixel_mm=pixel_mm, agreement=agreement, toe_agreement=toe_agreement,
                 kept=agreement >= MIN_DICE and toe_agreement >= MIN_TOE_DICE,
