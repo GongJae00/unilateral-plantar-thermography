@@ -44,14 +44,14 @@ def sources():
     def people(group):
         age = group.age.astype(float)
         return [len(group), (group.sex == 'F').sum(), f'{age.mean():.1f} ({age.std():.1f})']
+    none = r'\multicolumn{1}{c}{---}'
     groups = [
-        [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'With diabetes', *people(with_diabetes), captures['INAOE']['used'], taken['INAOE']],
-        ['', '', 'Without diabetes', *people(without_diabetes), len(without_diabetes), len(without_diabetes)],
-        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'Without diabetes', CAMERAS['IAC consensus']['persons'], '---', '---',
-         captures['IAC']['used'], taken['IAC']],
-        ['CINVESTAV', 'Fluke Ti32', 'Not stated', '---', '---', '---', captures['CINVESTAV']['used'], taken['CINVESTAV']]]
+        [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'Yes', *people(with_diabetes), captures['INAOE']['used'], taken['INAOE']],
+        ['', '', 'No', *people(without_diabetes), len(without_diabetes), len(without_diabetes)],
+        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'No', CAMERAS['IAC consensus']['persons'], none, none, captures['IAC']['used'], taken['IAC']],
+        ['CINVESTAV', 'Fluke Ti32', 'Not stated', none, none, none, captures['CINVESTAV']['used'], taken['CINVESTAV']]]
     rows = [r' & & & \multicolumn{3}{c}{People} & \multicolumn{2}{c}{Thermograms} \\', r'\cmidrule(lr){4-6}\cmidrule(l){7-8}',
-            r'Source & Camera & Group & Number & Women & Age, y & Used & Taken \\', r'\midrule',
+            r'Source & Camera & Diabetes & Number & Women & Age, y & Used & Taken \\', r'\midrule',
             *(' & '.join(map(str, group)) + r' \\' for group in groups)]
     note = latex(
         'Age as mean (SD). INAOE, the INAOE plantar thermogram database, one thermogram of both feet per person at 1 m. '
@@ -63,7 +63,8 @@ def sources():
         f"outline and a thermal one that disagreed about the foot. Planted lesions: {LESION_CONFIG['lesions_per_zone']} in each of the nine plantar zones "
         f"of each of the {ALARM['feet']} feet of the INAOE people with diabetes, {ALARM['lesions_per_rise']:,} at each peak rise of "
         f"{', '.join(rises[:-1])} and {rises[-1]} °C, with diameters from {min(diameters):g} to {max(diameters):g} cm by zone.")
-    return table('Data Sources.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}lllrrlrr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'])
+    return table('Data Sources.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}lllrrlrr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'],
+                 size=r'\small\setlength{\tabcolsep}{4pt}')
 
 
 def procedure():
