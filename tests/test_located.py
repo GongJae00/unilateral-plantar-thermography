@@ -1,12 +1,15 @@
 """The located readouts against the criteria's own +2 degC block (results/alarm.json C6.credits): at the criteria's
 share, rise, radius and toe shares, each readout of comparison.located is the stored lead, the cross-rate resampling
 included; a detector's margin over its threshold is non-negative exactly where criteria.alarms fires; and the
-tolerant rule's reading at the cell that sets it is the stored reading, with a tolerance that never adds warmth."""
+tolerant rule's reading at the cell that sets it is the stored reading, with a tolerance that never adds warmth. The
+size of the reading region and the rise a 2 degC lesion reads as the rule's one-cell difference are those of the runs that
+first read them (runs/explore_2026-12-02/reading_region_N383, runs/explore_2026-12-01/roi_units_N318c)."""
 import json
 
 import numpy as np
 import pytest
 
+from alarm.score import RUNS
 from comparison import criteria as C
 from comparison import located as L
 from data.inaoe import ANGIOSOMES, INAOE_FEET, angiosome_means, load_foot
@@ -128,3 +131,23 @@ def test_tolerant_split_reads_the_stored_reading(focal_table, focal):
     terms = L.tolerant_split(C.TABLES, focal_table, four_feet)
     assert np.allclose(terms.reading, four_feet.sort_values('foot', kind='stable').tolerant)
     assert (terms.tolerance[np.isfinite(terms.reading)] <= 1e-9).all()   # the other foot's warmest cell within reach is no cooler than its own
+
+
+def test_reading_region_is_the_first_runs(focal_table):
+    log = (RUNS / 'explore_2026-12-02/reading_region_N383/read.log').read_text()
+    kept = float(log.split('== current: cells kept (all, toe rows, below) [')[1].split()[0])
+    assert round(L.region_share(focal_table, C.TABLES), 3) == kept
+
+
+def test_peak_difference_is_the_first_runs():
+    """The record's median over every +2 degC lesion (tests/test_results.py holds the record to its module)."""
+    first = json.loads((RUNS / 'explore_2026-12-01/roi_units_N318c/roi_units.json').read_text())['by_rise']['2']['peak_difference_median_25_75'][0]
+    assert json.loads(L.RESULTS.read_text())['tolerant_terms']['medians']['all']['peak_difference'] == pytest.approx(first, abs=1e-9)
+
+
+def test_model_alone_is_the_lesions_both_readings_add(focal):
+    """The lesions that, of MARGIN_DETECTORS, exactly the model's two readings locate."""
+    free, lesions = focal
+    located = np.stack([C.alarms(free, lesions, C.SHARE, [d], credit='located')[d][1] for d in L.MARGIN_DETECTORS], 1)
+    pattern = [d in C.MODE_OF for d in L.MARGIN_DETECTORS]
+    assert L.model_alone(free, lesions) == (located == pattern).all(1).mean()

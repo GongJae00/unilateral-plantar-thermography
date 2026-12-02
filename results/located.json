@@ -812,6 +812,9 @@
    }
   }
  },
+ "reading_region": 0.7220419640925806,
+ "model_alone": 0.22928051001821492,
+ "one_foot_alarm_per_foot": 0.1885245901639344,
  "one_foot_against_two_foot_rules": {
   "method": 0.5270947176684881,
   "best": 0.2978142076502732,
@@ -1483,7 +1486,8 @@
     "tolerance": -0.20820331573486328,
     "offset": 0.1991434097290039,
     "largest_lift": 1.9523992538452148,
-    "without_lesion": 0.21375274658203125
+    "without_lesion": 0.21375274658203125,
+    "peak_difference": 1.8385686874389648
    },
    "toes": {
     "reading": 1.2716331481933594,
@@ -1492,7 +1496,8 @@
     "tolerance": -0.25127410888671875,
     "offset": 0.11939716339111328,
     "largest_lift": 1.9356117248535156,
-    "without_lesion": 0.030008316040039062
+    "without_lesion": 0.030008316040039062,
+    "peak_difference": 1.8339109420776367
    },
    "heads": {
     "reading": 1.499373435974121,
@@ -1501,7 +1506,8 @@
     "tolerance": -0.18687820434570312,
     "offset": 0.21167564392089844,
     "largest_lift": 1.9379768371582031,
-    "without_lesion": 0.25984764099121094
+    "without_lesion": 0.25984764099121094,
+    "peak_difference": 1.834451675415039
    },
    "midfoot": {
     "reading": 1.4360065460205078,
@@ -1510,7 +1516,8 @@
     "tolerance": -0.22562694549560547,
     "offset": 0.25865936279296875,
     "largest_lift": 1.9742794036865234,
-    "without_lesion": 0.23281097412109375
+    "without_lesion": 0.23281097412109375,
+    "peak_difference": 1.8299446105957031
    },
    "heel": {
     "reading": 1.4995622634887695,
@@ -1519,7 +1526,8 @@
     "tolerance": -0.20272159576416016,
     "offset": 0.25099754333496094,
     "largest_lift": 1.9778938293457031,
-    "without_lesion": 0.26082611083984375
+    "without_lesion": 0.26082611083984375,
+    "peak_difference": 1.872079849243164
    }
   },
   "means": {

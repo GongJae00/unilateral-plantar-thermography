@@ -158,16 +158,18 @@ def test_live_modes_equal_the_reported_tables(mode):
     assert np.array_equal(scored[peaks].to_numpy(float) <= C.LOCATED_CM, stored[peaks].to_numpy(float) <= C.LOCATED_CM)
 
 def test_net_inputs_remove_the_mean_of_each_foot(inaoe, external):
-    """The target's plane of every read has zero mean over the target's valid cells."""
+    """The target's plane of every read has zero mean over the target's valid cells, so warming the whole sole by the same
+    amount leaves the model's inputs as they were."""
     reads = [(temp, mask, ref_temp, ref_mask, cell_cm) for temp, mask, ref_temp, ref_mask, cell_cm, _ in inaoe.values()]
     reads += [(temp, mask, ref_temp, ref_mask, cell_cm) for _, temp, mask, _, ref_temp, ref_mask, cell_cm in external.values()]
     tensor = lambda v: torch.tensor(np.asarray(v, np.float32))
     for temp, mask, ref_temp, ref_mask, cell_cm in reads:
         n = len(temp)
-        planes = net_inputs(tensor(temp), tensor(mask).bool(), tensor(np.repeat(ref_temp[None], n, 0)), tensor(np.repeat(ref_mask[None], n, 0)).bool(),
-                            tensor(np.full(n, cell_cm[0])), tensor(np.full(n, cell_cm[1])))
+        planes, warmed = [net_inputs(tensor(t), tensor(mask).bool(), tensor(np.repeat(ref_temp[None], n, 0)), tensor(np.repeat(ref_mask[None], n, 0)).bool(),
+                                     tensor(np.full(n, cell_cm[0])), tensor(np.full(n, cell_cm[1]))) for t in (temp, temp + 2 * mask)]
         deviation_mean = (planes[:, 0] * planes[:, 1]).sum((-2, -1)) / planes[:, 1].sum((-2, -1))
         assert deviation_mean.abs().max() < 1e-4
+        assert (warmed - planes).abs().max() < 1e-4
 
 
 # sha256 of fold 0, seed 0's three CPU steps of the alarm, read in its two modes, and under each recipe of the stock pair,

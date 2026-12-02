@@ -179,13 +179,14 @@ def transfer(free, inaoe_free, thresholds, size, draws=TRANSFER_DRAWS, seed=SEED
     the site enters."""
     rng = np.random.default_rng(seed)
     inaoe_median = {c: np.median(inaoe_free[c]) for th in thresholds.values() for c in th}
+    largest = {c: free[c].to_numpy() for c in inaoe_median}
     realised = {d: [] for d in thresholds}
     for _ in range(draws):
         pick = rng.choice(len(free), size, replace=False)
         rest = np.setdiff1d(np.arange(len(free)), pick)
         for d, th in thresholds.items():
-            shifted = {c: t + np.median(free[c].to_numpy()[pick]) - inaoe_median[c] for c, t in th.items()}
-            realised[d].append(fires(free.iloc[rest], shifted).mean())
+            shifted = {c: t + np.median(largest[c][pick]) - inaoe_median[c] for c, t in th.items()}
+            realised[d].append(np.logical_or.reduce([largest[c][rest] >= t for c, t in shifted.items()]).mean())
     return {d: np.array(v) for d, v in realised.items()}
 
 

@@ -41,6 +41,7 @@ At the rule's alarm rate, the two-foot mode locates 0.60 of the +2 °C lesions a
 
 - **Second foot.** Reading the other foot adds 0.07 [+0.02, +0.11] to the share of +2 °C lesions located, a small part of either mode's lead over the rules. The increment comes from the other foot's temperatures: with them replaced by their mean over the other foot's outline, the two-foot mode locates 0.52 instead of 0.60 (+0.08 [+0.04, +0.14]).
 - **Lesion shape.** The model was trained on round hotspots, and the lead is not specific to them. On a mixture drawn with equal chance from focal lesions, diffuse areas, bands, multiple spots and callus-sized rings (`lesions/build.py --kinds`), the leads at +2 °C are +0.28 [+0.20, +0.37] for the two-foot mode and +0.26 [+0.18, +0.34] for the one-foot mode. The kinds change the shape on the skin, not the heat model beneath it.
+- **Wide warming.** The model reads a spot against the ring of skin about 2 cm around it, so a uniform warm disc lifts the output at its center most at 2 cm across, about a sixth as much at 6 cm and almost not at 8 cm (`results/extent.json`, written by `comparison/extent.py`). Warming of the whole sole is removed with the foot's mean.
 - **Toes.** In the toes the one-foot mode's lead over the foot's maximum temperature is not resolved (+0.05 [−0.05, +0.13]), while the two-foot mode keeps a lead there (+0.13 [+0.09, +0.29]).
 - **Other detectors.** At the same alarm rate, every other detector locates fewer +2 °C lesions than the mode it stands beside. With both feet, untrained filters on the left-right difference and a denoising autoencoder of it trail the two-foot mode by +0.31 to +0.35. With one foot, the closest is a denoising autoencoder trained on lesion-free feet, at 0.40 against 0.53 (+0.12 [+0.06, +0.19]); the model made linear locates 0.37, untrained filters 0.31 to 0.33, and PatchCore, PaDiM and normative inpainting 0.23 to 0.30. On lesions from a second generator that the model was not trained on, both modes keep a lead of +0.30 over their best rules (`results/rivals.json`, written by `comparison/rivals.py`).
 - **Conditions.** When the other foot is warm at the mirrored site by half the lesion's rise, the two-foot mode still locates 0.51 of the lesions and the best form of the rule 0.08; when both feet carry the same lesion, 0.41 against 0.03, while the one-foot mode, which does not read the other foot, keeps 0.53. On feet with the great toe or all toes removed, each mode leads the rules by +0.18 to +0.24 at +2 °C, against +0.29 to +0.35 on the same lesions read on the whole foot. With the posterior tibial territory, about four fifths of the sole, 2 °C colder on both feet, the two-foot mode alarms on 0.52 of lesion-free people and the one-foot mode on 0.64, the per-cell z-score rule on 0.51 and every other rule on at most 0.34, since each of the first three reads a foot centered on itself against lesion-free feet (`results/conditions.json`, written by `comparison/conditions.py`).
@@ -67,7 +68,7 @@ The folders follow the computation in order, and every command runs from the rep
 | `layer/` | Trimmed outline, atlas fit, cells, pixel weights and the reading region |
 | `lesions/` | Bioheat hotspot profiles, placement by anatomy, the lesion field and reads, a second generator, lesions by mechanism, the conditions |
 | `alarm/` | The model, its training and scoring in both modes, and the toe and sole thresholds |
-| `comparison/` | The rules, the criteria and located readouts, the rival detectors, the other cameras, the conditions, the mechanisms |
+| `comparison/` | The rules, the criteria and located readouts, the rival detectors, the other cameras, the conditions, the mechanisms, the widest warming the model reads |
 | `configs/` | The model's recipe and modes, the lesion law, the lesion kinds and mechanisms, the rival detectors |
 | `results/` | The numbers each comparison module writes |
 | `figures/` | Figures drawn from `results/alarm.json` |
@@ -134,12 +135,15 @@ uv run python -m comparison.criteria --tables $L --kinds $K
 uv run python -m comparison.located --tables $L --kinds $K
 uv run python -m comparison.cameras --tables $L
 uv run python -m comparison.references --tables $L
+uv run python -m comparison.extent
 uv run python -m comparison.conditions --tables $L --conditions $D
 uv run python -m comparison.mechanisms --tables $M
 uv run python -m comparison.rivals --scores $R --second-generator $G
 uv run python -m figures.alarm_figures
 uv run pytest
 ```
+
+Two statements of the paper rest on development runs whose weights this code does not rebuild: the lead of a recipe chosen without the lesion kind it is read on, and the loss when the model trains on half of the people.
 
 The `records/standup_*` files hold the specifications of two earlier studies on the thermograms of the STANDUP database, which carry no lesion labels, together with the protocol, review sets and quality check of the foot masks drawn for them. The code and results of those studies, and of the detectors the real-lesion protocol names, are in this repository's history at commit `796607c`.
 
