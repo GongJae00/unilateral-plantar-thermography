@@ -1,5 +1,5 @@
 """Four conditions the planted lesions are read under, each a build derived from the reported lesions build that keeps INAOE's
-lesion-free reads and, but for the cooled territory, its lesion reads at RISE.
+lesion-free reads and its lesion reads at RISE.
 
   mirrored warmth  the other foot warm at the lesion's mirrored site, as when pre-ulcerative warming is bilateral or the
                    other foot is inflamed at the same site. The other foot's read gains mirror_share times the lesion's
@@ -14,11 +14,12 @@ lesion-free reads and, but for the cooled territory, its lesion reads at RISE.
                    that pattern.
   cooled territory the posterior tibial territory (the medial calcaneal and both plantar angiosomes, INAOE's own
                    masks of the foot: about four fifths of the sole, all but the lateral heel) cooled by COOLING_DEGC
-                   on average on the right foot or on both, as in peripheral arterial disease; lesion-free reads only,
-                   each foot's other-foot plane being its partner's read, cooled with it.
+                   on average on the right foot or on both, as in peripheral arterial disease, each foot's other-foot
+                   plane being its partner's read, cooled with it. A lesion keeps its rise over the skin around it, though
+                   a foot short of blood may warm less when it is inflamed.
 
-The lesion-free reads keep their thresholds under mirrored warmth and a cooled territory; cut feet and the flat other
-foot set theirs on their own lesion-free feet. The builds are written by
+Mirrored warmth leaves the lesion-free reads, and so the thresholds, as they were; the other conditions set theirs on their
+own lesion-free feet. The builds are written by
 
     uv run python -m lesions.conditions --out <dir> [--source <lesions build>]
 
@@ -118,20 +119,21 @@ def cooling_field(valid, territory, cm):
 
 
 def cooled_build(source, folder, sides):
-    """The lesion-free reads with the cooling field on the feet of the given sides, each foot's other-foot plane being
-    its partner's read with the partner's field. The fields are drawn on the stored pairs, whose outlines and cell sizes
-    are the stored lesion-free reads'."""
-    rows = stored_rows(source).query("read == 'free'")
+    """The reads with the cooling field on the feet of the given sides, each foot's other-foot plane being its partner's
+    lesion-free read with the partner's field. The fields are drawn on the stored pairs, whose outlines and cell sizes are
+    the stored lesion-free reads'."""
+    rows = stored_rows(source)
+    free = rows[rows.read == 'free']
     pairs, scale = inaoe_pairs()
     territory = pairs['angio'][:, [ANGIOSOMES.index(a) for a in POSTERIOR_TIBIAL]].any(1) & pairs['mask']
-    fields = {foot: cooling_field(pairs['mask'][foot], territory[foot], scale[foot]) for foot in rows.foot[rows.side.isin(sides)]}
+    fields = {foot: cooling_field(pairs['mask'][foot], territory[foot], scale[foot]) for foot in free.foot[free.side.isin(sides)]}
     partner = {}
-    for foot, other in rows.groupby('unit').foot.agg(list):   # a person's two lesion-free feet
+    for foot, other in free.groupby('unit').foot.agg(list):
         partner[foot], partner[other] = other, foot
 
     def arrays(stored, old, foot):
         other = stored['ref'][old[:1]]
-        return dict(temp=(stored['temp'][old] + fields.get(foot, 0)).astype(np.float32), ref=np.zeros(len(old), int),
+        return dict(temp=(stored['temp'][old] + stored['mask'][old] * fields.get(foot, 0)).astype(np.float32), ref=np.zeros(len(old), int),
                     ref_temp=(stored['ref_temp'][other] + fields.get(partner[foot], 0)).astype(np.float32),
                     ref_mask=stored['ref_mask'][other])
     derived_build(source, folder, rows, arrays)

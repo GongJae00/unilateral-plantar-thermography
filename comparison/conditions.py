@@ -1,14 +1,14 @@
 """The comparison under the conditions of lesions/conditions.py, on INAOE at RISE: each detector's located share, both
-leads and the model with both feet minus the model with one; under a cooled territory, which holds no lesion, the
-lesion-free alarm rate.
+leads and the model with both feet minus the model with one.
 
   mirrored warmth  the reported build (share 0) and each mirrored build
   cut feet         each cut build, its thresholds set on the cut lesion-free feet, beside the reported build read on the
                    same lesions (uncut)
   flat other foot  the model with both feet minus the same with a flat other foot, each at its own lesion-free
                    thresholds, on the same lesions: what it takes from the other foot's temperatures
-  cooled territory each detector's share of lesion-free people alarmed with the territory cooled on the right foot or on
-                   both, at the reported thresholds, beside the reported share
+  cooled territory the territory cooled on the right foot or on both: each detector's share of lesion-free people alarmed at
+                   the reported thresholds, beside the reported share, and the comparison with the thresholds set again on
+                   the cooled lesion-free feet
 
 Writes results/conditions.json:
     uv run python -m comparison.conditions
@@ -57,8 +57,10 @@ def cooled_territory(reported, folder):
     thresholds = {detector: C.detector_thresholds(free, detector) for detector in C.DETECTORS}
     out = {}
     for name in L.COOLINGS:
-        cooled = C.free_units(C.tables(folder / f'cooled_{name}'), 'INAOE')
-        out[name] = {d: dict(reported=C.fires(free, t).mean(), cooled=C.fires(cooled, t).mean()) for d, t in thresholds.items()}
+        table = C.tables(folder / f'cooled_{name}')
+        cooled = C.free_units(table, 'INAOE')
+        out[name] = dict(alarm_rate={d: dict(reported=C.fires(free, t).mean(), cooled=C.fires(cooled, t).mean()) for d, t in thresholds.items()},
+                         **readouts(table))
     return out
 
 
