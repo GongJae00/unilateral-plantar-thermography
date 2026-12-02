@@ -277,7 +277,8 @@ def foot_job(item):
 
 def table(directory, workers):
     """rules.csv of a lesions build: every read's statistics. INAOE feet are read against the atlas of the other folds'
-    lesion-free feet, external captures against all of them."""
+    lesion-free feet, external captures against all of them. An external capture's sites come from data.external's
+    outline, so a build made on another outline (comparison.criteria.STOCK_TABLES) keeps the rules.csv stored with it."""
     rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False)
     rows = rows[rows.read.isin(['free', 'lesion']) & (rows.cache_row != '')].astype({'cache_row': int, 'foot': int})
     reads = {(d, f): dict(zip(part.cache_row, zip(part.outline, part.target))) for (d, f), part in rows.groupby(['dataset', 'foot'])}

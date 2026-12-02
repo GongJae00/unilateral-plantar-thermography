@@ -123,7 +123,7 @@ def local_mean(temp, sample, sigma):
 def edge_outline(temp, foot, trusted, others, pixel_mm):
     """foot moved onto the half level between its local skin and ground, and kept below the skin level. trusted: the
     pixels both outlines call foot, whose interior is not re-decided and which stand where the image has no edge;
-    others: the other foot, which is not ground."""
+    others: the other foot, neither ground nor this foot, so touching soles cannot take each other's rim."""
     depth = ndimage.distance_transform_edt(foot) * pixel_mm
     away = ndimage.distance_transform_edt(~foot) * pixel_mm
     trusted_depth = ndimage.distance_transform_edt(trusted) * pixel_mm
@@ -141,7 +141,7 @@ def edge_outline(temp, foot, trusted, others, pixel_mm):
     toward_skin = np.sign(contrast)                        # a foot colder than its floor has an edge too
     on_ramp = (temp - half) * toward_skin >= 0
     past_skin = (temp - skin) * toward_skin > SKIN_TOLERANCE_C
-    candidate = reach & np.where(has_edge, on_ramp & (foot | ~past_skin), trusted)
+    candidate = reach & ~others & np.where(has_edge, on_ramp & (foot | ~past_skin), trusted)
     return candidate | (trusted_depth > EDGE_SEARCH_MM)    # the interior is not re-decided: a cold ulcer bed stays foot
 
 
