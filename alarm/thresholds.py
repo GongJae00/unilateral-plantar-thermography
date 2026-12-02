@@ -1,11 +1,11 @@
-"""Thresholds at the clinical rule's own alarm rate. Every detector, the learned alarm and each rule, is set on the
-lesion-free units, INAOE's people with diabetes, to alarm on the share of them the 2.2 degC six-site rule alarms on, 0.3197
-(configs/alarm.json 'alarm_share'), as read on the registered grid of data/ before the layer existed; read on the
-layer's reading region the same rule alarms on 0.279 (34 of 122), and the share was kept fixed. A detector then finds more
-lesions only by reading the images better, not by alarming more often.
-The learned alarm has two outputs, toes and body: at the alarm rate, toe_share of the units come
-from the toe output (each recipe's 'toe_share' in configs/alarm.json, of the 0.3197), and the rest of the budget from the body output
-among the units the toe output leaves; at another share the toe output keeps the same fraction of the budget.
+"""Thresholds at the clinical rule's alarm rate. Every detector, the model and each rule, is set on the lesion-free units,
+INAOE's people with diabetes, to alarm on the share of them the 2.2 degC six-site rule alarms on (configs/alarm.json
+'alarm_share', computed in comparison/alarm_rate.py). A detector then finds more lesions only by reading the images better,
+not by alarming more often.
+
+The model has two outputs, one for the toe rows and one for the rest of the sole. At the alarm rate, toe_share of the units
+alarm on the toe output (each reading's 'toe_share' in configs/alarm.json), and the other output fills the rest of the budget
+among the units the toe output leaves. At another share the toe output keeps the same fraction of the budget.
 """
 import numpy as np
 

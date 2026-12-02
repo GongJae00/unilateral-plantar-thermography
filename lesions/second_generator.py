@@ -1,7 +1,6 @@
-"""A second lesion generator, written independently of the first one (lesions/field.py, lesions/hotspots.py): the
-alarm models are trained on warm spots of the first model's bioheat physics, so their lead over the clinical rules is
-read again on lesions drawn from other laws, set in configs/lesions.json, 'second_generator'. The laws were fixed before
-the first generator's build machinery was read. Only a lesion's centre is placed with the stage's zone machinery
+"""A second lesion generator, written independently of the first one (lesions/field.py, lesions/hotspots.py). The model is
+trained on warm spots of the first one's bioheat physics, so its lead over the clinical rules is read again on lesions drawn
+from other laws, set in configs/lesions.json, 'second_generator'. Only a lesion's center is placed with the stage's zone machinery
 (lesions.placement.draw on the lesion's own random stream [seed, dataset code, foot, zone, k], as lesions/build.py draws
 it), so zones and ulcer weights stay comparable.
 
@@ -19,7 +18,7 @@ Generator laws (physical units; one lesion is one inflamed tissue volume under t
      sqrt(3) d when Lp >> d.
   G3 Extent and irregularity. K sub-sources (n_sources), K uniform on n_sources, with in-plane offsets
      N(0, diag(sa^2, sb^2)) rotated by phi uniform on (0, pi); sa log-uniform over spread_mm, aspect sa / sb uniform over
-     aspect; sub-source weights log-normal with SD weight_sd, normalised to sum to 1. Sizes follow van Netten 2013's
+     aspect; sub-source weights log-normal with SD weight_sd, normalized to sum to 1. Sizes follow van Netten 2013's
      annotated ulcer and callus regions (1.2 cm2, 0.6-1.8 cm2, equivalent radius 4.4-7.6 mm), one callus spanning MTP2-4
      (elongated), and Oe 2017's warm area spreading beyond the callus (larger).
   G4 Peak. The rise theta = sum_i w_i g_i is kept on the skin only and scaled so that its maximum on the skin equals
@@ -33,13 +32,13 @@ cells of the lesion-free foot, its outline trimmed again on the lesioned image (
 lesion's zone on the cells is where its rise reaches half its cell peak. The lesion's own draws (laws) come from
 the stream [seed, foot, zone, k].
 
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m lesions.second_generator --out <dir> [--workers 6]
+    OMP_NUM_THREADS=1 uv run python -m lesions.second_generator --out <dir> [--workers 6]
 writes in <dir> the tables comparison.criteria reads: rows.csv (a lesion-free read per foot and one row per lesion
-and rise, with its laws, centre, cell peak, zone size and the half-peak shape of its surface rise at +2 degC),
-malh12_sessions.csv (empty: INAOE only) and cache/INAOE_<foot>.npz (as lesions/build.py). The rule statistics and the
-net's readouts in both modes are then written by
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.rules --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir> --device cpu
+and rise, with its laws, center, cell peak, zone size and the half-peak shape of its surface rise at +2 degC)
+and cache/INAOE_<foot>.npz (as lesions/build.py). The rule statistics and the model's outputs in its two readings are
+then written by
+    OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <dir>
+    uv run python -m alarm.score --reading two_foot|one_foot --tables <dir> --device cpu
 """
 import argparse
 from multiprocessing import Pool
@@ -49,9 +48,9 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
+from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
 from layer.atlas import cell_points
-from layer.cells import FROZEN_V2, INAOE_FIT_PIXEL_MM, cell_temperatures, reliability, trimmed_outline
+from layer.cells import INAOE_FIT_PIXEL_MM, cell_temperatures, inaoe_pairs, reliability, trimmed_outline
 from lesions.build import read_on_cells, save
 from lesions.field import CONFIG
 from lesions.placement import ZONES, draw, foot_frame
@@ -77,7 +76,7 @@ def draw_laws(rng):
     rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
     offsets = offsets @ rotation.T
     if n_sources == 1:
-        offsets[:] = 0.0                       # a lone source sits at the drawn centre
+        offsets[:] = 0.0                       # a lone source sits at the drawn center
     depth_mm = log_uniform(rng, *SETTINGS['depth_mm'])
     depths = np.maximum(SETTINGS['min_depth_mm'], depth_mm * np.exp(rng.normal(0, SETTINGS['depth_jitter'], n_sources)))
     weights = np.exp(rng.normal(0, SETTINGS['weight_sd'], n_sources))
@@ -86,11 +85,11 @@ def draw_laws(rng):
                 n_sources=n_sources, spread_mm=spread_mm, law_aspect=spread_mm / minor_spread_mm, depth_mm=depth_mm, lp_mm=lp_mm)
 
 
-def surface_rise(shape, centre, laws):
-    """Unscaled surface rise (G1) on an image of `shape`; the sub-sources' offsets are (row, column) mm around the centre pixel."""
+def surface_rise(shape, center, laws):
+    """Unscaled surface rise (G1) on an image of `shape`; the sub-sources' offsets are (row, column) mm around the center pixel."""
     rows, cols = np.mgrid[0:shape[0], 0:shape[1]]
-    y = (rows - centre[0]) * MM_PER_CSV_PIXEL
-    x = (cols - centre[1]) * MM_PER_CSV_PIXEL
+    y = (rows - center[0]) * MM_PER_CSV_PIXEL
+    x = (cols - center[1]) * MM_PER_CSV_PIXEL
     field = np.zeros(shape)
     for (dy, dx), depth, weight in zip(laws['offsets_mm'], laws['depths_mm'], laws['weights']):
         distance = np.sqrt((y - dy) ** 2 + (x - dx) ** 2 + depth ** 2)
@@ -98,9 +97,9 @@ def surface_rise(shape, centre, laws):
     return field
 
 
-def lesion_field(skin, centre, laws, peak_c):
+def lesion_field(skin, center, laws, peak_c):
     """G4: the rise kept on the skin and scaled so that its maximum on the skin is peak_c."""
-    field = np.where(skin, surface_rise(skin.shape, centre, laws), 0.0)
+    field = np.where(skin, surface_rise(skin.shape, center, laws), 0.0)
     return field * (peak_c / field[skin].max())
 
 
@@ -127,7 +126,7 @@ def zone_on_cells(field, cells):
 
 
 def inaoe_foot(i, subject, side, ref, cell_cm, cache):
-    """One diabetic INAOE foot, row i of the frozen v2 pairs, against its stored other foot ref = (temp, mask): its
+    """One diabetic INAOE foot, row i of the stored pairs, against its stored other foot ref = (temp, mask): its
     lesion-free read and every lesion at every rise. Rows go to rows.csv, the reads to cache/INAOE_<i>.npz."""
     temp, _ = load_foot(next(INAOE_FEET.glob(f'*/{subject}')), subject, side)
     mask = temp > 0
@@ -143,15 +142,15 @@ def inaoe_foot(i, subject, side, ref, cell_cm, cache):
     for z, zone in enumerate(ZONES):
         for k in range(CONFIG['lesions_per_zone']):
             stream = np.random.default_rng([CONFIG['seed'], CONFIG['dataset_codes']['INAOE'], i, z, k])
-            centre, tries = draw(frame, zone, stream)
-            if centre is None:
+            center, tries = draw(frame, zone, stream)
+            if center is None:
                 rows.append(dict(base, read='lesion', zone=zone, k=k, tries=tries, placed=False))
                 continue
             laws = draw_laws(np.random.default_rng([SETTINGS['seed'], i, z, k]))
-            unit_rise = lesion_field(skin, centre, laws, 1.0)
+            unit_rise = lesion_field(skin, center, laws, 1.0)
             zone_cells, cell_peak = zone_on_cells(unit_rise, cells)
             lesion = dict(base, read='lesion', zone=zone, k=k, tries=tries, placed=True, **{law: laws[law] for law in LAW_COLUMNS},
-                          centre_row=int(centre[0]), centre_col=int(centre[1]), cell_peak=cell_peak, zone_cells=int(zone_cells.sum()),
+                          center_row=int(center[0]), center_col=int(center[1]), cell_peak=cell_peak, zone_cells=int(zone_cells.sum()),
                           **shape_measures(SHAPE_RISE_C * unit_rise, skin))
             for amplitude in SETTINGS['amplitudes_c']:
                 cell_temp, cell_valid, _ = read_on_cells(np.where(mask, temp + amplitude * unit_rise, 0), mask, MM_PER_CSV_PIXEL, cells)
@@ -169,12 +168,11 @@ if __name__ == '__main__':
     cache = a.out / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
 
-    pairs, scale = load(FROZEN_V2)
+    pairs, scale = inaoe_pairs()
     feet = [(int(i), pairs['subject'][i], pairs['side'][i], (pairs['ref_temp'][i], pairs['ref_mask'][i]), scale[i], cache)
             for i in np.where(pairs['group'] == 'DM')[0]]
     with Pool(a.workers, maxtasksperchild=8) as pool:
         table = pd.DataFrame([row for rows in pool.starmap(inaoe_foot, feet, chunksize=1) for row in rows])
-    # criteria.tables reads the first generator's size columns, which this generator does not have
+    # lesions.build.stored_reads reads the first generator's size columns, which this generator does not have
     table.assign(diameter_cm=np.nan, aspect=np.nan, n_lobes=np.nan).to_csv(a.out / 'rows.csv', index=False)
-    pd.DataFrame(dict(name=[], session=[])).to_csv(a.out / 'malh12_sessions.csv', index=False)
     print('wrote', a.out)

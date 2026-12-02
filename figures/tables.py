@@ -1,0 +1,146 @@
+"""The paper's tables as LaTeX, from the stored records. Table 1: the sources of the thermograms. Table 2: the procedure of
+the model with both feet and with one, as pseudocode. Table 3: the lesions at RISE that each detector locates and the model's
+lead over it, one block per property that sets the detectors apart.
+
+    uv run python -m figures.tables [--out <dir>]
+"""
+import argparse
+import json
+from pathlib import Path
+
+from comparison import criteria, references, rivals
+from data.inaoe import INAOE_FEET, demographics
+from lesions.field import CONFIG as LESION_CONFIG
+
+CINVESTAV_CAPTURES = 108       # thermograms in the set's archive
+MINUS = '\N{MINUS SIGN}'
+ALARM, REFERENCES, RIVALS = (json.loads(record.read_text()) for record in (criteria.RESULTS, references.RESULTS, rivals.RESULTS))
+CENTER_SURROUND = {reading: [f'{form}_{reading}' for form in forms] for reading, forms in
+                   dict(two_foot=['center_surround', 'cellwise', 'cellwise_center_surround'], one_foot=['center_surround', 'cellwise_center_surround']).items()}
+
+
+def latex(text):
+    return text.replace('%', r'\%').replace(' °C', r'\,°C').replace(MINUS, r'$-$')
+
+
+def table(caption, label, columns, rows, note, environment='table*', placement='', tabular='tabular*', size=r'\small'):
+    """A LaTeX table in booktabs rules: rows holds its header and body, note the lines under it."""
+    return '\n'.join([rf'\begin{{{environment}}}{placement}', rf'\caption{{{latex(caption)}}}', rf'\label{{tab:{label}}}', size,
+                      rf'\begin{{{tabular}}}{columns}', r'\toprule', *rows, r'\bottomrule', rf'\end{{{tabular}}}', r'\par\smallskip\footnotesize',
+                      *note, rf'\end{{{environment}}}']) + '\n'
+
+
+def sources():
+    captures, diameters = ALARM['captures'], [d for zone in LESION_CONFIG['diameter_cm'].values() for d in zone]
+    rises = [f'{rise:g}' for rise in LESION_CONFIG['amplitudes_c']]
+    taken = dict(INAOE=captures['INAOE']['used'], IAC=captures['IAC']['used'] + captures['IAC']['left_out'], CINVESTAV=CINVESTAV_CAPTURES)
+    no_outline = CINVESTAV_CAPTURES - captures['CINVESTAV']['used'] - captures['CINVESTAV']['left_out']
+
+    sheet = demographics(INAOE_FEET / 'Plantar Thermogram Database.xlsx')
+    with_diabetes, without_diabetes = (sheet[sheet.group == group] for group in ('DM', 'CG'))
+    def people(group):
+        age = group.age.astype(float)
+        return [len(group), (group.sex == 'F').sum(), f'{age.mean():.1f} ({age.std():.1f})']
+    groups = [
+        [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'With diabetes', *people(with_diabetes), captures['INAOE']['used'], taken['INAOE']],
+        ['', '', 'Without diabetes', *people(without_diabetes), len(without_diabetes), len(without_diabetes)],
+        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'Without diabetes', 19, '---', '---', captures['IAC']['used'], taken['IAC']],
+        ['CINVESTAV', 'Fluke Ti32', 'Not stated', '---', '---', '---', captures['CINVESTAV']['used'], taken['CINVESTAV']]]
+    rows = [r' & & & \multicolumn{3}{c}{People} & \multicolumn{2}{c}{Thermograms} \\', r'\cmidrule(lr){4-6}\cmidrule(l){7-8}',
+            r'Source & Camera & Group & Number & Women & Age, y & Used & Taken \\', r'\midrule',
+            *(' & '.join(map(str, group)) + r' \\' for group in groups)]
+    note = latex(
+        'Age as mean (SD). INAOE, the INAOE plantar thermogram database, one thermogram of both feet per person at 1 m. '
+        'IAC-TecMed, volunteers without foot disease, four thermograms each. CINVESTAV, the CINVESTAV foot-sole set \\cite{maldonado2020}, '
+        'which names no people and repeats feet over consecutive thermograms; its used thermograms fall in '
+        f"{ALARM['cinvestav_sessions']} sessions, each read once and resampled as one person. The sex and age of these two sets' people are not used. "
+        f"A thermogram is used when its foot outlines pass quality control: {no_outline} of CINVESTAV's {CINVESTAV_CAPTURES} had no visible-image "
+        f"outline that did, and {captures['IAC']['left_out']} of IAC-TecMed's and {captures['CINVESTAV']['left_out']} of CINVESTAV's had a visible-image "
+        f"outline and a thermal one that disagreed about the foot. Planted lesions: {LESION_CONFIG['lesions_per_zone']} in each of the nine plantar zones "
+        f"of each of the {ALARM['feet']} feet of the INAOE people with diabetes, {ALARM['lesions_per_rise']:,} at each peak rise of "
+        f"{', '.join(rises[:-1])} and {rises[-1]} °C, with diameters from {min(diameters):g} to {max(diameters):g} cm by zone.")
+    return table('Data Sources.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}lllrrlrr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'])
+
+
+def procedure():
+    steps = [
+        ('1', r"$f \leftarrow$ the layer's 128 $\times$ 48 cells, each its pixels' mean weighted by skin reliability"),
+        ('2', r"$d \leftarrow f$ minus its mean over the cells with enough skin under them"),
+        ('3', r"$p \leftarrow$ per-cell mean and SD of $d$ over lesion-free feet"),
+        ('4', r"\textbf{if} the other foot is imaged:"),
+        ('', r"\quad $r \leftarrow$ the other foot's $d$, mirrored, toe rows as a local maximum"),
+        ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the two-foot thresholds"),
+        ('', r"\textbf{else}:"),
+        ('', r"\quad $r \leftarrow 0$"),
+        ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the one-foot thresholds"),
+        ('5', r"$m \leftarrow M(d, p, r)$, the rise attributed to a lesion at each cell"),
+        ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or} $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
+        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more")]
+    toe_share = {reading: share / ALARM['alarm_share'] for reading, share in ALARM['toe_share'].items()}
+    residual = {reference: REFERENCES[f'{reference} rms']['median'] for reference in ('population', 'no reference', 'other foot')}
+    note = latex(
+        'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
+        f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and {toe_share['one_foot']:.1f} with "
+        "one. The shift for another camera adds the median reading of five of its lesion-free thermograms minus INAOE's median to each threshold, and was "
+        f"read in 500 draws of the five. On a lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, "
+        f"against {residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
+        'the valid cells and give the cell size.')
+    return table('Procedure of the Model with Both Feet and with One.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
+                 [f'{number} & {step} ' + r'\\' for number, step in steps],
+                 [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.15}')
+
+
+def signed(value):
+    return '0.00' if round(value, 2) == 0 else f'{value:+.2f}'.replace('-', MINUS)
+
+
+def bound(value):
+    """An interval's bound, with a third decimal where two would round it to zero and hide which side of zero it lies on."""
+    return f'{value:+.3f}'.replace('-', MINUS) if round(value, 2) == 0 and round(value, 3) != 0 else signed(value)
+
+
+def against(reading, names):
+    """The detector among names that located the most lesions, which favors it, and the model's lead over it."""
+    if not names:
+        return ['---', '---']
+    lead = max((RIVALS['lesions'][reading][name] for name in names), key=lambda lead: lead['best'])
+    return [f"{lead['best']:.2f}", f"{signed(lead['gap'])} [{bound(lead['low'])}, {bound(lead['high'])}]"]
+
+
+def detectors():
+    def row(name, two_foot, one_foot):
+        return latex(' & '.join([name, *against('two_foot', two_foot), *against('one_foot', one_foot)])) + r' \\'
+    def block(name):
+        return [r'\midrule', rf'\multicolumn{{5}}{{@{{}}l}}{{{name}}} \\']
+    model = {reading: RIVALS['lesions'][reading]['best rule']['method'] for reading in ('two_foot', 'one_foot')}
+    rows = [r' & \multicolumn{2}{l}{Both feet} & \multicolumn{2}{l}{Other foot hidden} \\', r'\cmidrule(lr){2-3}\cmidrule(l){4-5}',
+            r'Detector & Located & Lead [95\% CI] & Located & Lead [95\% CI] \\', r'\midrule',
+            row('Strongest rule', ['best rule'], ['best rule']),
+            *block('Not trained, on the layer'),
+            row(r'\quad Whitened matched filter', ['whitened_two_foot'], ['whitened_one_foot']),
+            row(r'\quad Center-surround filter', CENTER_SURROUND['two_foot'], CENTER_SURROUND['one_foot']),
+            *block('Learned from lesion-free feet alone'),
+            row(r'\quad PaDiM', [], ['padim']),
+            row(r'\quad PatchCore', [], ['patchcore']),
+            row(r'\quad Normative inpainting', [], ['inpainting']),
+            row(r'\quad Denoising autoencoder', ['denoising_two_foot'], ['denoising_one_foot']),
+            *block('Trained on planted lesions'),
+            row(r'\quad The model made linear', [], ['linear']),
+            rf"\quad The model & {model['two_foot']:.2f} & Reference & {model['one_foot']:.2f} & Reference \\"]
+    note = r'Lesions, leads and intervals (CI, confidence interval) are as in Figure~\ref{fig:rise}' + latex(
+        " at 2 °C, every detector at the rule's alarm rate except the two forms kept at 2.2 °C. With both feet the strongest rule is the best of six forms. "
+        "Four read the six sites, the midfoot one lateral, at fixed cells or on each foot's landmarks, each at 2.2 °C or at the alarm rate. Two remove the "
+        'mean difference between the feet at the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot\'s maximum '
+        'within 0.55 cm. With the other foot hidden it is the best of four one-foot rules. Each other detector is within 0.01 of its best configuration on '
+        'these lesions, which favors it. A dash marks one read with one foot only.')
+    return table('Located Sensitivity to 2 °C Lesions by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', rows, [note],
+                 environment='table', placement='[p]')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', type=Path, default=Path('figures'))
+    out = parser.parse_args().out
+    out.mkdir(parents=True, exist_ok=True)
+    for name, text in dict(table1=sources(), table2=procedure(), table3=detectors()).items():
+        (out / f'{name}.tex').write_text(text)

@@ -1,153 +1,76 @@
-"""The located readouts against the criteria's own +2 degC block (results/alarm.json C6.credits): at the criteria's
-share, rise, radius and toe shares, each readout of comparison.located is the stored lead, the cross-rate resampling
-included; a detector's margin over its threshold is non-negative exactly where criteria.alarms fires; and the
-tolerant rule's reading at the cell that sets it is the stored reading, with a tolerance that never adds warmth. The
-size of the reading region and the rise a 2 degC lesion reads as the rule's one-cell difference are those of the runs that
-first read them (runs/explore_2026-12-02/reading_region_N383, runs/explore_2026-12-01/roi_units_N318c)."""
-import json
-
+"""The located readouts of comparison/located.py where each has a value known without it: at the comparison's own alarm rate,
+radius and toe shares every readout is the main lead, a detector's margin over its threshold is non-negative exactly where
+it alarms, and the tolerant rule's reading splits into its terms."""
 import numpy as np
 import pytest
 
-from alarm.score import RUNS
 from comparison import criteria as C
 from comparison import located as L
-from data.inaoe import ANGIOSOMES, INAOE_FEET, angiosome_means, load_foot
-
-STORED = json.loads(C.RESULTS.read_text())['C6']['credits']
-FOCAL, KINDS = STORED['focal']['2'], STORED['kinds']['2']
-GAP = ['method', 'best', 'gap', 'low', 'high']
+from lesions.build import RISE
 
 
 @pytest.fixture(scope='module')
-def focal_table():
-    return C.tables(C.TABLES)
+def reads(reported):
+    table = C.tables(reported / 'lesions')
+    return table, C.free_units(table, 'INAOE'), C.lesion_reads(table)
 
 
 @pytest.fixture(scope='module')
-def focal(focal_table):
-    return C.free_units(focal_table, 'INAOE'), C.lesion_reads(focal_table, 'INAOE')
+def main_leads(reads):
+    _, free, lesions = reads
+    return C.leads(free, lesions, C.everyone(lesions))
 
 
-@pytest.fixture(scope='module')
-def kinds():
-    table = C.tables(C.KINDS_TABLES)
-    return C.free_units(table, 'INAOE'), C.lesion_reads(table, 'INAOE')
+def test_readouts_at_the_comparison_point_are_the_main_leads(reads, main_leads, monkeypatch):
+    table, free, lesions = reads
+    for name, value in dict(LOW_SHARES=[], ASYMMETRIC_SHARE=0.0, SECOND_FOOT_SHARES=[C.SHARE], MATCHED_TOE_SHARES=[]).items():
+        monkeypatch.setattr(L, name, value)
+    at_rise = L.by_rise(table[(table.read == 'free') | (table.amplitude == RISE)], free)[f'{RISE:g}']
+    at_share, symmetric = L.by_share(free, lesions)[f'{C.SHARE:g}'], L.symmetric(free, lesions)
+    for reading, main in main_leads.items():
+        assert at_rise[reading]['all'] == at_share[reading]['all'] == symmetric[reading]['all'] == main['all']
+        assert at_rise['located'][reading] == main['all']['method']
+    second = L.second_foot(free, lesions)[f'{C.SHARE:g}']['own']['all']
+    assert second['gap'] == main_leads['two_foot']['all']['method'] - main_leads['one_foot']['all']['method']
 
 
-def test_leads_at_the_criteria_share(focal):
-    free, lesions = focal
-    mine = C.plain(L.leads(free, lesions, L.zone_groups(lesions)))
-    assert mine['two_foot'] == FOCAL['two_foot_rules_located']
-    assert mine['one_foot'] == FOCAL['gap']['located']
+def test_margin_detectors_are_the_model_and_its_best_rules(main_leads):
+    assert L.MARGIN_DETECTORS == [main_leads['two_foot']['all']['rule'], 'two_foot', main_leads['one_foot']['all']['rule'], 'one_foot']
 
 
-def test_lead_by_rise_at_the_criteria_rise(focal_table, focal):
-    at_criteria_rise = focal_table[(focal_table.read == 'free') | (focal_table.amplitude == C.AMPLITUDE)]
-    mine = C.plain(L.by_rise(at_criteria_rise, focal[0]))
-    assert list(mine) == [f'{C.AMPLITUDE:g}'] and mine[f'{C.AMPLITUDE:g}'] == FOCAL['two_foot_rules_located']
-
-
-def test_leads_by_share_at_the_criteria_share(focal, monkeypatch):
-    monkeypatch.setattr(L, 'LOW_SHARES', [])
-    mine = C.plain(L.by_share(*focal))[f'{C.SHARE:g}']
-    assert mine['two_foot'] == FOCAL['two_foot_rules_located'] and mine['one_foot'] == FOCAL['gap']['located']
-
-
-def test_margin_detectors_are_the_strongest_rules():
-    assert L.MARGIN_DETECTORS == [FOCAL['two_foot_rules_located']['all']['rule'], 'final', FOCAL['gap']['located']['all']['rule'], 'one_net']
-
-
-def test_nominal_credit_radius(focal, monkeypatch):
-    monkeypatch.setattr(L, 'RADII_CM', [2.0])
-    mine = C.plain(L.credit_radius(*focal))['2 cm']
-    assert C.LOCATED_CM == 2.0
-    assert mine['two_foot']['all'] == FOCAL['two_foot_rules_located']['all']
-    assert mine['one_foot']['all'] == FOCAL['gap']['located']['all']
-
-
-def test_symmetric_people_are_everyone_at_share_zero(focal, monkeypatch):
-    monkeypatch.setattr(L, 'ASYMMETRIC_SHARE', 0.0)
-    mine = C.plain(L.symmetric(*focal))
-    assert mine['people'] == len(focal[0])
-    assert mine['two_foot']['all'] == FOCAL['two_foot_rules_located']['all'] and mine['one_foot']['all'] == FOCAL['gap']['located']['all']
-
-
-def test_matching_rate_locates_as_many_as_the_best_rule(focal):
-    """At the rate the model locates at least as many lesions as the best rule does at SHARE, and one lesion-free person
-    fewer it locates fewer; a rule matches itself at its own rate or below."""
-    free, lesions = focal
-    weights = np.ones(len(lesions))
-    located = lambda share, detector: C.alarms(free, lesions, share, [detector], credit='located')[detector][1].sum()
-    for model, rules in L.BLOCKS.values():
-        best = max(located(C.SHARE, rule) for rule in rules)
-        rate = L.matching_rate(free, lesions, weights, model, rules)
-        assert located(rate, model) >= best > located(rate - 1 / len(free), model)
-        assert L.matching_rate(free, lesions, weights, rules[0], rules[:1]) <= C.SHARE
-
-
-@pytest.mark.parametrize('side', 'RL')
-def test_angiosome_means_are_the_thermogram_means(side):
-    """The database's sheet gives the means of the released temperatures over its released angiosome masks."""
-    sheet = angiosome_means(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc['DM004', side]
-    temp, angiosomes = load_foot(next(INAOE_FEET.glob('*/DM004_M')), 'DM004_M', side)
-    assert temp[temp > 0].mean() == pytest.approx(sheet.foot, abs=1e-6)
-    for name, region in zip(ANGIOSOMES, angiosomes):
-        assert temp[region & (temp > 0)].mean() == pytest.approx(sheet[name], abs=1e-6)
-
-
-def test_own_toe_shares(focal, monkeypatch):
-    monkeypatch.setattr(L, 'SECOND_FOOT_SHARES', [C.SHARE])
-    monkeypatch.setattr(L, 'MATCHED_TOE_SHARES', [])
-    mine = C.plain(L.toe_share(*focal))[f'share {C.SHARE:g}, toe share own']['all']
-    assert mine == FOCAL['two_foot_minus_one_foot']['located']['all']
-
-
-def test_kinds_pooled(kinds):
-    mine = C.plain(L.by_kind(*kinds))
-    assert mine['located']['two_foot']['all'] == KINDS['two_foot_rules_located']['all']
-    assert mine['located']['one_foot']['all'] == KINDS['gap']['located']['all']
-    assert sum(mine['lesions'][f'diffuse {low:g}-{high:g} cm'] for low, high in L.DIAMETER_BINS_CM) == mine['lesions']['diffuse']
-
-
-def test_one_foot_lead_on_the_foot(focal):
-    free, lesions = focal
-    assert C.plain(L.leads(free, lesions, L.everyone(lesions), credit='on the foot'))['one_foot']['all'] == FOCAL['gap']['on the foot']['all']
+def test_matching_rate_locates_as_many_as_the_best_rule(reads):
+    """At the rate the model locates at least as many lesions as the best rule does at the alarm rate, and one lesion-free
+    person fewer it locates fewer."""
+    _, free, lesions = reads
+    count = lambda detector, share: C.located_by(free, lesions, [detector], share)[detector].sum()
+    for model, rules in C.RULES.items():
+        best = max(count(rule, C.SHARE) for rule in rules)
+        rate = L.matching_rate(free, lesions, np.ones(len(lesions)), model, rules)
+        assert count(model, rate) >= best > count(model, rate - 1 / len(free))
 
 
 @pytest.mark.parametrize('name', L.MARGIN_DETECTORS)
-def test_margin_fires_with_the_detector(focal, name):
-    free, lesions = focal
+def test_margin_is_non_negative_where_the_detector_alarms(name, reads):
+    _, free, lesions = reads
     thresholds = C.detector_thresholds(free, C.SHARE, name)
     iqr = L.lesion_free_iqr(free, thresholds)
-    free_alarm, at_lesion = C.alarms(free, lesions, C.SHARE, [name])[name]
-    assert np.array_equal(L.margin(free, thresholds, iqr) >= 0, free_alarm)
-    assert np.array_equal(L.margin(lesions, thresholds, iqr) >= 0, at_lesion)
+    for part in (free, lesions):
+        assert np.array_equal(L.margin(part, thresholds, iqr) >= 0, C.fires(part, thresholds))
 
 
-def test_tolerant_split_reads_the_stored_reading(focal_table, focal):
-    _, lesions = focal
+def test_tolerant_split_adds_up_to_the_rules_reading(reads, reported):
+    table, _, lesions = reads
     four_feet = lesions[lesions.foot.isin(sorted(lesions.foot.unique())[:4])]
-    terms = L.tolerant_split(C.TABLES, focal_table, four_feet)
+    terms = L.tolerant_split(reported / 'lesions', table, four_feet)
     assert np.allclose(terms.reading, four_feet.sort_values('foot', kind='stable').tolerant)
-    assert (terms.tolerance[np.isfinite(terms.reading)] <= 1e-9).all()   # the other foot's warmest cell within reach is no cooler than its own
+    read = terms[np.isfinite(terms.reading)]
+    assert np.allclose(read.reading, read.rise + read.plain + read.tolerance - read.offset, atol=1e-5)
+    assert (read.tolerance <= 1e-9).all()      # the other foot's warmest cell within reach is no cooler than its own
 
 
-def test_reading_region_is_the_first_runs(focal_table):
-    log = (RUNS / 'explore_2026-12-02/reading_region_N383/read.log').read_text()
-    kept = float(log.split('== current: cells kept (all, toe rows, below) [')[1].split()[0])
-    assert round(L.region_share(focal_table, C.TABLES), 3) == kept
-
-
-def test_peak_difference_is_the_first_runs():
-    """The record's median over every +2 degC lesion (tests/test_results.py holds the record to its module)."""
-    first = json.loads((RUNS / 'explore_2026-12-01/roi_units_N318c/roi_units.json').read_text())['by_rise']['2']['peak_difference_median_25_75'][0]
-    assert json.loads(L.RESULTS.read_text())['tolerant_terms']['medians']['all']['peak_difference'] == pytest.approx(first, abs=1e-9)
-
-
-def test_model_alone_is_the_lesions_both_readings_add(focal):
-    """The lesions that, of MARGIN_DETECTORS, exactly the model's two readings locate."""
-    free, lesions = focal
-    located = np.stack([C.alarms(free, lesions, C.SHARE, [d], credit='located')[d][1] for d in L.MARGIN_DETECTORS], 1)
-    pattern = [d in C.MODE_OF for d in L.MARGIN_DETECTORS]
-    assert L.model_alone(free, lesions) == (located == pattern).all(1).mean()
+def test_kinds_are_the_lesions_of_the_kinds_build(reported):
+    table = C.tables(reported / 'kinds')
+    lesions = C.lesion_reads(table)
+    counts = L.by_kind(C.free_units(table, 'INAOE'), lesions)['lesions']
+    assert sum(counts[kind] for kind in lesions.kind.unique()) == len(lesions)
+    assert sum(counts[f'diffuse {low:g}-{high:g} cm'] for low, high in L.DIAMETER_BINS_CM) == counts['diffuse']

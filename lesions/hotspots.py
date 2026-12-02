@@ -1,5 +1,5 @@
-"""The surface shape of a buried heat source in a layered sole, for the hotspots the alarm is trained on
-(alarm/train.py); lesions/field.py builds the evaluation lesions on the same layers.
+"""The surface shape of a buried heat source in a layered sole, for the hotspots the model is trained on (alarm/train.py);
+lesions/field.py builds the evaluation lesions on the same layers.
 
 Steady Pennes perturbation per 2-D Fourier mode kappa, layer i: k_i (T'' - kappa^2 T) - w_i rho_b c_b T = -q(z).
 Each layer has decay rate mu_i = sqrt(kappa^2 + w_i rho_b c_b / k_i). Admittances (outgoing flux / T)
@@ -71,7 +71,7 @@ def transfer(depth, layers, h=H_SURFACE, kappa=KAPPA):
 
 
 def surface_profile(source_fwhm_cm, depth_mm, site, n_slices=7):
-    """Radial surface temperature on RADIUS_M, normalised to a maximum of 1, of a Gaussian disc source of the given FWHM."""
+    """Radial surface temperature on RADIUS_M, normalized to a maximum of 1, of a Gaussian disc source of the given FWHM."""
     sigma = source_fwhm_cm / 100 / 2.3548
     thick = min(3.0, 2 * depth_mm - 1.0) / 1000
     depths = depth_mm / 1000 + np.linspace(-thick / 2, thick / 2, n_slices)
@@ -95,9 +95,9 @@ def site_of(cell, shape):
     return 'heel' if cell[0] >= 0.75 * shape[0] else 'forefoot'
 
 
-def unit_hotspot(centre, profile, row_cm, col_cm, mask):
-    """Surface rise of a hotspot of peak 1 with the given radial profile centred at a grid cell, inside the mask; row_cm
+def unit_hotspot(center, profile, row_cm, col_cm, mask):
+    """Surface rise of a hotspot of peak 1 with the given radial profile centered at a grid cell, inside the mask; row_cm
     and col_cm are the foot's cell size along each axis."""
     rr, cc = np.ogrid[:mask.shape[0], :mask.shape[1]]
-    r = np.hypot((rr - centre[0]) * row_cm, (cc - centre[1]) * col_cm) / 100
+    r = np.hypot((rr - center[0]) * row_cm, (cc - center[1]) * col_cm) / 100
     return np.interp(r, RADIUS_M, profile, right=0.0) * mask

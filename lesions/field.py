@@ -1,5 +1,5 @@
 """What a virtual lesion adds to the image: a pre-ulcerative hotspot as inflamed tissue in the layered sole, seen by the
-capture's camera and kept on the foot's tissue (protocol addendum 8).
+capture's camera and kept on the foot's tissue.
 
 lesions/hotspots.py solves the steady layered Pennes perturbation per Fourier mode for a radially symmetric source. Its
 transfer depends only on |k|, so any in-plane source is a 2-D FFT times that transfer. Each part of the surface pattern
@@ -8,7 +8,7 @@ has a physical cause:
   smoothed random field; equivalent diameter and depth drawn per lesion (lesion_spec, configs/lesions.json);
 - kind: with configs/lesion_kinds.json laid over the configuration (lesions/build.py --kinds), a lesion is focal as
   above, or a diffuse area, a band, separate spots or a ring (lesion_kind), since real warm areas are not all round
-  spots; without it every lesion is focal, as the tables of lesion_v3_reading were built;
+  spots; without it every lesion is focal, as in the main comparison;
 - inflammation as perfusion: a rise dw in the lesion volume adds the source dw rho_b c_b (T_art - T(x, y, z)), first
   order in dw, so tissue further below arterial temperature, such as a cool toe, warms more for the same inflammation.
   T below the skin follows the 1-D layered deficit profile scaled by each point's observed skin deficit T_art - T_skin;
@@ -17,7 +17,7 @@ has a physical cause:
 - callus: a keratin layer over the lesion (conductivity of epidermis, no perfusion) both insulates the lesion and
   cools the skin under it at rest (PMC10708640: callus reads 0.7-1.4 degC below the skin around it);
 - camera: the surface field on a 0.25 mm plane, blurred by the capture's pixel footprint and an optics Gaussian, then
-  read at each image pixel centre;
+  read at each image pixel center;
 - tissue: the warming and the cooling stay on valid foot pixels (inside the outline and not cut by the layer's gate,
   such as a toe gap) and fall off with the path length through them, so no warmth lies on background or jumps the air
   of a toe gap to the next toe.
@@ -47,7 +47,7 @@ _k = 2 * np.pi * np.fft.fftfreq(N_FINE, DX_M)
 KX, KY = np.meshgrid(_k, _k, indexing='ij')
 K_ABS = np.hypot(KX, KY)
 _xs = (np.arange(N_FINE) - N_FINE // 2) * DX_M
-X_ROW, X_COL = np.meshgrid(_xs, _xs, indexing='ij')   # row = along the foot, col = across, metres from the centre
+X_ROW, X_COL = np.meshgrid(_xs, _xs, indexing='ij')   # row = along the foot, col = across, meters from the center
 
 
 def lesion_spec(zone, rng):
@@ -80,7 +80,7 @@ def lesion_kind(spec, zone, rng):
       diffuse     one flat-topped dermal warm area several cm across
       band        a streak, across the foot at the metatarsal heads and in any direction elsewhere
       multifocal  two or three dermal spots, each further from the first than they are wide
-      ring        a dermal annulus of callus size; conduction fills its centre, so the skin shows a plateau with a dip"""
+      ring        a dermal annulus of callus size; conduction fills its center, so the skin shows a plateau with a dip"""
     kinds = CONFIG['kinds']
     kind = spec['kind'] = str(rng.choice(list(kinds)))
     law, toe = kinds[kind], zone in ('hallux', 'toes2_5')
@@ -91,7 +91,8 @@ def lesion_kind(spec, zone, rng):
         if zone == 'hallux':
             spec['diameter_cm'] = log_uniform(*law['hallux_diameter_cm'])
         return spec
-    spec |= dict(field_ratio=0.0, n_lobes=1, roughness=spec['roughness'] if kind == 'band' else 0.0, diameter_cm=rng.uniform(*law['toe_diameter_cm' if toe and 'toe_diameter_cm' in law else 'diameter_cm']))
+    diameters = law['toe_diameter_cm' if toe and 'toe_diameter_cm' in law else 'diameter_cm']
+    spec |= dict(field_ratio=0.0, n_lobes=1, roughness=spec['roughness'] if kind == 'band' else 0.0, diameter_cm=rng.uniform(*diameters))
     if kind == 'diffuse':
         spec['aspect'] = rng.uniform(*law['aspect'])
     elif kind == 'band':
@@ -211,28 +212,28 @@ def camera(field, pixel_mm):
     return ndimage.gaussian_filter(blurred, OPTICS_SIGMA_PX * px, mode='constant')
 
 
-def to_image(fine, centre, shape, pixel_cm):
-    """A fine-plane field centred at an image pixel, read at every image pixel centre (bilinear)."""
+def to_image(fine, center, shape, pixel_cm):
+    """A fine-plane field centered at an image pixel, read at every image pixel center (bilinear)."""
     rr, cc = np.meshgrid(np.arange(shape[0]), np.arange(shape[1]), indexing='ij')
-    fr = (rr - centre[0]) * pixel_cm / 100 / DX_M + N_FINE // 2
-    fc = (cc - centre[1]) * pixel_cm / 100 / DX_M + N_FINE // 2
+    fr = (rr - center[0]) * pixel_cm / 100 / DX_M + N_FINE // 2
+    fc = (cc - center[1]) * pixel_cm / 100 / DX_M + N_FINE // 2
     return ndimage.map_coordinates(fine, [fr, fc], order=1, cval=0.0)
 
 
-def skin_on_fine(temp, mask, centre, pixel_cm):
-    """The foot's observed skin temperature on the fine plane around an image centre (outside the outline: the nearest
+def skin_on_fine(temp, mask, center, pixel_cm):
+    """The foot's observed skin temperature on the fine plane around an image center (outside the outline: the nearest
     outline pixel's), and where the fine plane lies inside the outline."""
     filled = temp.copy()
     if (~mask).any():
         idx = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
         filled = temp[tuple(idx)]
-    fr = (X_ROW / (pixel_cm / 100)) + centre[0]
-    fc = (X_COL / (pixel_cm / 100)) + centre[1]
+    fr = (X_ROW / (pixel_cm / 100)) + center[0]
+    fc = (X_COL / (pixel_cm / 100)) + center[1]
     inside = ndimage.map_coordinates(mask.astype(float), [fr, fc], order=1, cval=0.0) > 0.5
     return ndimage.map_coordinates(filled, [fr, fc], order=1, mode='nearest'), inside
 
 
-def lesion_map(spec, temp, mask, centre, layer, pixel_mm, rng):
+def lesion_map(spec, temp, mask, center, layer, pixel_mm, rng):
     """(unit-peak image map of the warming inside the outline, perfusion rise of the core (1/s) giving a 1 degC peak,
     callus cooling in degC, added at every amplitude and zero without callus, fine_edge_share). The warming is the core
     plus, when field_ratio > 0, a broad dermal field whose own surface peak is field_ratio times the core's.
@@ -242,7 +243,7 @@ def lesion_map(spec, temp, mask, centre, layer, pixel_mm, rng):
     pixel_cm = pixel_mm / 10
     callus_mm = spec['callus_mm']
     layers = with_callus(H.SITES[layer], callus_mm)
-    skin, inside = skin_on_fine(temp, mask, centre, pixel_cm)
+    skin, inside = skin_on_fine(temp, mask, center, pixel_cm)
     deficit = np.clip(T_ART - skin, 0.5, None)
 
     warming = surface_rise(lobes(spec, rng) * inside, spec['depth_mm'] + callus_mm, spec['thick_mm'], layers, deficit)
@@ -254,7 +255,7 @@ def lesion_map(spec, temp, mask, centre, layer, pixel_mm, rng):
         warming = warming + spec['field_ratio'] * warming.max() / field.max() * field
     ring = np.concatenate([warming[0], warming[-1], warming[1:-1, 0], warming[1:-1, -1]])
     fine_edge_share = float(np.abs(ring).max() / np.abs(warming).max())
-    grid = to_image(camera(warming, pixel_mm), centre, mask.shape, pixel_cm) * mask
+    grid = to_image(camera(warming, pixel_mm), center, mask.shape, pixel_cm) * mask
     peak = grid.max()
 
     cooling = np.zeros(mask.shape)
@@ -262,18 +263,18 @@ def lesion_map(spec, temp, mask, centre, layer, pixel_mm, rng):
         radius = max(spec['callus_diameter_cm'], spec['diameter_cm']) / 200
         disc = ndimage.gaussian_filter((np.hypot(X_ROW, X_COL) <= radius).astype(float), CALLUS_EDGE_MM / 1000 / DX_M)
         cooling_fine = camera(disc * callus_cooling(H.SITES[layer], callus_mm, skin) * inside, pixel_mm)
-        cooling = to_image(cooling_fine, centre, mask.shape, pixel_cm) * mask
+        cooling = to_image(cooling_fine, center, mask.shape, pixel_cm) * mask
     return grid / peak, 1.0 / peak, cooling, fine_edge_share
 
 
-def tissue_detour(valid, centre):
-    """Extra path length (pixels) from the centre to each pixel when the path has to stay on valid foot pixels, over
+def tissue_detour(valid, center):
+    """Extra path length (pixels) from the center to each pixel when the path has to stay on valid foot pixels, over
     the same 8-connected path in open space: 0 wherever a straight path runs through tissue, the detour around a toe
     gap for a pixel across it, inf where no tissue path exists. Comparing with the open-space path cancels the
     8-connected metric's own excess over the Euclidean distance (up to 8 %)."""
     rows, cols = np.where(valid)
     box = np.s_[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
-    start = [(int(round(centre[0])) - rows.min(), int(round(centre[1])) - cols.min())]
+    start = [(int(round(center[0])) - rows.min(), int(round(center[1])) - cols.min())]
     through_tissue, _ = MCP_Geometric(np.where(valid[box], 1.0, np.inf)).find_costs(start)
     open_space, _ = MCP_Geometric(np.ones(through_tissue.shape)).find_costs(start)
     detour = np.full(valid.shape, np.inf)
@@ -281,12 +282,12 @@ def tissue_detour(valid, centre):
     return detour
 
 
-def along_tissue(field, valid, centre, detour):
+def along_tissue(field, valid, center, detour):
     """The field read at the tissue path length instead of the straight distance r: each valid pixel's value times
     P(r + detour) / P(r), P the field's own radial profile (mean |field| over valid pixels per one-pixel ring about
-    the centre, made non-increasing). Heat conducts through tissue, not across the air of a toe gap, so a neighbouring
+    the center, made non-increasing). Heat conducts through tissue, not across the air of a toe gap, so a neighboring
     toe keeps only what reaches it through the web; where the straight path is tissue the field is unchanged."""
-    r = np.hypot(*(np.indices(field.shape) - np.reshape(centre, (2, 1, 1))))
+    r = np.hypot(*(np.indices(field.shape) - np.reshape(center, (2, 1, 1))))
     ring = r.astype(int)[valid]
     counts = np.bincount(ring)
     sums = np.bincount(ring, weights=np.abs(field[valid]))
@@ -297,13 +298,13 @@ def along_tissue(field, valid, centre, detour):
     return np.where(valid & (straight > 0), field * at(r + detour) / np.where(straight > 0, straight, 1.0), 0.0)
 
 
-def lesion_field(spec, temp, mask, valid, centre, layer, pixel_mm, rng):
+def lesion_field(spec, temp, mask, valid, center, layer, pixel_mm, rng):
     """One lesion on one foot, kept on its tissue: (warming with peak 1 on the foot, dw_per_degc, cooling, valid_share,
     fine_edge_share). valid: the foot pixels heat may occupy. The kept warming is rescaled to peak 1, so the amplitude
     stays the peak surface rise on the foot; valid_share is the share of the warming's mass inside the outline that was
     kept."""
-    h, dw_per_degc, cooling, fine_edge_share = lesion_map(spec, temp, mask, centre, layer, pixel_mm, rng)
-    detour = tissue_detour(valid, centre)
-    kept = along_tissue(h, valid, centre, detour)
-    return (kept / kept.max(), dw_per_degc / kept.max(), along_tissue(cooling, valid, centre, detour),
+    h, dw_per_degc, cooling, fine_edge_share = lesion_map(spec, temp, mask, center, layer, pixel_mm, rng)
+    detour = tissue_detour(valid, center)
+    kept = along_tissue(h, valid, center, detour)
+    return (kept / kept.max(), dw_per_degc / kept.max(), along_tissue(cooling, valid, center, detour),
             kept.sum() / h.sum(), fine_edge_share)

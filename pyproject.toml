@@ -28,14 +28,6 @@ torchvision = { index = "pytorch-cu128" }
 dev = [
     "pytest>=9.1.1",
 ]
-# The SAM2-assisted tool that drew the STANDUP foot masks (records/standup_annotation_protocol.md).
-annotate = [
-    "accelerate>=1.15.0",
-    "gradio>=6.29.0",
-    "torchvision>=0.26.0",
-    "transformers>=4.56",
-]
-
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

@@ -1,0 +1,32 @@
+# The paper's figures: 8 pt labels and 7 pt ticks, drawn at the printed width and never rescaled.
+
+font.family: serif
+font.serif: Times New Roman, Liberation Serif, Nimbus Roman
+mathtext.fontset: stix
+font.size: 8
+axes.titlesize: 8
+xtick.labelsize: 7
+ytick.labelsize: 7
+legend.fontsize: 7
+
+lines.linewidth: 1.0
+axes.linewidth: 0.6
+xtick.major.width: 0.6
+ytick.major.width: 0.6
+xtick.major.size: 2.5
+ytick.major.size: 2.5
+axes.spines.top: False
+axes.spines.right: False
+
+text.color: 1b1b1b
+axes.edgecolor: 1b1b1b
+axes.labelcolor: 1b1b1b
+xtick.color: 1b1b1b
+ytick.color: 1b1b1b
+axes.prop_cycle: cycler('color', ['1b1b1b', '3b6ea8', 'eb6834', '8a8984'])
+legend.frameon: False
+
+pdf.fonttype: 42
+savefig.dpi: 600
+savefig.bbox: standard
+figure.constrained_layout.use: True

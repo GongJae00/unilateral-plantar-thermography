@@ -1,10 +1,9 @@
-"""The lesion build reproduces the reported build (comparison.criteria.TABLES), the lesions every reported number
-reads, exactly on a fixed set of feet, and its lesions keep the invariants criterion C1 states: every centre at least
-2 mm inside the outline it is drawn in and on a pixel the layer's gate keeps, and no warming off the foot's tissue.
+"""The lesion build reproduces the reported build exactly on a fixed set of feet, and its lesions keep their invariants:
+every center at least 2 mm inside the outline it is drawn in and on a pixel the layer's gate keeps, and no warming off the
+foot's tissue.
 
-Feet: DM004_M (cells unmoved by the outline trim) and DM076_M (rebuilt by it), both sides, and an IAC and a malh12
-capture. Rows are compared after a round trip through CSV, as the stored rows.csv was written. The readout columns of
-rows.csv (six_site, tolerant, smoothed, six_offset, one_range) belong to the comparison stage and are not built here.
+Feet: DM004_M (cells unmoved by the outline trim) and DM076_M (rebuilt by it), both sides, and a capture of each other
+camera. Rows are compared after a round trip through CSV, as the stored rows.csv was written.
 """
 import json
 import multiprocessing
@@ -15,29 +14,28 @@ import pandas as pd
 import pytest
 from scipy import ndimage
 
-from comparison.criteria import TABLES
-from data.external import iac_capture, malh12_capture
-from data.inaoe import INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
-from layer.cells import FROZEN_V2, reliability
+from data.external import cinvestav_capture, iac_capture
+from data.inaoe import INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
+from layer.cells import inaoe_pairs, reliability
 from lesions.build import job
 from lesions.field import CONFIG, DX_M, N_FINE, lesion_field, lesion_spec, lobes
 from lesions.placement import ZONES, draw, foot_frame
 
 INAOE_TESTED = [('DM004_M', 'L'), ('DM004_M', 'R'), ('DM076_M', 'L'), ('DM076_M', 'R')]
-EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': malh12_capture}
+EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': cinvestav_capture}
 INSIDE_MM = 2.0
 
 
 @pytest.fixture(scope='module')
-def stored():
-    return pd.read_csv(TABLES / 'rows.csv', float_precision='round_trip', low_memory=False)
+def stored(reported):
+    return pd.read_csv(reported / 'lesions/rows.csv', float_precision='round_trip', low_memory=False)
 
 
 @pytest.fixture(scope='module')
 def targets(stored, tmp_path_factory):
     """job items of the tested feet, with each target's (image, outline, pixel size) the lesions were drawn on."""
     cache = tmp_path_factory.mktemp('lesions')
-    pairs, scale = load(FROZEN_V2)
+    pairs, scale = inaoe_pairs()
     items, images = [], {}
     for subject, side in INAOE_TESTED:
         i = int(np.where((pairs['subject'] == subject) & (pairs['side'] == side))[0][0])
@@ -78,28 +76,28 @@ def test_rows_equal_the_reported_build(built, stored):
                 pd.testing.assert_series_equal(new[column], old[column], check_dtype=False, obj=where)
 
 
-def test_cache_equals_the_reported_build(targets, built):
+def test_cache_equals_the_reported_build(targets, built, reported):
     cache = targets[0]
     files = sorted(cache.glob('*.npz'))
     assert len(files) == len(targets[1])
     for path in files:
-        new, old = np.load(path), np.load(TABLES / 'cache' / path.name)
+        new, old = np.load(path), np.load(reported / 'lesions/cache' / path.name)
         assert sorted(new.files) == sorted(old.files)
         for key in old.files:
             assert new[key].dtype == old[key].dtype and np.array_equal(new[key], old[key]), (path.name, key)
 
 
-def test_centres_inside_the_outline_and_on_gated_tissue(targets, built):
+def test_centers_inside_the_outline_and_on_gated_tissue(targets, built):
     """Read on the outline the lesion is drawn in (INAOE's given, the external outline data.external draws), not on placement's own
-    trimmed outline and stricter gate, so the check does not repeat the rule that drew the centres."""
+    trimmed outline and stricter gate, so the check does not repeat the rule that drew the centers."""
     lesions = built[built.read == 'lesion']
     assert lesions.placed.all()
     for (dataset, foot), rows in lesions.groupby(['dataset', 'foot']):
         temp, mask, pixel_mm = targets[2][dataset, foot]
-        centres = rows[['centre_row', 'centre_col']].to_numpy().astype(int).T
-        depth_mm = ndimage.distance_transform_edt(mask)[tuple(centres)] * pixel_mm
+        centers = rows[['center_row', 'center_col']].to_numpy().astype(int).T
+        depth_mm = ndimage.distance_transform_edt(mask)[tuple(centers)] * pixel_mm
         assert depth_mm.min() >= INSIDE_MM, (dataset, foot, depth_mm.min())
-        assert (reliability(temp, mask, pixel_mm)[tuple(centres)] > 0).all(), (dataset, foot)
+        assert (reliability(temp, mask, pixel_mm)[tuple(centers)] > 0).all(), (dataset, foot)
 
 
 def test_warming_stays_on_tissue(targets):
@@ -110,9 +108,9 @@ def test_warming_stays_on_tissue(targets):
     valid = (reliability(temp, mask, pixel_mm) > 0) & mask
     z = ZONES.index('toes2_5')
     rng = np.random.default_rng([CONFIG['seed'], CONFIG['dataset_codes']['IAC'], foot, z, 0])
-    centre, _ = draw(foot_frame(temp, mask, pixel_mm), 'toes2_5', rng)
+    center, _ = draw(foot_frame(temp, mask, pixel_mm), 'toes2_5', rng)
     spec = lesion_spec('toes2_5', rng)
-    h, _, cooling, valid_share, _ = lesion_field(spec, temp, mask, valid, centre, 'forefoot', pixel_mm, rng)
+    h, _, cooling, valid_share, _ = lesion_field(spec, temp, mask, valid, center, 'forefoot', pixel_mm, rng)
     assert h.max() == 1.0 and not h[~valid].any() and not cooling[~valid].any()
     assert 0 < valid_share <= 1
 
@@ -149,17 +147,17 @@ def test_each_kind_follows_its_laws(monkeypatch):
 
 
 def test_kind_sources_have_their_shape(monkeypatch):
-    """A ring's source is empty at its centre and peaks on its radius; a diffuse source is flat inside half its radius;
+    """A ring's source is empty at its center and peaks on its radius; a diffuse source is flat inside half its radius;
     separate spots lie further from the first than their own width."""
     monkeypatch.setitem(CONFIG, 'kinds', KINDS['kinds'])
-    centre = N_FINE // 2
+    center = N_FINE // 2
     base = dict(orientation=0.0, aspect=1.0, roughness=0.0, rough_scale_cm=0.3, lobe_spread=0.6, n_lobes=1)
     ring = lobes(base | dict(kind='ring', diameter_cm=2.0, ring_width_cm=0.4), np.random.default_rng(0))
-    assert ring[centre, centre] < 0.01 and ring[centre, centre + int(0.01 / DX_M)] == pytest.approx(1.0, abs=0.01)
+    assert ring[center, center] < 0.01 and ring[center, center + int(0.01 / DX_M)] == pytest.approx(1.0, abs=0.01)
     diffuse = lobes(base | dict(kind='diffuse', diameter_cm=6.0), np.random.default_rng(0))
-    assert diffuse[centre, centre + int(0.015 / DX_M)] > 0.95 and diffuse[centre, centre + int(0.03 / DX_M)] == pytest.approx(0.5, abs=0.02)
+    assert diffuse[center, center + int(0.015 / DX_M)] > 0.95 and diffuse[center, center + int(0.03 / DX_M)] == pytest.approx(0.5, abs=0.02)
     spots = lobes(base | dict(kind='multifocal', diameter_cm=1.0, n_lobes=3), np.random.default_rng(0))
     peaks = np.argwhere((spots == ndimage.maximum_filter(spots, 15)) & (spots > 0.5))
     assert len(peaks) == 3
-    distances = np.hypot(*(peaks - [centre, centre]).T) * DX_M / 0.005
+    distances = np.hypot(*(peaks - [center, center]).T) * DX_M / 0.005
     assert sorted(distances)[1] >= KINDS['kinds']['multifocal']['distance_radii'][0] - 0.1

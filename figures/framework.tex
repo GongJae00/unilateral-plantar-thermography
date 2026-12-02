@@ -1,0 +1,177 @@
+% Fig. 1, the framework from the outlined foot to the located alarm. The image panels and values.tex are written by
+% figures/framework.py, which also builds this file in figures/.build; every foot panel shares one print scale.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usetikzlibrary{arrows.meta}
+\input{panels/values.tex}
+\definecolor{ink}{HTML}{1B1B1B}
+\definecolor{flow}{HTML}{404040}
+\definecolor{block}{HTML}{C9D3E0}
+\definecolor{given}{HTML}{7FD4E8}
+\definecolor{thermal}{HTML}{7A2A5E}
+\newcommand{\foot}[2]{\node[anchor=north west, inner sep=0] at (#1) {\includegraphics[width=\footw mm]{panels/#2.png}};}
+\newcommand{\heading}[2]{\node[anchor=north west, inner sep=0, font=\fontsize{8}{9.6}\selectfont\bfseries] at (#1) {#2};}
+\newcommand{\under}[2]{\node[anchor=north, inner sep=0, align=center] at (#1) {\vphantom{Ap}#2};}    % one first-line height, so labels share a baseline
+\newcommand{\bartitle}[2]{\node[anchor=north, inner sep=0, font=\fontsize{8}{9.6}\selectfont] at (#1) {#2};}
+\newcommand{\colorbar}[5]{% corner, width, name, and a pointed low and high end (1 or 0) where values are clipped
+  \pgfmathsetmacro{\barw}{#2}
+  \begin{scope}[shift={(#1)}]
+    \fill[#3_low] (0, 0) -- (-1.1*#4, -0.65) -- (0, -1.3) -- cycle;
+    \fill[#3_high] (\barw, 0) -- (\barw + 1.1*#5, -0.65) -- (\barw, -1.3) -- cycle;
+    \node[anchor=north west, inner sep=0] at (0, 0) {\includegraphics[width=\barw mm, height=1.3mm]{panels/#3.png}};
+    \draw[ink, line width=0.4pt, line join=round] (0, 0) -- (\barw, 0) -- (\barw + 1.1*#5, -0.65) -- (\barw, -1.3) -- (0, -1.3) -- (-1.1*#4, -0.65) -- cycle;
+  \end{scope}}
+\newcommand{\tick}[3]{\draw[ink, line width=0.4pt] (#1, #2 - 1.3) -- (#1, #2 - 1.9); \node[anchor=north, inner sep=0] at (#1, #2 - 2.3) {#3};}
+\newcommand{\pointer}[2]{\draw[white, line width=1.1pt] #1 -- #2; \draw[ink, line width=0.35pt] #1 -- #2;}    % a label's line, readable on the map and off it
+\begin{document}
+\fontsize{7}{8.4}\selectfont
+\begin{tikzpicture}[x=1mm, y=1mm, line cap=round,
+  flowarrow/.style={-{Stealth[length=1.7mm, width=1.3mm]}, flow, line width=0.5pt},
+  netarrow/.style={-{Stealth[length=1.1mm, width=0.9mm]}, flow, line width=0.35pt}]
+\pgfmathsetmacro{\fw}{\footw}
+\pgfmathsetmacro{\fh}{\footh}
+\pgfmathsetmacro{\g}{1.4}
+\pgfmathsetmacro{\pair}{2*\fw + \g}
+\pgfmathsetmacro{\four}{4*\fw + 3*\g}
+\pgfmathsetmacro{\either}{7}
+\pgfmathsetmacro{\gap}{(173 - \capturew - \either - 3*\pair)/2}
+\pgfmathsetmacro{\xa}{0.5}
+\pgfmathsetmacro{\xi}{\xa + \capturew + \either}
+\pgfmathsetmacro{\xb}{\xi + \pair + \gap}
+\pgfmathsetmacro{\xc}{\xb + \pair + \gap}
+\useasboundingbox (0, 0.4) rectangle (174, -127.8);
+
+% Row 1: the outlined foot, its pixels' weights and the cells fitted to it
+\pgfmathsetmacro{\ytop}{-8.6}
+\pgfmathsetmacro{\ybottom}{\ytop - \fh}
+\pgfmathsetmacro{\ymid}{\ytop - \fh/2}
+\pgfmathsetmacro{\ylabel}{\ybottom - 1.1}
+\pgfmathsetmacro{\ybar}{\ybottom - 5.4}
+\heading{\xa, 0}{(a) Segmentation}
+\heading{\xb, 0}{(b) Pixel weights}
+\heading{\xc, 0}{(c) Alignment}
+\under{\xa + \capturew/2, -4.6}{IAC-TecMed, outlined in this study}
+\under{\xi + \pair/2, -4.6}{INAOE, outlined by the database}
+\node[anchor=north west, inner sep=0] at (\xa, \ytop) {\includegraphics[width=\capturew mm]{panels/a_capture.png}};
+\node[inner sep=0] at (\xa + \capturew + \either/2, \ymid) {or};
+\foot{\xi, \ytop}{a_other} \foot{\xi + \fw + \g, \ytop}{a_target}
+\foot{\xb, \ytop}{b_toes} \foot{\xb + \fw + \g, \ytop}{b_target}
+\foot{\xc, \ytop}{c_other} \foot{\xc + \fw + \g, \ytop}{c_target}
+
+% (a): the two outlines drawn on the frame
+\foreach \x/\style/\name in {0/{white, line width=0.9pt}/outline read, 18.6/{given, line width=0.8pt, dash pattern=on 2pt off 1.2pt}/visible image} {
+  \fill[thermal] (\xa + \x, \ylabel - 2.3) rectangle ++(4.2, 2.2);
+  \expandafter\draw\expandafter[\style] (\xa + \x + 0.5, \ylabel - 1.2) -- ++(3.2, 0);
+  \node[anchor=base west, inner sep=0] at (\xa + \x + 5.2, \ylabel - 2.1) {\name};}
+
+% (b): the box on the whole foot and the inset that enlarges it
+\pgfmathsetmacro{\xw}{\xb + \fw + \g}
+\draw[ink, line width=0.4pt] (\xw + \zbl, \ytop - \zbt) rectangle (\xw + \zbr, \ytop - \zbb);
+\draw[ink, line width=0.4pt] (\xb + \zfl, \ytop - \zft) rectangle (\xb + \zfr, \ytop - \zfb);
+\draw[ink!60, line width=0.3pt] (\xw + \zbl, \ytop - \zbt) -- (\xb + \zfr, \ytop - \zft);
+\draw[ink!60, line width=0.3pt] (\xw + \zbl, \ytop - \zbb) -- (\xb + \zfr, \ytop - \zfb);
+
+\under{\xi + \fw/2, \ylabel}{left} \node[anchor=north east, inner sep=0] at (\xi + \pair + 1.5, \ylabel) {\vphantom{Ap}right, planted lesion};
+\under{\xb + \fw/2, \ylabel}{toes, $\times$\zoom} \under{\xb + 1.5*\fw + \g, \ylabel}{right}
+\under{\xc + \fw/2, \ylabel}{left} \under{\xc + 1.5*\fw + \g, \ylabel}{right, mirrored}
+\foreach \from/\to in {\xi/\xb, \xb/\xc} {\draw[flowarrow] (\from + \pair + 2.5, \ymid) -- (\to - 2.5, \ymid);}
+
+\colorbar{\xa + 1.1, \ybar}{\capturew - 2.2}{bar_temperature}{1}{1}
+\foreach \t in {22, 24, 26} {\pgfmathsetmacro{\x}{\xa + 1.1 + (\capturew - 2.2)*(\t - \capturemin)/(\capturemax - \capturemin)} \tick{\x}{\ybar}{\t}}
+\bartitle{\xa + \capturew/2, \ybar - 6}{Temperature (°C)}
+\colorbar{\xi + 1.1, \ybar}{\pair - 2.2}{bar_temperature}{1}{1}
+\foreach \t in {26, 28, 30, 32} {\pgfmathsetmacro{\x}{\xi + 1.1 + (\pair - 2.2)*(\t - \tempmin)/(\tempmax - \tempmin)} \tick{\x}{\ybar}{\t}}
+\bartitle{\xi + \pair/2, \ybar - 6}{Temperature (°C)}
+\colorbar{\xb, \ybar}{\pair}{bar_weight}{0}{0}
+\tick{\xb}{\ybar}{0} \tick{\xb + \pair}{\ybar}{1}
+\bartitle{\xb + \pair/2, \ybar - 6}{Pixel weight}
+\colorbar{\xc + 1.1, \ybar}{\pair - 2.2}{bar_temperature}{1}{1}
+\foreach \t in {26, 28, 30, 32} {\pgfmathsetmacro{\x}{\xc + 1.1 + (\pair - 2.2)*(\t - \tempmin)/(\tempmax - \tempmin)} \tick{\x}{\ybar}{\t}}
+\bartitle{\xc + \pair/2, \ybar - 6}{Temperature (°C)}
+
+% Row 2: the model's inputs, the model and its decision
+\pgfmathsetmacro{\yhead}{\ybar - 15.5}
+\pgfmathsetmacro{\ytoptwo}{\yhead - 5.6}
+\pgfmathsetmacro{\ybottomtwo}{\ytoptwo - \fh}
+\pgfmathsetmacro{\ylabeltwo}{\ybottomtwo - 1.1}
+\pgfmathsetmacro{\ybartwo}{\ybottomtwo - 9}
+\pgfmathsetmacro{\xd}{\xa}
+\pgfmathsetmacro{\xu}{\xd + \four + 11}
+\pgfmathsetmacro{\step}{5.6}
+\pgfmathsetmacro{\bw}{2.7}
+\pgfmathsetmacro{\xf}{\xu + 6*\step + \bw + 11.5}
+\pgfmathsetmacro{\xl}{\xf + \fw + 2.6}
+% the two fields f of (c) become d and r; p comes from other people's feet
+\pgfmathsetmacro{\xr}{\xd + 3.5*\fw + 3*\g}
+\pgfmathsetmacro{\ybranch}{\yhead - 4.4}
+\draw[flowarrow, rounded corners=0.8mm] (\xc + \pair/2, \ybar - 9.6) -- (\xc + \pair/2, \ybar - 12.2) -- (\xr, \ybar - 12.2) -- (\xr, \ytoptwo - 1.5);
+\draw[flowarrow, rounded corners=0.8mm] (\xr, \ybranch) -- (\xd + \fw/2, \ybranch) -- (\xd + \fw/2, \ytoptwo - 1.5);
+\node[anchor=west, inner sep=0] at (\xc + \pair/2 + 1.2, \ybar - 10.9) {$f$};
+\heading{\xd, \yhead}{(d) Model inputs}
+\heading{\xu - 2, \yhead}{(e) U-Net, $M$}
+\heading{\xf, \yhead}{(f) Alarm and location}
+\foreach \plane [count=\i from 0] in {d_d, d_p_mean, d_p_sd, d_r} {\foot{\xd + \i*\fw + \i*\g, \ytoptwo}{\plane}}
+\under{\xd + \fw/2, \ylabeltwo}{target foot, $d$\\right, mirrored}
+\under{\xd + 1.5*\fw + \g, \ylabeltwo}{mean} \under{\xd + 2.5*\fw + 2*\g, \ylabeltwo}{SD}
+\draw[ink!60, line width=0.35pt] (\xd + \fw + \g + 1, \ylabeltwo - 3.2) -- (\xd + 3*\fw + 2*\g - 1, \ylabeltwo - 3.2);
+\under{\xd + 2*\fw + 1.5*\g, \ylabeltwo - 3.9}{lesion-free feet, $p$}
+\under{\xd + 3.5*\fw + 3*\g, \ylabeltwo}{other foot, $r$\\(0 if hidden)}
+\pgfmathsetmacro{\wdev}{\pair - 2.6}
+\colorbar{\xd + 1.1, \ybartwo}{\wdev - 1.1}{bar_deviation}{1}{1}
+\foreach \t/\name in {-2/$-2$, 0/0, 2/2} {\pgfmathsetmacro{\x}{\xd + 1.1 + (\wdev - 1.1)*(\t + \deviationlimit)/(2*\deviationlimit)} \tick{\x}{\ybartwo}{\name}}
+\bartitle{\xd + \wdev/2, \ybartwo - 6}{Deviation (°C)}
+\pgfmathsetmacro{\xsd}{\xd + 2*\fw + 2*\g}
+\colorbar{\xsd + 1, \ybartwo}{\fw - 1}{bar_sd}{0}{1}
+\foreach \t in {0, 1.5} {\pgfmathsetmacro{\x}{\xsd + 1 + (\fw - 1)*\t/\sdmax} \tick{\x}{\ybartwo}{\t}}
+\bartitle{\xsd + \fw/2, \ybartwo - 6}{SD (°C)}
+
+% (e): four resolutions, the block height drawn by the cell grid's height; skip connections dashed
+\pgfmathsetmacro{\yzero}{\ytoptwo - 10}
+\draw[flowarrow] (\xd + \four + 1.5, \yzero) -- (\xu - 1, \yzero);
+\node[anchor=south, inner sep=0] at (\xd + \four/2 + \xu/2 + 0.25, \yzero + 1) {$d, p, r$};
+\foreach \level/\height/\center/\cells in {0/12/0/128\,$\times$\,48, 1/8/11.2/64\,$\times$\,24, 2/5.5/19.15/32\,$\times$\,12, 3/3.5/24.85/16\,$\times$\,6} {
+  \pgfmathsetmacro{\yc}{\yzero - \center}
+  \pgfmathsetmacro{\ylow}{\yc - \height/2}
+  \pgfmathsetmacro{\xe}{\xu + \step*\level}
+  \pgfmathsetmacro{\xdc}{\xu + \step*(6 - \level)}
+  \filldraw[fill=block, draw=ink, line width=0.4pt] (\xe, \ylow) rectangle ++(\bw, \height);
+  \ifnum\level>0 \node[anchor=east, inner sep=0] at (\xe - 1, \yc - 1) {\cells};
+  \else \node[anchor=south west, inner sep=0] at (\xe, \yc + \height/2 + 1) {\cells\ cells}; \fi
+  \ifnum\level<3
+    \filldraw[fill=block, draw=ink, line width=0.4pt] (\xdc, \ylow) rectangle ++(\bw, \height);
+    \draw[netarrow, dash pattern=on 1pt off 0.8pt] (\xe + \bw + 0.4, \yc) -- (\xdc - 0.4, \yc);
+  \fi
+}
+\foreach \level/\low/\nexttop in {0/6/7.2, 1/15.2/16.4, 2/21.9/23.1} {
+  \pgfmathsetmacro{\xe}{\xu + \step*\level}
+  \pgfmathsetmacro{\xdc}{\xu + \step*(6 - \level)}
+  \draw[netarrow] (\xe + \bw + 0.3, \yzero - \low + 0.9) -- (\xe + \step - 0.3, \yzero - \nexttop - 0.9);
+  \draw[netarrow] (\xdc - \step + \bw + 0.3, \yzero - \nexttop - 0.9) -- (\xdc - 0.3, \yzero - \low + 0.9);
+}
+\pgfmathsetmacro{\xout}{\xu + 6*\step + \bw}
+\draw[flowarrow] (\xout + 1, \yzero - 3.6) -- (\xf + 0.5, \yzero - 3.6);
+\node[anchor=south, inner sep=0, align=center] at (\xout/2 + \xf/2 + 0.4, \yzero - 2.6) {lesion\\[-0.3ex]rise, $m$};
+
+% (f): the two-foot reading's decision, its marks named beside it
+\foot{\xf, \ytoptwo}{f_two_foot}
+\newcommand{\marklabel}[2]{\node[anchor=west, inner sep=0, align=left] at (\xl, #1) {#2};}
+\pgfmathsetmacro{\xs}{\xf + \fw*0.62}
+\pgfmathsetmacro{\ytoe}{\ytoptwo - \toeline}
+\pgfmathsetmacro{\ylesion}{\ytoptwo - \lesiony}
+\pgfmathsetmacro{\xlesion}{\xf + \lesionx}
+\pointer{(\xl - 0.6, \ytoe + 3.5)}{(\xs, \ytoe + 3.5)} \marklabel{\ytoe + 3.5}{toe rows, $t_\mathrm{toe}$}
+\pointer{(\xl - 0.6, \ytoe - 6)}{(\xs, \ytoe - 6)} \marklabel{\ytoe - 6}{sole, $t_\mathrm{sole}$}
+\pointer{(\xl - 0.6, \ytoe - 11.2)}{(\xf + \fw*0.835, \ytoe - 11.2)} \marklabel{\ytoe - 11.2}{not read}
+\pointer{(\xl - 0.6, \ylesion + 4.6)}{(\xlesion + 0.8, \ylesion + 1.1)} \marklabel{\ylesion + 4.6}{threshold}
+\pointer{(\xl - 0.6, \ylesion)}{(\xf + \peakx + 0.9, \ytoptwo - \peaky)} \marklabel{\ylesion}{peak}
+\pointer{(\xl - 0.6, \ylesion - 4.6)}{(\xlesion + \creditradius*0.8, \ylesion - \creditradius*0.6)} \marklabel{\ylesion - 4.6}{2\,cm around the\\[-0.3ex]lesion's center}
+\under{\xf + \fw/2, \ylabeltwo}{alarm, located}
+\pgfmathsetmacro{\wmargin}{172.8 - \xf}
+\colorbar{\xf + 1.1, \ybartwo}{\wmargin - 1.1}{bar_margin}{1}{0}
+\foreach \t/\name in {-3/$-3$, -2/$-2$, -1/$-1$, 0/0, 1/1} {\pgfmathsetmacro{\x}{\xf + 1.1 + (\wmargin - 1.1)*(\t + 3)/4} \tick{\x}{\ybartwo}{\name}}
+\pgfmathsetmacro{\xzero}{\xf + 1.1 + (\wmargin - 1.1)*3/4}
+\draw[ink, line width=0.8pt] (\xzero, \ybartwo) -- ++(0, -1.3);
+\bartitle{\xf + \wmargin/2, \ybartwo - 6}{Margin over the threshold (lesion-free IQR)}
+\end{tikzpicture}
+\end{document}

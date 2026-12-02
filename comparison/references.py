@@ -4,23 +4,22 @@ two-foot reference), by the per-cell mean deviation of the other subjects' feet 
 subject out, on the cells at least POPULATION_MIN_FEET other feet cover), or by nothing (a flat foot). Per foot, on the
 cells the foot, its other foot and the population cover: the residual's root mean square and its largest warm residual,
 overall and by band of rows (BANDS), the share of cells where the two feet's deviations differ by the literal rule's
-2.2 degC (each foot centred on its own mean, so the whole-foot offset the literal rule also reads is removed), and the
+2.2 degC (each foot centered on its own mean, so the whole-foot offset the literal rule also reads is removed), and the
 median and quartiles of each across feet.
 
-Reads the cells comparison.criteria's tables cache and writes results/references.json:
-    uv run python -m comparison.references --tables <folder>
+Writes results/references.json:
+    uv run python -m comparison.references
 """
-import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
 from alarm.net import POPULATION_MIN_FEET
-from comparison import criteria as C
-from comparison.filters import load_cache
-from comparison.rules import RULE_DEGC
+from data.inaoe import REPORTED
+from detectors.rules import RULE_DEGC
 from layer.cells import TOE_ROWS
+from lesions.build import stored_cells, stored_reads
 
 RESULTS = Path('results/references.json')
 BANDS = {band: slice(i * TOE_ROWS, (i + 1) * TOE_ROWS) for i, band in enumerate(['toes', 'forefoot', 'midfoot', 'heel'])}   # quarters of the 128 rows
@@ -31,15 +30,15 @@ def deviation(temperature, mask):
     return np.where(mask, temperature - temperature[mask].mean(), np.nan)
 
 
-def lesion_free_deviations(table, directory):
-    """Each INAOE lesion-free foot's deviation and its other foot's, with the cells both cover, and the foot's subject."""
-    free = table[(table.dataset == 'INAOE') & (table.read == 'free')]
+def lesion_free_deviations(directory):
+    """Each INAOE lesion-free foot's deviation and its other foot's, with the cells both cover, and the foot's person."""
+    reads = stored_reads(directory)
     feet = []
-    for row in free.itertuples():
-        cache = load_cache(int(row.foot), directory)
+    for row in reads[(reads.dataset == 'INAOE') & (reads.read == 'free')].itertuples():
+        cache = stored_cells(directory, row.foot)
         mask, other = cache['mask'][row.cache_row], cache['ref'][row.cache_row]
         other_mask = cache['ref_mask'][other]
-        feet.append(dict(person=row.person, own=deviation(cache['temp'][row.cache_row], mask),
+        feet.append(dict(person=row.unit, own=deviation(cache['temp'][row.cache_row], mask),
                          other=deviation(cache['ref_temp'][other], other_mask), both=mask & other_mask))
     return feet
 
@@ -63,13 +62,14 @@ def residuals(feet):
                 band_cells = np.zeros_like(cells)
                 band_cells[band_rows] = cells[band_rows]
                 row[f'{reference} rms {band}'] = float(np.sqrt(np.mean(residual[band_cells] ** 2))) if band_cells.any() else np.nan
-        row[f'deviations differ from the other foot by {RULE_DEGC} degC, share of cells'] = float(np.mean(np.abs(foot['own'] - foot['other'])[cells] >= RULE_DEGC))
+        apart = np.abs(foot['own'] - foot['other'])[cells] >= RULE_DEGC
+        row[f'deviations differ from the other foot by {RULE_DEGC} degC, share of cells'] = float(np.mean(apart))
         rows.append(row)
     return rows
 
 
-def reference_residuals(table, directory):
-    rows = residuals(lesion_free_deviations(table, directory))
+def reference_residuals(directory):
+    rows = residuals(lesion_free_deviations(directory))
     summary = {}
     for key in rows[0]:
         if key != 'person':
@@ -81,8 +81,5 @@ def reference_residuals(table, directory):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--tables', type=Path, default=C.TABLES)
-    args = parser.parse_args()
-    RESULTS.write_text(json.dumps(reference_residuals(C.tables(args.tables), args.tables), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(reference_residuals(REPORTED / 'lesions'), indent=1) + '\n')
     print('wrote', RESULTS)

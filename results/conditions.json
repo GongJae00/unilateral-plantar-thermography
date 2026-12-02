@@ -1,9 +1,9 @@
 {
  "mirrored warmth": {
   "0": {
-   "catch": {
-    "final": 0.6015482695810564,
-    "one_net": 0.5270947176684881,
+   "located": {
+    "two_foot": 0.6015482695810564,
+    "one_foot": 0.5270947176684881,
     "one_range": 0.18078324225865208,
     "one_atlas": 0.22836976320582877,
     "one_hottest": 0.2365664845173042,
@@ -15,7 +15,7 @@
     "anatomic": 0.1864754098360656,
     "anatomic_literal": 0.1598360655737705
    },
-   "two_foot_model_minus_strongest_rule": {
+   "two_foot": {
     "method": 0.6015482695810564,
     "best": 0.2978142076502732,
     "rule": "tolerant",
@@ -23,7 +23,7 @@
     "low": 0.23382855191256832,
     "high": 0.39458674863387977
    },
-   "one_foot_model_minus_best_rule": {
+   "one_foot": {
     "method": 0.5270947176684881,
     "best": 0.2365664845173042,
     "rule": "one_hottest",
@@ -31,19 +31,19 @@
     "low": 0.2108037340619308,
     "high": 0.3451787340619308
    },
-   "two_foot_model_minus_one_foot_model": {
+   "second_foot": {
     "method": 0.6015482695810564,
     "best": 0.5270947176684881,
-    "rule": "one_net",
+    "rule": "one_foot",
     "gap": 0.0744535519125683,
     "low": 0.022990664845172967,
     "high": 0.11362135701275043
    }
   },
   "0.5": {
-   "catch": {
-    "final": 0.5097905282331512,
-    "one_net": 0.5270947176684881,
+   "located": {
+    "two_foot": 0.5097905282331512,
+    "one_foot": 0.5270947176684881,
     "one_range": 0.18078324225865208,
     "one_atlas": 0.22836976320582877,
     "one_hottest": 0.2365664845173042,
@@ -55,7 +55,7 @@
     "anatomic": 0.06648451730418943,
     "anatomic_literal": 0.05623861566484517
    },
-   "two_foot_model_minus_strongest_rule": {
+   "two_foot": {
     "method": 0.5097905282331512,
     "best": 0.07627504553734062,
     "rule": "tolerant",
@@ -63,7 +63,7 @@
     "low": 0.3535860655737704,
     "high": 0.4817850637522768
    },
-   "one_foot_model_minus_best_rule": {
+   "one_foot": {
     "method": 0.5270947176684881,
     "best": 0.2365664845173042,
     "rule": "one_hottest",
@@ -71,19 +71,19 @@
     "low": 0.2108037340619308,
     "high": 0.3451787340619308
    },
-   "two_foot_model_minus_one_foot_model": {
+   "second_foot": {
     "method": 0.5097905282331512,
     "best": 0.5270947176684881,
-    "rule": "one_net",
+    "rule": "one_foot",
     "gap": -0.01730418943533696,
     "low": -0.07855191256830601,
     "high": 0.019353369763205786
    }
   },
   "1": {
-   "catch": {
-    "final": 0.4059653916211293,
-    "one_net": 0.5270947176684881,
+   "located": {
+    "two_foot": 0.4059653916211293,
+    "one_foot": 0.5270947176684881,
     "one_range": 0.18078324225865208,
     "one_atlas": 0.22836976320582877,
     "one_hottest": 0.2365664845173042,
@@ -95,7 +95,7 @@
     "anatomic": 0.02481785063752277,
     "anatomic_literal": 0.022540983606557378
    },
-   "two_foot_model_minus_strongest_rule": {
+   "two_foot": {
     "method": 0.4059653916211293,
     "best": 0.025500910746812388,
     "rule": "offset",
@@ -103,7 +103,7 @@
     "low": 0.3062329234972678,
     "high": 0.4348872950819672
    },
-   "one_foot_model_minus_best_rule": {
+   "one_foot": {
     "method": 0.5270947176684881,
     "best": 0.2365664845173042,
     "rule": "one_hottest",
@@ -111,10 +111,10 @@
     "low": 0.2108037340619308,
     "high": 0.3451787340619308
    },
-   "two_foot_model_minus_one_foot_model": {
+   "second_foot": {
     "method": 0.4059653916211293,
     "best": 0.5270947176684881,
-    "rule": "one_net",
+    "rule": "one_foot",
     "gap": -0.12112932604735882,
     "low": -0.17965050091074683,
     "high": -0.08105077413479052
@@ -125,9 +125,9 @@
   "hallux": {
    "lesions": 3904,
    "cut": {
-    "catch": {
-     "final": 0.5146004098360656,
-     "one_net": 0.4661885245901639,
+    "located": {
+     "two_foot": 0.5146004098360656,
+     "one_foot": 0.4661885245901639,
      "one_range": 0.18954918032786885,
      "one_atlas": 0.2886782786885246,
      "one_hottest": 0.22771516393442623,
@@ -139,7 +139,7 @@
      "anatomic": 0.22387295081967212,
      "anatomic_literal": 0.15394467213114754
     },
-    "two_foot_model_minus_strongest_rule": {
+    "two_foot": {
      "method": 0.5146004098360656,
      "best": 0.305327868852459,
      "rule": "tolerant",
@@ -147,7 +147,7 @@
      "low": 0.13728867827868854,
      "high": 0.3014920594262295
     },
-    "one_foot_model_minus_best_rule": {
+    "one_foot": {
      "method": 0.4661885245901639,
      "best": 0.2886782786885246,
      "rule": "one_atlas",
@@ -155,19 +155,19 @@
      "low": 0.09886654713114754,
      "high": 0.26613729508196715
     },
-    "two_foot_model_minus_one_foot_model": {
+    "second_foot": {
      "method": 0.5146004098360656,
      "best": 0.4661885245901639,
-     "rule": "one_net",
+     "rule": "one_foot",
      "gap": 0.048411885245901676,
      "low": -0.0061539446721311794,
      "high": 0.1275806864754097
     }
    },
    "uncut": {
-    "catch": {
-     "final": 0.6070696721311475,
-     "one_net": 0.5343237704918032,
+    "located": {
+     "two_foot": 0.6070696721311475,
+     "one_foot": 0.5343237704918032,
      "one_range": 0.15932377049180327,
      "one_atlas": 0.24820696721311475,
      "one_hottest": 0.22079918032786885,
@@ -179,7 +179,7 @@
      "anatomic": 0.18596311475409835,
      "anatomic_literal": 0.15804303278688525
     },
-    "two_foot_model_minus_strongest_rule": {
+    "two_foot": {
      "method": 0.6070696721311475,
      "best": 0.28688524590163933,
      "rule": "tolerant",
@@ -187,7 +187,7 @@
      "low": 0.24257172131147542,
      "high": 0.4108670594262295
     },
-    "one_foot_model_minus_best_rule": {
+    "one_foot": {
      "method": 0.5343237704918032,
      "best": 0.24820696721311475,
      "rule": "one_atlas",
@@ -195,10 +195,10 @@
      "low": 0.2000512295081967,
      "high": 0.3481109118852459
     },
-    "two_foot_model_minus_one_foot_model": {
+    "second_foot": {
      "method": 0.6070696721311475,
      "best": 0.5343237704918032,
-     "rule": "one_net",
+     "rule": "one_foot",
      "gap": 0.07274590163934425,
      "low": 0.015618596311475412,
      "high": 0.11271132172131147
@@ -208,9 +208,9 @@
   "toes": {
    "lesions": 3416,
    "cut": {
-    "catch": {
-     "final": 0.6285128805620609,
-     "one_net": 0.5465456674473068,
+    "located": {
+     "two_foot": 0.6285128805620609,
+     "one_foot": 0.5465456674473068,
      "one_range": 0.24004683840749413,
      "one_atlas": 0.31059718969555034,
      "one_hottest": 0.27107728337236536,
@@ -222,7 +222,7 @@
      "anatomic": 0.24677985948477751,
      "anatomic_literal": 0.16978922716627634
     },
-    "two_foot_model_minus_strongest_rule": {
+    "two_foot": {
      "method": 0.6285128805620609,
      "best": 0.3981264637002342,
      "rule": "tolerant",
@@ -230,7 +230,7 @@
      "low": 0.13875146370023417,
      "high": 0.3094335480093677
     },
-    "one_foot_model_minus_best_rule": {
+    "one_foot": {
      "method": 0.5465456674473068,
      "best": 0.31059718969555034,
      "rule": "one_atlas",
@@ -238,19 +238,19 @@
      "low": 0.1618779274004684,
      "high": 0.2863070843091335
     },
-    "two_foot_model_minus_one_foot_model": {
+    "second_foot": {
      "method": 0.6285128805620609,
      "best": 0.5465456674473068,
-     "rule": "one_net",
+     "rule": "one_foot",
      "gap": 0.08196721311475408,
      "low": 0.0415617681498829,
      "high": 0.12529274004683844
     }
    },
    "uncut": {
-    "catch": {
-     "final": 0.6469555035128806,
-     "one_net": 0.5731850117096019,
+    "located": {
+     "two_foot": 0.6469555035128806,
+     "one_foot": 0.5731850117096019,
      "one_range": 0.15339578454332553,
      "one_atlas": 0.27459016393442626,
      "one_hottest": 0.21282201405152223,
@@ -262,7 +262,7 @@
      "anatomic": 0.21106557377049182,
      "anatomic_literal": 0.1794496487119438
     },
-    "two_foot_model_minus_strongest_rule": {
+    "two_foot": {
      "method": 0.6469555035128806,
      "best": 0.29478922716627637,
      "rule": "tolerant",
@@ -270,7 +270,7 @@
      "low": 0.26785714285714285,
      "high": 0.4379683840749413
     },
-    "one_foot_model_minus_best_rule": {
+    "one_foot": {
      "method": 0.5731850117096019,
      "best": 0.27459016393442626,
      "rule": "one_atlas",
@@ -278,10 +278,10 @@
      "low": 0.20432523419203746,
      "high": 0.3738583138173301
     },
-    "two_foot_model_minus_one_foot_model": {
+    "second_foot": {
      "method": 0.6469555035128806,
      "best": 0.5731850117096019,
-     "rule": "one_net",
+     "rule": "one_foot",
      "gap": 0.07377049180327866,
      "low": 0.007311182669789154,
      "high": 0.11682523419203734
@@ -299,102 +299,102 @@
  },
  "cooled territory": {
   "one_foot": {
-   "final": {
-    "stored": 0.319672131147541,
+   "two_foot": {
+    "reported": 0.319672131147541,
     "cooled": 0.5655737704918032
    },
-   "one_net": {
-    "stored": 0.319672131147541,
+   "one_foot": {
+    "reported": 0.319672131147541,
     "cooled": 0.4918032786885246
    },
    "one_range": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3114754098360656
    },
    "one_atlas": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.4344262295081967
    },
    "one_hottest": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.27049180327868855
    },
    "one_itr": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.29508196721311475
    },
    "literal": {
-    "stored": 0.2786885245901639,
+    "reported": 0.2786885245901639,
     "cooled": 0.6557377049180327
    },
    "matched": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.7868852459016393
    },
    "offset": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.45901639344262296
    },
    "tolerant": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.5737704918032787
    },
    "anatomic": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.7459016393442623
    },
    "anatomic_literal": {
-    "stored": 0.2786885245901639,
+    "reported": 0.2786885245901639,
     "cooled": 0.7131147540983607
    }
   },
   "both_feet": {
-   "final": {
-    "stored": 0.319672131147541,
+   "two_foot": {
+    "reported": 0.319672131147541,
     "cooled": 0.5163934426229508
    },
-   "one_net": {
-    "stored": 0.319672131147541,
+   "one_foot": {
+    "reported": 0.319672131147541,
     "cooled": 0.639344262295082
    },
    "one_range": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3114754098360656
    },
    "one_atlas": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.5081967213114754
    },
    "one_hottest": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.06557377049180328
    },
    "one_itr": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.23770491803278687
    },
    "literal": {
-    "stored": 0.2786885245901639,
+    "reported": 0.2786885245901639,
     "cooled": 0.28688524590163933
    },
    "matched": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3360655737704918
    },
    "offset": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3442622950819672
    },
    "tolerant": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3360655737704918
    },
    "anatomic": {
-    "stored": 0.319672131147541,
+    "reported": 0.319672131147541,
     "cooled": 0.3114754098360656
    },
    "anatomic_literal": {
-    "stored": 0.2786885245901639,
+    "reported": 0.2786885245901639,
     "cooled": 0.27049180327868855
    }
   }

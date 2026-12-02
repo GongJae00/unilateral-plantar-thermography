@@ -1,5 +1,5 @@
 """Four conditions the planted lesions are read under besides the stored build, each a build derived from it that keeps
-INAOE's lesion-free reads and, but for the cooled territory, its +2 degC lesion reads (RISE).
+INAOE's lesion-free reads and, but for the cooled territory, its lesion reads at RISE.
 
   mirrored warmth  the other foot warm at the lesion's mirrored site, as when pre-ulcerative warming is bilateral or the
                    other foot is inflamed at the same site. The other foot's read gains mirror_share times the lesion's
@@ -9,8 +9,8 @@ INAOE's lesion-free reads and, but for the cooled territory, its +2 degC lesion 
   cut feet         a minor amputation of the great toe or of all toes: the cut cells leave the foot (temperature 0, as
                    outside any foot) and the lesions planted in the cut zones leave the build.
   flat other foot  the other foot's temperatures replaced by their mean over its outline, the outline kept: the input of
-                   the two-foot mode without the other foot's temperature pattern, read over the same region at the same
-                   toe share, so the two-foot mode on the stored build minus the mode here is what it takes from that
+                   the two-foot reading without the other foot's temperature pattern, read over the same region at the same
+                   toe share, so the two-foot reading of the stored build minus that of this one is what it takes from that
                    pattern.
   cooled territory the posterior tibial territory (the medial calcaneal and both plantar angiosomes, INAOE's own
                    masks of the foot: about four fifths of the sole, all but the lateral heel) cooled by COOLING_DEGC
@@ -20,14 +20,14 @@ INAOE's lesion-free reads and, but for the cooled territory, its +2 degC lesion 
 The lesion-free reads keep their thresholds under mirrored warmth and a cooled territory; cut feet and the flat other
 foot set theirs on their own lesion-free feet. The builds are written by
 
-    PYTHONPATH=. uv run python -m lesions.conditions --source <stored build> --out <dir>
+    uv run python -m lesions.conditions --out <dir> [--source <lesions build>]
 
 as <dir>/mirror_0.5, mirror_1, cut_hallux, cut_toes, flat_other_foot, cooled_one_foot and cooled_both_feet, each holding
-rows.csv, cache/ (as lesions/build.py writes them) and malh12_sessions.csv (empty: INAOE only). Their rule statistics
-and the net's readouts in both modes, which comparison.conditions reads, are written by
+rows.csv and cache/ (as lesions/build.py writes them). Their rule statistics and the model's outputs in its two readings,
+which comparison.conditions reads, are written by
 
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.rules --tables <dir>/<condition>
-    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir>/<condition>
+    OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <dir>/<condition>
+    uv run python -m alarm.score --reading two_foot|one_foot --tables <dir>/<condition>
 """
 import argparse
 from pathlib import Path
@@ -36,12 +36,11 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.inaoe import ANGIOSOMES, GRID, load
-from layer.cells import FROZEN_V2, TOE_ROWS
+from data.inaoe import ANGIOSOMES, GRID, REPORTED
+from layer.cells import TOE_ROWS, inaoe_pairs
+from lesions.build import RISE
 
-RISE = 2.0
 MIRROR_SHARES = [0.5, 1.0]
-CUTS = ['hallux', 'toes']
 CUT_ZONES = {'hallux': {'hallux'}, 'toes': {'hallux', 'toes2_5'}}
 HALLUX_COLS = int(round(0.4 * GRID[1]))    # the great toe's share of the toe rows' width
 COOLING_DEGC = 2.0          # the low end of how much colder an obstructed limb is than the other limb (nam2024)
@@ -60,15 +59,11 @@ def cut_cells(cut):
     return cells
 
 
-def kept(rows, cut_zones=()):
-    """INAOE's lesion-free reads and its +RISE lesion reads outside the cut zones."""
-    lesion = (rows.read == 'lesion') & (pd.to_numeric(rows.amplitude, errors='coerce') == RISE)
-    return (rows.dataset == 'INAOE') & ((rows.read == 'free') | (lesion & ~rows.zone.isin(cut_zones)))
-
-
 def stored_rows(source, cut_zones=()):
+    """The rows, as written, of INAOE's lesion-free reads and of its lesion reads at RISE outside the cut zones."""
     rows = pd.read_csv(source / 'rows.csv', keep_default_na=False, low_memory=False)
-    return rows[kept(rows, cut_zones)].copy()
+    at_rise = (rows.read == 'lesion') & (pd.to_numeric(rows.amplitude, errors='coerce') == RISE) & ~rows.zone.isin(cut_zones)
+    return rows[(rows.dataset == 'INAOE') & ((rows.read == 'free') | at_rise)].copy()
 
 
 def derived_build(source, folder, rows, arrays):
@@ -84,7 +79,6 @@ def derived_build(source, folder, rows, arrays):
         np.savez_compressed(folder / 'cache' / f'INAOE_{int(foot):03d}.npz', **carried | arrays(stored, old, foot))
         new_rows.append(part.assign(cache_row=np.arange(len(old))))
     pd.concat(new_rows).to_csv(folder / 'rows.csv', index=False)
-    pd.DataFrame(dict(name=[], session=[])).to_csv(folder / 'malh12_sessions.csv', index=False)
 
 
 def mirrored_build(source, folder, mirror_share):
@@ -124,10 +118,10 @@ def cooling_field(valid, territory, cm):
 
 def cooled_build(source, folder, sides):
     """The lesion-free reads with the cooling field on the feet of the given sides, each foot's other-foot plane being
-    its partner's read with the partner's field. The fields are drawn on the frozen pairs, whose outlines and cell sizes
+    its partner's read with the partner's field. The fields are drawn on the stored pairs, whose outlines and cell sizes
     are the stored lesion-free reads'."""
     rows = stored_rows(source).query("read == 'free'")
-    pairs, scale = load(FROZEN_V2)
+    pairs, scale = inaoe_pairs()
     territory = pairs['angio'][:, [ANGIOSOMES.index(a) for a in POSTERIOR_TIBIAL]].any(1) & pairs['mask']
     fields = {foot: cooling_field(pairs['mask'][foot], territory[foot], scale[foot]) for foot in rows.foot[rows.side.isin(sides)]}
     partner = {}
@@ -142,15 +136,19 @@ def cooled_build(source, folder, sides):
     derived_build(source, folder, rows, arrays)
 
 
+def condition_builds(source, out):
+    for share in MIRROR_SHARES:
+        mirrored_build(source, out / f'mirror_{share:g}', share)
+    for cut in CUT_ZONES:
+        cut_build(source, out / f'cut_{cut}', cut)
+    flat_build(source, out / 'flat_other_foot')
+    for name, sides in COOLINGS.items():
+        cooled_build(source, out / f'cooled_{name}', sides)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--source', type=Path, default=REPORTED / 'lesions')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    for share in MIRROR_SHARES:
-        mirrored_build(args.source, args.out / f'mirror_{share:g}', share)
-    for cut in CUTS:
-        cut_build(args.source, args.out / f'cut_{cut}', cut)
-    flat_build(args.source, args.out / 'flat_other_foot')
-    for name, sides in COOLINGS.items():
-        cooled_build(args.source, args.out / f'cooled_{name}', sides)
+    condition_builds(args.source, args.out)

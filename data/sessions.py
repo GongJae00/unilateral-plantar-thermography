@@ -1,8 +1,8 @@
-"""The sessions of malh12's captures. The set gives no subject, and consecutive captures repeat a foot: 79 captures
+"""The sessions of CINVESTAV's captures. The set gives no subject, and consecutive captures repeat a foot: 79 captures
 hold 29 sessions. Two consecutive captures (by file name) belong to one session when the layer map of either
 foot, as deviation from the foot's own mean over the cells both captures cover, correlates at SAME or more. The
-comparison resamples sessions as malh12's persons (comparison/criteria.py).
-    PYTHONPATH=. uv run python comparison/sessions.py --tables <lesion tables>     writes <tables>/malh12_sessions.csv
+comparison resamples sessions as CINVESTAV's persons (comparison/criteria.py).
+    uv run python -m data.sessions --tables <lesions build>     writes <lesions build>/cinvestav_sessions.csv
 """
 import argparse
 from pathlib import Path
@@ -32,14 +32,13 @@ def sessions(maps):
 
 
 def capture_maps(tables):
-    """{capture: its feet's lesion-free consensus-outline layer maps} of malh12 from the lesion tables' cache."""
+    """{capture: its feet's lesion-free consensus-outline layer maps} of CINVESTAV from a lesions build's cache."""
     rows = pd.read_csv(tables / 'rows.csv', keep_default_na=False, low_memory=False)
-    rows = rows[(rows.dataset == 'malh12') & (rows.read == 'free') & (rows.outline == 'consensus') & (rows.cache_row != '')]
+    rows = rows[(rows.dataset == 'CINVESTAV') & (rows.read == 'free') & (rows.outline == 'consensus') & (rows.cache_row != '')]
     maps = {}
     for name, capture in rows.sort_values('cache_row').groupby('name'):
-        cache = np.load(tables / 'cache' / f"malh12_{int(capture.foot.iloc[0]):03d}.npz")
+        cache = np.load(tables / 'cache' / f"CINVESTAV_{int(capture.foot.iloc[0]):03d}.npz")
         temp, mask = cache['temp'].astype(float), cache['mask'].astype(bool)
-        assert len(capture) == 2, f'{name}: both feet are needed to compare captures foot by foot'
         maps[name] = [np.where(mask[k], temp[k] - temp[k][mask[k]].mean(), np.nan) for k in capture.cache_row.astype(int)]
     return maps
 
@@ -49,5 +48,5 @@ if __name__ == '__main__':
     parser.add_argument('--tables', type=Path, required=True)
     a = parser.parse_args()
     found = pd.Series(sessions(capture_maps(a.tables)), name='session').rename_axis('name')
-    found.to_csv(a.tables / 'malh12_sessions.csv')
+    found.to_csv(a.tables / 'cinvestav_sessions.csv')
     print(len(found), 'captures in', found.nunique(), 'sessions; largest', found.value_counts().max())

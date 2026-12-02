@@ -1,41 +1,29 @@
-"""The measurement layer on a fixed set of feet: INAOE pairs equal the frozen v2 build (derived_layer_v2, which the nets
-were trained on), and the reading region leaves out the rim and the toe gaps. The external captures' cells are pinned
-with the lesion build (tests/test_lesions.py).
+"""The measurement layer on a fixed set of feet: INAOE pairs equal the reported cells, which the model was trained on, and
+the reading region leaves out the rim and the toe gaps. The other cameras' cells are pinned in tests/test_data.py.
 """
 import hashlib
 
 import numpy as np
-import pandas as pd
 import pytest
 from scipy import ndimage
 
 import layer.cells as L
-
 from data.inaoe import INAOE_FEET
 from layer.atlas import ATLAS_OUTLINE, inaoe_outlines, mean_sole_outline
-from layer.cells import FROZEN_V2, foot_pairs, frozen_folds, inaoe_feet
-
-INAOE_SUBJECTS = ['DM004_M', 'DM076_M', 'CG038_M']        # DM076_M, CG038_M: the trim removes pixels on both feet
 
 
-@pytest.fixture(scope='module')
-def inaoe():
-    return {subject: inaoe_feet(next(INAOE_FEET.glob(f'*/{subject}'))) for subject in INAOE_SUBJECTS}
-
-
-def test_atlas_outline_is_the_mean_inaoe_sole():
+def test_atlas_outline_is_the_mean_inaoe_sole(reported):
     assert np.array_equal(mean_sole_outline(inaoe_outlines()), np.load(ATLAS_OUTLINE))
 
 
-def test_inaoe_pairs_equal_the_frozen_v2_build(inaoe):
-    stored = np.load(FROZEN_V2 / 'grid_pairs.npz')
-    scale = pd.read_csv(FROZEN_V2 / 'foot_scale.csv', float_precision='round_trip').set_index(['subject', 'side'])
-    for subject, feet in inaoe.items():
-        for pair in foot_pairs(feet):
-            row = np.where((stored['subject'] == subject) & (stored['side'] == pair['side']))[0][0]
-            for key in ('temp', 'mask', 'ref_temp', 'ref_mask'):
-                assert np.array_equal(np.asarray(pair[key], stored[key].dtype), stored[key][row]), (subject, pair['side'], key)
-            assert np.array_equal(pair['cell_cm'], scale.loc[(subject, pair['side']), ['grid_row_cm', 'grid_col_cm']].to_numpy(float))
+@pytest.mark.parametrize('subject', ['DM004_M', 'DM076_M', 'CG038_M'])        # DM076_M, CG038_M: the trim removes pixels on both feet
+def test_pairs_equal_the_reported_cells(subject, reported):
+    stored, cell_cm = L.inaoe_pairs()
+    for pair in L.person_pairs(next(INAOE_FEET.glob(f'*/{subject}'))):
+        row = np.where((stored['subject'] == subject) & (stored['side'] == pair['side']))[0][0]
+        for key in ('temp', 'mask', 'angio', 'ref_temp', 'ref_mask'):
+            assert np.array_equal(np.asarray(pair[key], stored[key].dtype), stored[key][row]), (pair['side'], key)
+        np.testing.assert_allclose(pair['cell_cm'], cell_cm[row], rtol=1e-12)
 
 
 def test_reading_region_leaves_out_the_rim_and_toe_gaps():
@@ -69,8 +57,7 @@ def test_reading_region_finds_a_toe_gap_open_at_the_grid_edge():
     assert not L.reading_region(valid)[steps <= L.GAP_CELLS].any()
 
 
-def test_frozen_folds_are_the_folds_the_stored_nets_were_trained_with():
-    """A foot is scored by the nets of its subject's fold, which never saw that subject: the fold of every frozen pair,
-    pinned as it stood when the stored nets were trained."""
-    folds = frozen_folds()
+def test_person_folds_are_the_folds_the_model_was_trained_with(reported):
+    """A foot is scored by the nets of its person's fold, which never saw that person."""
+    folds = L.person_folds()
     assert folds.shape == (334,) and hashlib.sha256(folds.tobytes()).hexdigest() == 'a542e41906327953980d5b6b0f3785236852f84e382dccb0fb52fa3b3dde8d2b'

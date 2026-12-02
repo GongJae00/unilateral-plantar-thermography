@@ -1,57 +1,14 @@
 {
   "alarm_share": 0.3197,
-  "alarm": {
+  "model": {
     "other_foot_dropout": 0.5,
     "toe_window": 5,
-    "camera_augmentation": true,
-    "regional_pattern": 1.0,
     "toe_sites": 0.5,
     "steps": 12000,
-    "seeds": [
-      0,
-      1,
-      2
-    ]
+    "seeds": [0, 1, 2]
   },
-  "two_foot": {
-    "other_foot": "kept",
-    "toe_share": 0.2,
-    "nets": "alarm_nets/alarm/two_foot"
-  },
-  "one_foot": {
-    "other_foot": "dropped",
-    "toe_share": 0.12,
-    "nets": "alarm_nets/alarm/one_foot"
-  },
-  "stock": {
-    "two_foot": {
-      "toe_share": 0.2,
-      "nets": "explore_2026-11-12/alarm_nets/layer_net_toe_tolerant_regional/layer",
-      "other_foot": "toe_tolerant",
-      "toe_window": 5,
-      "camera_augmentation": false,
-      "steps": 6000,
-      "seeds": [
-        0,
-        1,
-        2
-      ],
-      "regional_pattern": 0.5,
-      "toe_sites": 0.5
-    },
-    "one_foot": {
-      "toe_share": 0.12,
-      "nets": "explore_2026-11-12/alarm_nets/layer_net_pop_ref_camera_aug_regional/layer",
-      "other_foot": "population",
-      "camera_augmentation": true,
-      "steps": 6000,
-      "seeds": [
-        0,
-        1,
-        2
-      ],
-      "regional_pattern": 1.0,
-      "toe_sites": 0.5
-    }
+  "readings": {
+    "two_foot": {"reads_other_foot": true, "toe_share": 0.2},
+    "one_foot": {"reads_other_foot": false, "toe_share": 0.12}
   }
 }

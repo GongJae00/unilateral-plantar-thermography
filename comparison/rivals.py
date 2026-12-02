@@ -1,16 +1,14 @@
-"""Each rival detector against the mode of the one net it shadows, on INAOE's +2 degC planted lesions at the rule's alarm
-rate: the mode's located sensitivity (method), the rival's (best), their difference (gap) and its 95 % person-resampled
-interval, over all lesions; the mode against its best rule the same way; and for each filter on the layer the share of
-the mode's lead over its best rule that the filter recovers (comparison.filters.lead_share).
+"""Each other detector against the reading of the model it shares the images with, on INAOE's planted lesions at RISE: the
+model's located share (method), the detector's (best), their difference (gap) and its interval, and the model against
+its best rule the same way.
 
-A rival's per-read scores do not depend on the net it is compared with: it reads the mode's region and splits its alarm
-at the mode's toe share, and the stock pair had the same regions and toe shares as the two modes. The rivals' modules
-write the scores (comparison.filters, comparison.lesion_free, comparison.linear); this one reads every score file in a
-folder and writes results/rivals.json. The same readout on the second generator's lesions (lesions/second_generator.py)
-asks whether a lead holds on lesions the nets were not trained to: its tables hold the closest detector learned from
-lesion-free feet alone, the denoising autoencoder, in rivals/.
+A detector's per-read scores do not depend on the model it is compared with. Its module (detectors/filters.py,
+lesion_free.py, linear.py) writes them, and this one reads every score file of a folder. The same readout on the second
+generator's lesions (lesions/second_generator.py) asks whether a lead holds on lesions the model was not trained to:
+there only the closest detector learned from lesion-free feet alone, the denoising autoencoder, is scored.
 
-    uv run python -m comparison.rivals --scores <folder of the rivals' score files> --second-generator <its tables>
+Writes results/rivals.json:
+    uv run python -m comparison.rivals [--workers 6]
 """
 import argparse
 import json
@@ -21,55 +19,44 @@ from pathlib import Path
 import pandas as pd
 
 from comparison import criteria as C
-from comparison import filters as F
-from comparison import lesion_free as L
+from data.inaoe import REPORTED
 
 RESULTS = Path('results/rivals.json')
-RIVALS = {**F.NET_OF, **{row: spec['net'] for row, spec in L.ROWS.items()}, 'linear': 'one_net'}   # rival: the net it shadows
+BEST_RULE = 'best rule'
 
 
-def rival_scores(folder):
-    """Every rival's per-read columns (<rival>_toe, _body, ...) from the score files in `folder`, on the INAOE reads."""
-    tables = [pd.read_csv(path) for path in sorted(Path(folder).glob('*_scores.csv'))]
-    return reduce(lambda left, right: left.merge(right, on=F.KEY, validate='one_to_one'), tables)
+def scored_reads(directory, scores_folder):
+    """The reads of INAOE with the columns of every detector scored in `scores_folder`."""
+    scores = [pd.read_csv(path) for path in sorted(scores_folder.glob('*_scores.csv'))]
+    table = C.tables(directory)
+    return reduce(lambda reads, scored: reads.merge(scored, on=C.KEY, how='left'), scores, table[table.dataset == 'INAOE'])
 
 
-def readout(free, lesions, task):
-    """The mode against its best rule (rival None) or against one rival; or ('share', ...) a filter's share of the mode's
-    lead over its best rule."""
-    kind, net, rival = task
-    if kind == 'share':
-        return dict(zip(['share_of_lead', 'share_low', 'share_high'], F.lead_share(free, lesions, rival, net, F.RULES_OF[net])))
-    return C.located_gap(free, lesions, net, F.RULES_OF[net] if rival is None else [rival])
+def against(free, lesions, task):
+    reading, rival = task
+    return C.lead(free, lesions, reading, C.RULES[reading] if rival == BEST_RULE else [rival])
 
 
-def rivals(scores_folder, tables, names, recipes, workers):
-    """Each mode against its best rule and against each named rival, from the score files in `scores_folder`, on `tables`."""
-    shadowed = {rival: RIVALS[rival] for rival in names}
-    free, lesions = F.units_and_lesions(C.tables(tables, recipes), rival_scores(scores_folder), shadowed)
-    tasks = [('compare', net, None) for net in C.MODE_OF] + [('compare', net, rival) for rival, net in shadowed.items()] + \
-            [('share', net, rival) for rival, net in shadowed.items() if rival in F.NET_OF]
-    with Pool(workers, initializer=F.register, initargs=(shadowed,)) as pool:   # workers started by spawn or forkserver
-        results = dict(zip(tasks, pool.map(partial(readout, free, lesions), tasks, chunksize=1)))
-    readouts = {mode: {'best rule': results[('compare', net, None)]} for net, mode in C.MODE_OF.items()}
-    for rival, net in shadowed.items():
-        readouts[C.MODE_OF[net]][rival] = results[('compare', net, rival)] | results.get(('share', net, rival), {})
-    return readouts
+def rivals(directory, scores_folder, names, workers):
+    """{reading: {rival: the model against it}} for its best rule and the named detectors that share its images."""
+    table = scored_reads(directory, scores_folder)
+    tasks = [(reading, BEST_RULE) for reading in C.RULES] + [(C.OTHER_DETECTORS[name], name) for name in names]
+    with Pool(workers) as pool:
+        results = pool.map(partial(against, C.free_units(table, 'INAOE'), C.lesion_reads(table)), tasks, chunksize=1)
+    out = {reading: {} for reading in C.RULES}
+    for (reading, rival), result in zip(tasks, results):
+        out[reading][rival] = result
+    return out
 
 
-def rival_readouts(scores_folder, second_generator, recipes=C.ALARM, workers=6):
-    """Every rival on the paper's lesions; on the second generator's, the denoising autoencoder, the closest detector
-    learned from lesion-free feet alone."""
-    return C.plain(dict(nets={mode: recipes[mode]['nets'] for mode in C.MODE_OF.values()},
-                        lesions=rivals(scores_folder, C.TABLES, list(RIVALS), recipes, workers),
-                        second_generator=rivals(second_generator / 'rivals', second_generator, ['sd2_f1'], recipes, workers)))
+def rival_readouts(directory, scores_folder, second_generator, workers=6):
+    return C.plain(dict(lesions=rivals(directory, scores_folder, list(C.OTHER_DETECTORS), workers),
+                        second_generator=rivals(second_generator, second_generator / 'scores', ['denoising_one_foot'], workers)))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--scores', type=Path, required=True)
-    parser.add_argument('--second-generator', type=Path, required=True)
     parser.add_argument('--workers', type=int, default=6)
-    args = parser.parse_args()
-    RESULTS.write_text(json.dumps(rival_readouts(args.scores, args.second_generator, workers=args.workers), indent=1) + '\n')
-    print(RESULTS.read_text())
+    readouts = rival_readouts(REPORTED / 'lesions', REPORTED / 'scores', REPORTED / 'second_generator', parser.parse_args().workers)
+    RESULTS.write_text(json.dumps(readouts, indent=1) + '\n')
+    print('wrote', RESULTS)

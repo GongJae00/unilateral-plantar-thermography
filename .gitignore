@@ -7,3 +7,5 @@ proposal/
 paper/
 .build/
 runs/
+figures/*.pdf
+figures/table*.tex

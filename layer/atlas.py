@@ -6,9 +6,9 @@ edge (v = 1); every foot is read with left-foot geometry, the right foot mirrore
 truncated chamfer cost: every atlas outline point is pulled toward the nearest outline pixel, and a point farther
 than TRUNCATE_MM stops pulling, so a leak at the ankle, a cut toe or a ragged edge leaves the frame in place.
 
-    PYTHONPATH=. uv run python layer/atlas.py --out <npy>      # rebuild the mean sole outline from INAOE's 334 feet
+layer/atlas_outline.npy holds the mean sole outline, in atlas coordinates. It is written from INAOE's 334 feet by
+    uv run python -m layer.atlas
 """
-import argparse
 from pathlib import Path
 
 import numpy as np
@@ -17,8 +17,7 @@ from skimage.measure import find_contours
 
 from data.inaoe import GRID, INAOE_FEET, load_foot
 
-# The mean sole outline as frozen with layer v2, sha256 pinned in the same folder (protocol addendum 7)
-ATLAS_OUTLINE = Path(__file__).resolve().parents[1] / 'runs' / 'N151_layer_v2/inaoe_atlas_outline.npy'
+ATLAS_OUTLINE = Path('layer/atlas_outline.npy')
 TRUNCATE_MM = 6.0   # a chamfer distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
 # px of empty margin around the outline for the fit: off-image atlas points read the nearest border pixel, and on an
 # image cropped to the foot (INAOE) a scale-up that pushed the atlas past the border found near-zero distances
@@ -29,14 +28,14 @@ def oriented_box(mask):
     """The outline's box along its principal axes: corner (toe tip, medial edge), unit vectors toward the heel and
     toward the lateral side, length and width in px. It is the frame in which the atlas is averaged and the fit's start."""
     rows, cols = np.where(mask)
-    centre = np.array([rows.mean(), cols.mean()])
+    center = np.array([rows.mean(), cols.mean()])
     _, vectors = np.linalg.eigh(np.cov(np.stack([rows, cols])))
     heel = vectors[:, 1] * np.sign(vectors[0, 1])                       # toes are at the top rows
     lateral = np.array([-heel[1], heel[0]])
     lateral *= np.sign(lateral[1])                                      # medial edge at low columns
     points = np.stack([rows, cols], 1)
-    along, across = (points - centre) @ heel, (points - centre) @ lateral
-    return centre + along.min() * heel + across.min() * lateral, heel, lateral, np.ptp(along), np.ptp(across)
+    along, across = (points - center) @ heel, (points - center) @ lateral
+    return center + along.min() * heel + across.min() * lateral, heel, lateral, np.ptp(along), np.ptp(across)
 
 
 def mean_sole_outline(masks):
@@ -78,7 +77,7 @@ def atlas_frame(mask, atlas, fit_pixel_mm):
 
 
 def cell_points(outline, fit_pixel_mm):
-    """Image coordinates of the centres of the GRID atlas cells of one foot outline, and the fitted basis."""
+    """Image coordinates of the centers of the GRID atlas cells of one foot outline, and the fitted basis."""
     origin, basis = atlas_frame(np.pad(outline, FIT_PAD), np.load(ATLAS_OUTLINE), fit_pixel_mm)
     origin = origin - FIT_PAD
     u, v = np.meshgrid((np.arange(GRID[0]) + 0.5) / GRID[0], (np.arange(GRID[1]) + 0.5) / GRID[1], indexing='ij')
@@ -92,6 +91,4 @@ def inaoe_outlines():
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--out', type=Path, required=True)
-    np.save(parser.parse_args().out, mean_sole_outline(inaoe_outlines()))
+    np.save(ATLAS_OUTLINE, mean_sole_outline(inaoe_outlines()))

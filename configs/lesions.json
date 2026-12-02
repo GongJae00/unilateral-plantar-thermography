@@ -1,6 +1,6 @@
 {
   "seed": 20261111,
-  "dataset_codes": {"INAOE": 0, "IAC": 1, "malh12": 2},
+  "dataset_codes": {"INAOE": 0, "IAC": 1, "CINVESTAV": 2},
   "lesions_per_zone": 2,
   "amplitudes_c": [1.0, 1.5, 2.0, 3.0, 4.0],
   "diameter_cm": {"hallux": [0.8, 4.0], "toes2_5": [0.6, 1.5], "MTH1": [0.8, 4.0], "MTH2": [0.8, 4.0], "MTH3_4": [0.8, 4.0],

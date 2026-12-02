@@ -1,22 +1,21 @@
-"""Virtual lesions on every diabetic INAOE foot and every kept IAC and malh12 capture, read by the measurement layer
-(protocol addendum 8).
+"""Virtual lesions on every diabetic INAOE foot and every kept IAC and CINVESTAV capture, read by the measurement layer.
 
 Each target foot gets lesions_per_zone lesions in each of the nine zones of lesions/placement.py, one random stream per
-lesion, [seed, dataset code, foot, zone, k], which draws its centre, its parameters and its lobes in that order. A
+lesion, [seed, dataset code, foot, zone, k], which draws its center, its parameters and its lobes in that order. A
 lesion is added to the native image at each amplitude (its peak surface rise in degC, callus cooling included) and the
 image is read on the cells of the lesion-free foot, its outline trimmed again on the lesioned image, as the layer
 reads any image. The lesion's zone on the cells is where its warming reaches half its cell peak.
 
-INAOE: each diabetic foot is the target against its other foot as the frozen v2 build stored it (derived_layer_v2,
-written by layer/cells.py), the stored pair's cell size kept. External: the foot on the image's right of each capture
-whose outlines agree (data.external) is the target on its consensus outline; the lesion-free cells of both feet on
-the consensus and the given outlines are kept too, each foot as a target against the other.
+In INAOE, each foot of a person with diabetes is the target against its other foot as layer/cells.py stored it, the stored
+pair's cell size kept. On the other cameras, the foot on the image's right of each capture whose outlines agree
+(data.external) is the target on its consensus outline. The lesion-free cells of both feet on the consensus and the given
+outlines are kept too, each foot as a target against the other.
 
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python lesions/build.py --out <dir> [--workers 16] [--kinds configs/lesion_kinds.json]
+    OMP_NUM_THREADS=1 uv run python -m lesions.build --out <dir> [--workers 16] [--kinds configs/lesion_kinds.json]
 Outputs in <dir>: rows.csv, one row per read (read 'free' or 'lesion'; cache_row its row in the foot's cache), with the
-lesion's zone, k, draws used, parameters, dw_per_degc, valid_share, fine_edge_share, centre, cell peak and zone size;
+lesion's zone, k, draws used, parameters, dw_per_degc, valid_share, fine_edge_share, center, cell peak and zone size;
 cache/<dataset>_<foot>.npz, the reads' cells (temp, mask, zone, cm, ref) and the other feet they are read against
-(ref_temp, ref_mask); excluded.csv, the captures left out. The comparison stage reads the rules and the nets on them.
+(ref_temp, ref_mask); excluded.csv, the captures left out. detectors/rules.py and alarm/score.py read them.
 """
 import argparse
 import json
@@ -30,14 +29,15 @@ import pandas as pd
 from scipy import ndimage
 
 from data.external import captures
-from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load, load_foot
+from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
 from layer.atlas import cell_points
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, FROZEN_V2, INAOE_FIT_PIXEL_MM, cell_temperatures, reliability, trimmed_outline
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, cell_temperatures, inaoe_pairs, reliability, trimmed_outline
 from lesions.field import CONFIG, lesion_field, lesion_spec
 from lesions.placement import ZONES, draw, foot_frame
 
 SPEC_FIELDS = ['diameter_cm', 'aspect', 'orientation', 'n_lobes', 'roughness', 'rough_scale_cm', 'depth_mm', 'thick_mm',
                'callus_mm', 'depth_class', 'callus_diameter_cm', 'field_ratio', 'field_diameter_cm']
+RISE = 2.0               # degC, the peak rise of the main comparison, one of the amplitudes built
 FOCAL_LAW = (lesion_spec, lesion_field, SPEC_FIELDS)    # a lesion law: its draw, its field, the draws its rows record
 
 
@@ -59,19 +59,19 @@ def lesion_reads(key, temp, mask, pixel_mm, cells, insert, base, law=FOCAL_LAW):
         layer = 'heel' if zone == 'heel' else 'forefoot'
         for k in range(CONFIG['lesions_per_zone']):
             rng = np.random.default_rng([CONFIG['seed'], *key, z, k])
-            centre, tries = draw(frame, zone, rng)
-            meta = dict(base, read='lesion', zone=zone, k=k, tries=tries, placed=centre is not None)
-            if centre is None:
+            center, tries = draw(frame, zone, rng)
+            meta = dict(base, read='lesion', zone=zone, k=k, tries=tries, placed=center is not None)
+            if center is None:
                 rows.append(meta)
                 continue
             spec = spec_of(zone, rng)
-            h, dw_per_degc, cooling, valid_share, fine_edge_share = field_of(spec, temp, mask, valid, centre, layer, pixel_mm, rng)
+            h, dw_per_degc, cooling, valid_share, fine_edge_share = field_of(spec, temp, mask, valid, center, layer, pixel_mm, rng)
 
             on_cells = ndimage.map_coordinates(h, cells[0].T, order=1).reshape(GRID)
             zone_cells = on_cells >= 0.5 * on_cells.max() if on_cells.max() > 0 else np.zeros(GRID, bool)
             meta |= {f: spec[f] for f in spec_fields} | dict(
-                dw_per_degc=dw_per_degc, valid_share=valid_share, fine_edge_share=fine_edge_share, centre_row=int(centre[0]),
-                centre_col=int(centre[1]), cell_peak=float(on_cells.max()), zone_cells=int(zone_cells.sum()))
+                dw_per_degc=dw_per_degc, valid_share=valid_share, fine_edge_share=fine_edge_share, center_row=int(center[0]),
+                center_col=int(center[1]), cell_peak=float(on_cells.max()), zone_cells=int(zone_cells.sum()))
             for a in CONFIG['amplitudes_c']:
                 cell_temp, cell_valid, cell_cm = read_on_cells(insert(h, cooling, a), mask, pixel_mm, cells)
                 reads.append((cell_temp, cell_valid, zone_cells, cell_cm))
@@ -87,7 +87,7 @@ def save(path, reads, refs):
 
 
 def inaoe_foot(i, subject, side, ref, cell_cm, cache, law=FOCAL_LAW):
-    """One diabetic INAOE foot, row i of the frozen v2 pairs, against its stored other foot ref = (temp, mask)."""
+    """One foot of an INAOE person with diabetes, row i of the stored pairs, against its other foot ref = (temp, mask)."""
     temp, _ = load_foot(next(INAOE_FEET.glob(f'*/{subject}')), subject, side)
     mask = temp > 0
     outline = trimmed_outline(temp, mask, MM_PER_CSV_PIXEL)
@@ -149,6 +149,27 @@ def with_kinds(overlay):
         SPEC_FIELDS.append('kind')
 
 
+def stored_reads(directory):
+    """A build's lesion-free and lesion reads, one row each."""
+    rows = pd.read_csv(directory / 'rows.csv', keep_default_na=False, low_memory=False)
+    rows = rows[rows.read.isin(['free', 'lesion'])].astype({'cache_row': int, 'foot': int})
+    numeric = ['amplitude', 'diameter_cm', 'aspect', 'n_lobes']
+    rows[numeric] = rows[numeric].apply(pd.to_numeric, errors='coerce')
+    return rows
+
+
+def stored_cells(directory, foot, dataset='INAOE'):
+    """A foot's reads on the cells, as `save` stored them. Every read of an INAOE foot pairs with one other foot,
+    ref_temp[0], and has one cell size."""
+    return dict(np.load(directory / 'cache' / f'{dataset}_{foot:03d}.npz'))
+
+
+def main_reads(rows):
+    """{INAOE foot: the cache rows of its lesion-free read, the first, and its +RISE degC lesion reads}."""
+    part = rows[(rows.dataset == 'INAOE') & ((rows.read == 'free') | (rows.amplitude == RISE))]
+    return {int(foot): np.sort(reads.cache_row.to_numpy()) for foot, reads in part.groupby('foot')}
+
+
 def job(item):
     return (inaoe_foot if item[0] == 'INAOE' else external_capture)(*item[1:])
 
@@ -164,7 +185,7 @@ if __name__ == '__main__':
     cache = a.out / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
 
-    pairs, scale = load(FROZEN_V2)
+    pairs, scale = inaoe_pairs()
     inaoe = [('INAOE', int(i), pairs['subject'][i], pairs['side'][i], (pairs['ref_temp'][i], pairs['ref_mask'][i]), scale[i], cache)
              for i in np.where(pairs['group'] == 'DM')[0]]
     external = (('external', foot, capture, cache) for _, group in groupby(captures(), itemgetter('dataset'))

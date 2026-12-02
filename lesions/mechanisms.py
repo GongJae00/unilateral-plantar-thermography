@@ -18,12 +18,11 @@ as it does any other; the draw and two terms of the field are this module's.
 
 Every diabetic INAOE foot (244 feet of 122 persons) is the target against its stored other foot, as in lesions/build.py,
 with lesions_per_zone lesions in each zone at each amplitude of the law.
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m lesions.mechanisms --out <dir> [--workers 6]
-writes in <dir> rows.csv (with each lesion's mechanism and its draws), cache/INAOE_<foot>.npz as lesions/build.py
-writes them, and malh12_sessions.csv (empty: INAOE only). The rule statistics and the model's readouts in both modes
-are then written by
-    PYTHONPATH=. OMP_NUM_THREADS=1 uv run python -m comparison.rules --tables <dir>
-    PYTHONPATH=. uv run python -m alarm.score --mode two_foot|one_foot --tables <dir>
+    OMP_NUM_THREADS=1 uv run python -m lesions.mechanisms --out <dir> [--workers 6]
+writes in <dir> rows.csv (with each lesion's mechanism and its draws) and cache/INAOE_<foot>.npz as lesions/build.py
+writes them. The rule statistics and the model's outputs in its two readings are then written by
+    OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <dir>
+    uv run python -m alarm.score --reading two_foot|one_foot --tables <dir>
 and comparison.mechanisms reads them.
 """
 import argparse
@@ -37,8 +36,7 @@ from scipy import ndimage
 
 import lesions.build as B
 import lesions.field as F
-from data.inaoe import load
-from layer.cells import FROZEN_V2
+from layer.cells import inaoe_pairs
 
 LAW = json.loads(Path('configs/lesion_mechanisms.json').read_text())
 MECHANISMS = list(LAW['mechanisms'])
@@ -106,27 +104,27 @@ def co_warming(temp, valid):
     return deficit / deficit.max()
 
 
-def wound_bed(spec, mask, valid, centre, pixel_mm):
+def wound_bed(spec, mask, valid, center, pixel_mm):
     """The bed on the image, peak 1: a disc of the wound's diameter with a 1 mm edge, through the camera, kept on tissue."""
     radius = spec['bed_diameter_cm'] / 200
     disc = ndimage.gaussian_filter((np.hypot(F.X_ROW, F.X_COL) <= radius).astype(float), F.CALLUS_EDGE_MM / 1000 / F.DX_M)
-    image = F.to_image(F.camera(disc, pixel_mm), centre, mask.shape, pixel_mm / 10) * mask
-    return F.along_tissue(image, valid, centre, F.tissue_detour(valid, centre)) / max(image.max(), 1e-9)
+    image = F.to_image(F.camera(disc, pixel_mm), center, mask.shape, pixel_mm / 10) * mask
+    return F.along_tissue(image, valid, center, F.tissue_detour(valid, center)) / max(image.max(), 1e-9)
 
 
-def mechanism_field(spec, temp, mask, valid, centre, layer, pixel_mm, rng):
+def mechanism_field(spec, temp, mask, valid, center, layer, pixel_mm, rng):
     """lesions.field.lesion_field with the mechanism's co-warming and wound bed: (warming with peak 1 on the foot,
     dw_per_degc of the lesion's own core, cooling in degC, valid_share, fine_edge_share)."""
-    warming, dw_per_degc, cooling, valid_share, fine_edge_share = F.lesion_field(spec, temp, mask, valid, centre, layer, pixel_mm, rng)
+    warming, dw_per_degc, cooling, valid_share, fine_edge_share = F.lesion_field(spec, temp, mask, valid, center, layer, pixel_mm, rng)
     if spec['co_ratio'] > 0:
         warming = warming + spec['co_ratio'] * co_warming(temp, valid)
         dw_per_degc, warming = dw_per_degc / warming.max(), warming / warming.max()
     if spec['bed_diameter_cm'] > 0:
-        bed = wound_bed(spec, mask, valid, centre, pixel_mm)
+        bed = wound_bed(spec, mask, valid, center, pixel_mm)
         warming = warming * (1 - spec['bed_suppression'] * bed)
         dw_per_degc, warming = dw_per_degc / warming.max(), warming / warming.max()
         cooling = cooling - spec['bed_cooling_c'] * bed
-        r_cm = np.hypot(*(np.indices(mask.shape) - np.reshape(centre, (2, 1, 1)))) * pixel_mm / 10
+        r_cm = np.hypot(*(np.indices(mask.shape) - np.reshape(center, (2, 1, 1)))) * pixel_mm / 10
         radius = spec['bed_diameter_cm'] / 2
         on_bed, periwound = mask & (r_cm <= radius), mask & (np.abs(r_cm - radius - PERIWOUND_CM) <= pixel_mm / 20)
         spec['periwound_rise_per_degc'] = float(warming[periwound].mean() - warming[on_bed].mean())
@@ -149,9 +147,8 @@ if __name__ == '__main__':
     cache = a.out / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
 
-    pairs, scale = load(FROZEN_V2)
+    pairs, scale = inaoe_pairs()
     feet = [(int(i), pairs['subject'][i], pairs['side'][i], (pairs['ref_temp'][i], pairs['ref_mask'][i]), scale[i], cache)
             for i in np.where(pairs['group'] == 'DM')[0]]
     with Pool(a.workers, maxtasksperchild=8, initializer=B.with_kinds, initargs=(OVERLAY,)) as pool:
         pd.DataFrame([r for part in pool.imap_unordered(job, feet) for r in part]).to_csv(a.out / 'rows.csv', index=False)
-    pd.DataFrame(dict(name=[], session=[])).to_csv(a.out / 'malh12_sessions.csv', index=False)

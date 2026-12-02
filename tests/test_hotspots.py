@@ -32,8 +32,8 @@ def test_deeper_sources_spread_wider():
     assert 1.0 < widths[0] < 1.8
 
 
-def test_unit_hotspot_peaks_at_its_centre_and_follows_the_cell_size():
-    """Peak 1 at the centre cell, zero off the mask, and with cells twice as long as wide, half as many cells along rows."""
+def test_unit_hotspot_peaks_at_its_center_and_follows_the_cell_size():
+    """Peak 1 at the center cell, zero off the mask, and with cells twice as long as wide, half as many cells along rows."""
     profile = H.surface_profile(1.0, 3, 'forefoot')
     mask = np.ones((401, 401), bool)
     mask[:, :100] = False

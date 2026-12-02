@@ -1,51 +1,48 @@
 """Thermal captures of two other cameras, both feet in one image, each foot on its consensus outline.
 
-IAC-TecMed (19 people, each at T0, T5, T10 and T15) gives an outline per foot drawn on the registered visual
-image. malh12 (CINVESTAV foot soles) gives none: its outlines were made for this study by SAM2 on the visual image,
-prompted with a box around each foot, and the 88 of 108 captures whose outlines passed its quality check are used
-(MALH12_OUTLINES). Either outline can leak onto background or leg skin, so which pixels are foot is decided by both: the
-given outline AND the foot that the thermal segmenter, a U-Net trained on outlines hand-drawn on thermal images, finds
-there. The segmenter's pixels first go to the nearer given foot, because where two soles touch it returns one blob for
-both (malh12 IR100001, IR100066).
+IAC-TecMed (19 people, each at T0, T5, T10 and T15) gives an outline per foot drawn on the registered visual image.
+CINVESTAV (foot soles) gives none: its outlines were made for this study by SAM2 on the visual image, prompted with a box
+around each foot, and the 88 of 108 captures whose outlines passed its quality check are used. Either outline can leak onto
+background or leg skin, so which pixels are foot is decided by both: the given outline AND the foot that the thermal
+segmenter, a U-Net trained on outlines hand-drawn on thermal images, finds there. The segmenter's pixels first go to the
+nearer given foot, because where two soles touch it returns one blob for both (CINVESTAV IR100001, IR100066).
 
 Where the edge sits is then read from the thermal image (foot_outline), since the visual-image outline lies 1-2 pixels
 off by parallax and the segmenter, working at 256 px, smooths the toes. A camera blurs the step from skin to ground into
-a ramp, and the step lies where the ramp crosses half way between the skin a few millimetres inside and the ground a few
-millimetres outside, both taken locally. Within EDGE_SEARCH_MM of the edge, a pixel is foot when it lies on the skin's
+a ramp, and the step lies where the ramp crosses half way between the skin a few millimeters inside and the ground a few
+millimeters outside, both taken locally. Within EDGE_SEARCH_MM of the edge, a pixel is foot when it lies on the skin's
 side of that half level and not past the skin level itself, since a heel support warmer than the sole is another object.
 Where the two levels are close (a leg or the other foot touching, a toe as cold as the floor) the image has no edge and
-the pixels both outlines call foot stand. Toes and their gaps are narrower than the millimetres the levels are averaged
+the pixels both outlines call foot stand. Toes and their gaps are narrower than the millimeters the levels are averaged
 over, so in the toe end, which starts from either outline, the edge is the ridge of the temperature gradient between
 sure foot and sure ground (a marker watershed); for a blurred step that ridge is the ramp's midpoint, the half level
 again. The consensus outline is the result: the connected region holding the deep sole, its interior holes filled.
 
 A capture is left out when its two outlines disagree about the foot itself rather than its rim: Dice below MIN_DICE over
 either foot, or below MIN_TOE_DICE within either toe end, where a whole row of toes is at stake yet weighs too little in
-the foot's Dice to move it. IAC 4 of 76 and malh12 9 of 88 are left out.
+the foot's Dice to move it. IAC 4 of 76 and CINVESTAV 9 of 88 are left out.
 
 The foot on the image's right is named 'L' and read as it is; the foot on the image's left is named 'R' and mirrored,
 so both feet have left-foot geometry (medial edge at low columns), as data.inaoe.load_foot gives INAOE's. For IAC the
-names follow its mask files (RGB_Mask_L is on the image's right); for malh12, whose outlines carry only image sides,
+names follow its mask files (RGB_Mask_L is on the image's right); for CINVESTAV, whose outlines carry only image sides,
 they are the same convention.
 
 Pixel size. IAC: the foot length from the EUR shoe size in the metadata, over the left foot's outline length in rows,
-one value per capture. malh12: the README's 28 cm over 240 rows, the camera standing at a fixed distance.
+one value per capture. CINVESTAV: the README's 28 cm over 240 rows, the camera standing at a fixed distance.
 """
-from pathlib import Path
-
 import numpy as np
 import tifffile
 from PIL import Image
 from scipy import ndimage
 from skimage.segmentation import watershed
 
-RUNS = Path(__file__).resolve().parents[1] / 'runs'
+from data.inaoe import REPORTED, RUNS
+
 IAC = RUNS / 'datasets/iac_tecmed/extracted/Processed'
 IAC_TIMES = ['T0', 'T5', 'T10', 'T15']
-MALH12 = RUNS / 'datasets/cinvestav_footsoles/extracted'
-MALH12_OUTLINES = RUNS / 'explore_2026-11-09/segmentation/malh12_masks_qc'
-SEGMENTER = RUNS / 'explore_2026-11-11/seg_pt3_standup/combined'   # the segmenter's stored outputs
-MALH12_PIXEL_MM = 280 / 240
+CINVESTAV = RUNS / 'datasets/cinvestav_footsoles/extracted'
+CINVESTAV_PIXEL_MM = 280 / 240
+OUTLINES = REPORTED / 'outlines'     # visual_CINVESTAV, and the segmenter's thermal_IAC and thermal_CINVESTAV
 MIN_DICE = 0.90        # below it the dataset outline and the segmenter disagree about the foot itself, not its rim
 MIN_TOE_DICE = 0.80    # the same within the toe end, set by eye on the outlines of the feet below it, not on any score
 
@@ -77,11 +74,11 @@ def iac_capture(name):
     return consensus_capture('IAC', name, person, temp, outlines['R'], outlines['L'], pixel_mm)
 
 
-def malh12_capture(name):
-    """One malh12 capture by name, such as 'IR000062'."""
-    temp = np.loadtxt(MALH12 / 'CSV' / f'{name}.csv', delimiter=',')
-    outlines = np.load(MALH12_OUTLINES / f'{name}.npz')
-    return consensus_capture('malh12', name, name, temp, outlines['image_left'], outlines['image_right'], MALH12_PIXEL_MM)
+def cinvestav_capture(name):
+    """One CINVESTAV capture by name, such as 'IR000062'."""
+    temp = np.loadtxt(CINVESTAV / 'CSV' / f'{name}.csv', delimiter=',')
+    outlines = np.load(OUTLINES / 'visual_CINVESTAV' / f'{name}.npz')
+    return consensus_capture('CINVESTAV', name, name, temp, outlines['image_left'], outlines['image_right'], CINVESTAV_PIXEL_MM)
 
 
 def dice(a, b):
@@ -101,12 +98,12 @@ def toe_end(foot, pixel_mm):
     band within the foot's width across that axis (EDGE_SEARCH_MM either side), past which toes never reach sideways; in
     left-foot geometry the toes point to row 0."""
     points = np.argwhere(foot).astype(float)
-    centre = points.mean(0)
-    axis = np.linalg.svd(points - centre, full_matrices=False)[2][0]
+    center = points.mean(0)
+    axis = np.linalg.svd(points - center, full_matrices=False)[2][0]
     axis = axis if axis[0] < 0 else -axis
     across_axis = np.array([-axis[1], axis[0]])
 
-    grid = np.indices(foot.shape).reshape(2, -1).T - centre
+    grid = np.indices(foot.shape).reshape(2, -1).T - center
     along, across = (grid @ axis).reshape(foot.shape), (grid @ across_axis).reshape(foot.shape)
     tip, heel = along[foot].max(), along[foot].min()
     front = along >= tip - TOE_END * (tip - heel)
@@ -185,7 +182,7 @@ def consensus_capture(dataset, name, person, temp, image_left, image_right, pixe
     """feet: side -> (temperature, consensus outline), left-foot geometry; given: the dataset outlines, the same way;
     agreement and toe_agreement: the smaller of the two feet's Dice between dataset outline and segmenter, over the foot
     and within its toe end; kept: whether both reach their floor."""
-    segmented = np.load(SEGMENTER / dataset.lower() / f'{name}.npy')
+    segmented = np.load(OUTLINES / f'thermal_{dataset}' / f'{name}.npy')
     temps = dict(L=temp, R=temp[:, ::-1])
     given = dict(L=image_right, R=image_left[:, ::-1])
     segmenter = dict(L=segmenter_foot(given['L'], given['R'][:, ::-1], segmented),
@@ -201,9 +198,9 @@ def consensus_capture(dataset, name, person, temp, image_left, image_right, pixe
 
 
 def captures():
-    """Every IAC and QC-passed malh12 capture, in the order the lesion builds number them."""
+    """Every IAC and QC-passed CINVESTAV capture, in the order the lesion builds number them."""
     for person in sorted(p.name for p in IAC.iterdir() if p.is_dir()):
         for time in IAC_TIMES:
             yield iac_capture(f'{person}_{time}')
-    for path in sorted(MALH12_OUTLINES.glob('*.npz')):
-        yield malh12_capture(path.stem)
+    for path in sorted((OUTLINES / 'visual_CINVESTAV').glob('*.npz')):
+        yield cinvestav_capture(path.stem)
