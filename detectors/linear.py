@@ -15,14 +15,13 @@ import json
 from multiprocessing import Pool
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import torch
 import torch.nn.functional as F
 from torch import nn
 
 from alarm import score as S
-from alarm.net import READINGS
+from alarm.net import READINGS, UNet
 from alarm.train import fit_fold
 from data.inaoe import N_FOLDS, REPORTED
 from layer.cells import inaoe_pairs, person_folds
@@ -32,29 +31,13 @@ CLIP_NORM = json.loads(Path('configs/detectors.json').read_text())['detectors'][
 READ_ARRAYS = ['temp', 'mask', 'zone', 'cm', 'ref']      # the stored arrays with one entry per read
 
 
-class LinearUNet(nn.Module):
-    """alarm.net.UNet's topology, affine in its input: two 3 x 3 convolutions per resolution, average pooling down, nearest
-    upsampling with skip connections up, a 1 x 1 head."""
+class LinearUNet(UNet):
+    """alarm.net.UNet, affine in its input."""
+    pool = staticmethod(F.avg_pool2d)
 
-    def __init__(self, in_ch, width, out_ch):
-        super().__init__()
-
-        def block(i, o):
-            return nn.Sequential(nn.Conv2d(i, o, 3, padding=1), nn.Conv2d(o, o, 3, padding=1))
-
-        w = [width, width * 2, width * 4, width * 8]
-        self.down = nn.ModuleList([block(in_ch, w[0]), block(w[0], w[1]), block(w[1], w[2]), block(w[2], w[3])])
-        self.up = nn.ModuleList([block(w[3] + w[2], w[2]), block(w[2] + w[1], w[1]), block(w[1] + w[0], w[0])])
-        self.head = nn.Conv2d(w[0], out_ch, 1)
-
-    def forward(self, x):
-        skips = []
-        for i, b in enumerate(self.down):
-            x = b(x if i == 0 else F.avg_pool2d(x, 2))
-            skips.append(x)
-        for b, s in zip(self.up, reversed(skips[:-1])):
-            x = b(torch.cat([F.interpolate(x, size=s.shape[-2:], mode='nearest'), s], 1))
-        return self.head(x).unbind(1)
+    @staticmethod
+    def block(in_ch, out_ch):
+        return nn.Sequential(nn.Conv2d(in_ch, out_ch, 3, padding=1), nn.Conv2d(out_ch, out_ch, 3, padding=1))
 
 
 def train(out, device, folds=range(N_FOLDS)):
@@ -72,9 +55,9 @@ def hold_nets(weights):
 
 def foot_scores(directory, foot, rows):
     """The columns of alarm.score.foot_scores for the given cache rows of one INAOE foot, read by its own fold's nets."""
-    reads = {name: values[rows] if name in READ_ARRAYS else values for name, values in stored_cells(directory, foot).items()}
-    scores = S.foot_scores(reads, [person_folds()[foot]], NETS, POPULATIONS, READINGS['one_foot'], 'cpu')
-    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows, **{f'linear_{column}': values for column, values in scores.items()}))
+    cells = {name: values[rows] if name in READ_ARRAYS else values for name, values in stored_cells(directory, foot).items()}
+    scores = S.foot_scores(cells, [person_folds()[foot]], NETS, POPULATIONS, READINGS['one_foot'], 'cpu')
+    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows)).join(scores.add_prefix('linear_'))
 
 
 def score(directory, reads, weights, workers):

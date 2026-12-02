@@ -152,11 +152,11 @@ def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng, dropout_r
 
 
 @torch.no_grad()
-def scaling(net, tensors, scaling_diabetic, regions, recipe, population):
+def scaling(net, tensors, scaling_feet, regions, recipe, population):
     """Mean and SD of the net's output over the lesion-free alarm-region cells of the scaling subjects who have diabetes."""
     temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
     values = []
-    for i in scaling_diabetic:
+    for i in scaling_feet:
         planes = alarm_planes(temp[[i]], mask[[i]], ref_temp[[i]], ref_mask[[i]], row_cm[[i]], col_cm[[i]], population, recipe)
         cells = np.argwhere(regions[i])
         values.append(predict(net, planes)[:, cells[:, 0], cells[:, 1]].cpu().numpy()[0])
@@ -176,7 +176,7 @@ def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip
     scaling_subjects = np.random.default_rng([SEED, int(fold)]).choice(subjects, int(round(SCALING_SHARE * len(subjects))), replace=False)
     held_for_scaling = np.isin(pairs['subject'][training], scaling_subjects)
     fit_feet = training[~held_for_scaling]
-    scaling_diabetic = [i for i in training[held_for_scaling] if pairs['group'][i] == 'DM']
+    scaling_feet = [i for i in training[held_for_scaling] if pairs['group'][i] == 'DM']
     population = population_reference(pairs['temp'][training], pairs['mask'][training], device)
     for seed in recipe['seeds']:
         rng = np.random.default_rng([SEED, seed, int(fold)])
@@ -185,7 +185,7 @@ def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip
         bank = hotspot_bank(pairs, scale, regions, rng, recipe['toe_sites'])
         net = fit_net(tensors, bank, torch.tensor(regions, device=device), fit_feet, recipe, population, rng, dropout_rng, reader, clip_norm)
         for folder, read in saved.items():
-            mean, sd = scaling(net, tensors, scaling_diabetic, regions, read, population)
+            mean, sd = scaling(net, tensors, scaling_feet, regions, read, population)
             torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), Path(folder) / f'net_fold{fold}_seed{seed}.pt')
             print(f'fold {fold} seed {seed} {Path(folder).name}: scaling mean {mean:+.3f} SD {sd:.3f}', flush=True)
 
@@ -194,13 +194,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True, help='writes <out>/two_foot and <out>/one_foot, one file per net in each')
     parser.add_argument('--device', default='cuda')
-    parser.add_argument('--folds', type=int, nargs='+', help='held-out folds to train (default: all five)')
-    parser.add_argument('--seeds', type=int, nargs='+', help="seeds to train (default: the recipe's)")
     a = parser.parse_args()
-    recipe = READINGS['two_foot']      # trained on the two-foot planes, the other foot's zeroed at the dropout rate
-    recipe = recipe | dict(seeds=a.seeds or recipe['seeds'])
-    for reading in READINGS:
-        (a.out / reading).mkdir(parents=True, exist_ok=True)
-    pairs, scale = inaoe_pairs()
-    for fold in a.folds or range(N_FOLDS):
-        fit_fold(fold, pairs, scale, person_folds(), recipe, {a.out / reading: read for reading, read in READINGS.items()}, a.device)
+    saved = {a.out / reading: recipe for reading, recipe in READINGS.items()}
+    for folder in saved:
+        folder.mkdir(parents=True, exist_ok=True)
+    for fold in range(N_FOLDS):      # trained on the two-foot planes, the other foot's zeroed at the dropout rate
+        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, a.device)

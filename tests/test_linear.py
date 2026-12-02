@@ -3,11 +3,9 @@ reported ones, and its first training steps, the gradient clipped, end at the we
 import hashlib
 
 import numpy as np
-import pandas as pd
 import torch
 
 import detectors.linear as L
-from comparison.criteria import KEY
 from layer.cells import person_folds
 from lesions.build import main_reads, stored_reads
 
@@ -22,16 +20,12 @@ def test_the_reader_is_affine_in_its_input():
     assert torch.allclose(net(a + b)[0] - zero, net(a)[0] + net(b)[0] - 2 * zero, atol=1e-4)
 
 
-def test_first_fold_scores_equal_the_reported_scores(reported):
+def test_first_fold_scores_equal_the_reported_scores(reported, assert_reported_scores):
     reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / 'lesions')).items() if person_folds()[foot] == 0}
-    scores = L.score(reported / 'lesions', reads, reported / 'weights/linear', 5).set_index(KEY)
-    stored = pd.read_csv(reported / 'scores/linear_scores.csv').set_index(KEY).loc[scores.index]
-    assert len(scores) == sum(len(rows) for rows in reads.values()) and set(scores) == set(stored)
-    for column in scores:
-        np.testing.assert_allclose(scores[column].to_numpy(float), stored[column].to_numpy(float), rtol=0, atol=1e-5, equal_nan=True, err_msg=column)
+    assert_reported_scores(L.score(reported / 'lesions', reads, reported / 'weights/linear', 5), 'scores/linear_scores.csv', atol=1e-5)
 
 
-def test_first_training_steps(reported, monkeypatch, tmp_path, one_thread):
+def test_first_training_steps(reported, monkeypatch, tmp_path, torch_threads):
     monkeypatch.setitem(L.READINGS, 'two_foot', L.READINGS['two_foot'] | dict(steps=STEPS, seeds=[0]))
     L.train(tmp_path, 'cpu', folds=[0])
     weights = torch.load(tmp_path / 'net_fold0_seed0.pt', weights_only=False)['weights']

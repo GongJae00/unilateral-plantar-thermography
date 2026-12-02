@@ -10,15 +10,15 @@ region; a lesion read's is inside its zone, so a rule is credited with a lesion 
               a site outside the foot's reading region is not read (the fifth metatarsal head's cell on 0.30 of
               INAOE's feet); read on every valid site the rule finds no more lesions
   six_offset  the same on the difference minus the pair's mean offset over the reading region
-  tolerant    every cell's target temperature minus the warmest other-foot cell within TOLERANCE_CM, minus the
-              pair's mean offset over both feet's overlap, largest over the reading region: the clinical rule read everywhere and tolerant of the
-              misregistration measured on healthy feet
+  tolerant    every cell's target temperature minus the other foot's maximum within TOLERANCE_CM, minus the pair's mean
+              offset over the cells both feet cover, largest over the reading region: the clinical rule read everywhere,
+              and tolerant of the misregistration measured on the feet of people without diabetes
   anatomic    six_site with the sites on the foot's own landmarks (lesions.placement's frame), not fixed atlas cells:
               the lesions sit on the foot's landmarks, so without it the rule could lose from site misplacement alone
   one_range   one foot: the largest cell temperature above the foot's own median
-  one_atlas   one foot: the largest z of (cell - foot median) against INAOE's lesion-free diabetic feet of the other
-              folds (all folds for an external foot), on cells with at least ATLAS_MIN_FEET such feet
-  one_hottest one foot: the warmest cell
+  one_atlas   one foot: the largest z of (cell - foot median) against the lesion-free feet of INAOE's people with diabetes
+              in the other folds (all folds for an external foot), on cells with at least ATLAS_MIN_FEET such feet
+  one_hottest one foot: the maximum of its cells
   one_itr     one foot: Lavery 2019's ipsilateral temperature range, the warmest minus the coolest of anatomic's six sites
               inside the foot's own reading region, none with fewer than two; the paper gives no threshold
 Every statistic is also read over the whole region (<statistic>_foot) with the distance in cm from the cell where that
@@ -31,9 +31,7 @@ and writes rules.csv beside them, the statistics keyed by dataset, foot and cach
     OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <lesions build> [--workers 16]
 """
 import argparse
-from itertools import groupby
 from multiprocessing import Pool
-from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
@@ -41,11 +39,11 @@ import pandas as pd
 from scipy import ndimage
 
 from data.external import captures
-from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, load_foot
-from layer.atlas import cell_points
+from data.inaoe import MM_PER_CSV_PIXEL, load_foot
+from layer.atlas import GRID, cell_points, cells_origin
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, person_folds, reading_region, trimmed_outline
-from lesions.build import stored_reads
-from lesions.placement import BALL_GAP_U, HEEL_ZONE, LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES, foot_frame, peak_distance
+from lesions.build import feet_with_diabetes, stored_cells, stored_reads
+from lesions.placement import LINE_ZONES, foot_frame, map_peak, peak_distance, zone_point
 
 RULE_DEGC = 2.2
 # Home monitoring compares six plantar sites with the same sites of the other foot (Lavery et al. 2019): hallux, first,
@@ -55,7 +53,7 @@ CLINICAL_SITES = {'hallux': (0.07, 0.25), 'MTH1': (0.27, 0.22), 'MTH3': (0.29, 0
                   'midfoot': (0.55, 0.72), 'heel': (0.88, 0.5)}
 # The tolerant rule's tolerance: the misregistration of the other foot on INAOE's 90 control feet, the median length
 # (0.542 cm) of the shift that best aligns a 0.6 cm patch of the two feet over the patches with temperature structure,
-# rounded to 0.05 cm; fixed on 2026-10-08 before any detection result with it.
+# rounded to 0.05 cm.
 TOLERANCE_CM = 0.55
 ATLAS_MIN_FEET = 10
 STATISTICS = ['six_site', 'six_offset', 'tolerant', 'one_range', 'anatomic', 'one_atlas', 'one_hottest', 'one_itr']
@@ -74,22 +72,22 @@ def disc_footprint(radius_cm, row_cm, col_cm):
     return np.hypot(rr * row_cm, cc * col_cm) <= radius_cm
 
 
-def tolerant_difference(temp, ref_temp, ref_mask, tolerance_cm, row_cm, col_cm):
-    """Target temperature minus the warmest other-foot temperature within tolerance_cm of each cell."""
-    warmest = ndimage.maximum_filter(np.where(ref_mask, ref_temp, -np.inf), footprint=disc_footprint(tolerance_cm, row_cm, col_cm),
+def mean_offset(temp, mask, ref_temp, ref_mask):
+    """How much warmer the target is than the other foot, on average over the cells both cover."""
+    both = mask & ref_mask
+    return temp[both].mean() - ref_temp[both].mean()
+
+
+def tolerant_map(temp, mask, ref_temp, ref_mask, cm):
+    """Each cell's target temperature minus the other foot's maximum within TOLERANCE_CM, minus the pair's mean offset."""
+    maximum = ndimage.maximum_filter(np.where(ref_mask, ref_temp, -np.inf), footprint=disc_footprint(TOLERANCE_CM, *cm),
                                      mode='constant', cval=-np.inf)
-    return temp - warmest
+    return temp - maximum - mean_offset(temp, mask, ref_temp, ref_mask)
 
 
 def offset_removed_difference(temp, ref_temp, region):
     e = temp - ref_temp
     return np.where(region, e - e[region].mean(), 0.0)
-
-
-def map_peak(values, zone, cm):
-    """(largest value of a statistic map, distance from its cell to the lesion's center); NaN distance without a finite value."""
-    peak = np.unravel_index(values.argmax(), values.shape)
-    return values[peak], peak_distance(peak, zone, cm) if np.isfinite(values[peak]) else np.nan
 
 
 def at_sites(name, values, cells, zone, cm):
@@ -104,49 +102,35 @@ def at_sites(name, values, cells, zone, cm):
 
 def readouts(temp, mask, ref_temp, ref_mask, cm, zone):
     """{six_site, six_offset, tolerant} of one read, each also over the region with its peak (_foot, _peak_cm)."""
-    overlap = mask & ref_mask
-    region = reading_region(overlap)
+    region = reading_region(mask & ref_mask)
     sites = list(clinical_sites(region).values())
-    tolerant = (tolerant_difference(temp, ref_temp, ref_mask, TOLERANCE_CM, *cm)
-                - (temp[overlap].mean() - ref_temp[overlap].mean()))
-    tolerant = np.where(region, tolerant, -np.inf)
+    tolerant = np.where(region, tolerant_map(temp, mask, ref_temp, ref_mask, cm), -np.inf)
 
-    out = at_sites('six_site', temp - ref_temp, sites, zone, cm) | at_sites('six_offset', offset_removed_difference(temp, ref_temp, region), sites, zone, cm)
+    out = at_sites('six_site', temp - ref_temp, sites, zone, cm)
+    out |= at_sites('six_offset', offset_removed_difference(temp, ref_temp, region), sites, zone, cm)
     out['tolerant'] = tolerant[zone].max(initial=-np.inf)
     out['tolerant_foot'], out['tolerant_peak_cm'] = map_peak(tolerant, zone, cm)
     return out
 
 
 def anatomic_sites(frame):
-    """The six clinical sites on this foot's own landmarks, in placement's frame (u along the foot, v across): the
-    hallux at its zone's box center; the first, third and fifth metatarsal heads on the line between the forefoot's
-    widest points, the first and fifth at the middle of their zones' spans across the foot and the third halfway between
-    the widest points, all on the line itself; the lateral midfoot and the heel at their zones' box centers. A clinician
-    puts the thermometer on the heads themselves, while six_site reads fixed atlas cells."""
-    medial, lateral, heel = frame['medial'], frame['lateral'], frame['heel']
-    on_line = lambda t: medial + t * (lateral - medial)
-    line_u, v = on_line(np.mean(TOE_ZONES['hallux'][0]))
-    front = frame['front_u'](v)
-    low, high = TOE_ZONES['hallux'][1]
-    deepest = max(min(front + high, line_u - BALL_GAP_U), front + low)
-    head_u = (medial[0] + lateral[0]) / 2
-    f, v_midfoot = (np.mean(r) for r in MIDFOOT_ZONES['midfoot_lateral'])
-    return {'hallux': np.array([(front + low + deepest) / 2, v]),
-            'MTH1': on_line(np.mean(LINE_ZONES['MTH1'][0])),
-            'MTH3': on_line(0.5),
-            'MTH5': on_line(np.mean(LINE_ZONES['MTH5'][0])),
-            'midfoot': np.array([head_u + f * (heel[0] - head_u), v_midfoot]),
-            'heel': heel + np.array([np.mean(HEEL_ZONE[0]), np.mean(HEEL_ZONE[1])])}
+    """The six clinical sites on this foot's own landmarks, in placement's frame (u along the foot, v across): the hallux,
+    the lateral midfoot and the heel at the middle of their lesion zones; the first, third and fifth metatarsal heads on
+    the line between the forefoot's widest points, the first and fifth at the middle of their zones' spans across the
+    foot and the third halfway."""
+    middle = lambda low, high: (low + high) / 2
+    on_line = lambda t: frame['medial'] + t * (frame['lateral'] - frame['medial'])
+    return {'hallux': zone_point(frame, 'hallux', middle),
+            'MTH1': on_line(middle(*LINE_ZONES['MTH1'][0])), 'MTH3': on_line(0.5), 'MTH5': on_line(middle(*LINE_ZONES['MTH5'][0])),
+            'midfoot': zone_point(frame, 'midfoot_lateral', middle), 'heel': zone_point(frame, 'heel', middle)}
 
 
 def anatomic_cells(frame, cells):
     """{site: (row, col)} of the read's cells that hold each anatomic site. Placement's frame and the cells are two
     fits of the same atlas, so a site goes through image coordinates; a site off the grid is left out."""
-    points, basis = cells
-    origin = points[0] - np.array([0.5 / GRID[0], 0.5 / GRID[1]]) @ basis
     out = {}
     for site, uv in anatomic_sites(frame).items():
-        u, v = (frame['origin'] + uv @ frame['basis'] - origin) @ np.linalg.inv(basis)
+        u, v = (frame['origin'] + uv @ frame['basis'] - cells_origin(cells)) @ np.linalg.inv(cells[1])
         cell = int(np.floor(u * GRID[0])), int(np.floor(v * GRID[1]))
         if 0 <= cell[0] < GRID[0] and 0 <= cell[1] < GRID[1]:
             out[site] = cell
@@ -184,7 +168,7 @@ def population_atlases(deviations, folds):
 
 def one_foot(temp, mask, atlas, zone, cm):
     """{one_range, one_atlas, one_hottest}, each also over the foot with its peak: the largest deviation from the foot's
-    own median, as it is and as a z against the population atlas (mean, SD per cell), and the warmest cell."""
+    own median, as it is and as a z against the population atlas (mean, SD per cell), and the foot's maximum."""
     above = deviation(temp, mask)
     mean, sd = atlas
     z = (above - mean) / sd
@@ -213,39 +197,31 @@ def site_range(temp, mask, sites, zone, cm):
     return dict(one_itr=itr if warmest in credited else -np.inf, one_itr_foot=itr, one_itr_peak_cm=peak_distance(warmest, zone, cm))
 
 
-def inaoe_sites(name, side):
-    """{(outline, target): site cells} of an INAOE foot, read on its given outline as the target."""
-    temp, _ = load_foot(next(INAOE_FEET.glob(f'*/{name}')), name, side)
-    return {('given', 'target'): foot_sites(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM)}
-
-
-def capture_sites(capture):
-    """{(outline, target): site cells} of an external capture's four lesion-free reads (data.external.captures): each
-    foot as the target, on the consensus and the given outline. The lesion reads are the consensus target's."""
-    images = dict(target=capture['feet']['L'][0], other=capture['feet']['R'][0])
-    outlines = dict(consensus=dict(target=capture['feet']['L'][1], other=capture['feet']['R'][1]),
-                    given=dict(target=capture['given']['L'], other=capture['given']['R']))
-    return {(o, s): foot_sites(images[s], outlines[o][s], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM) for o in outlines for s in images}
-
-
-def foot_statistics(cache, reads, sites, atlas):
-    """Every statistic of the given reads of one foot's cache; reads maps a cache row to its (outline, target)."""
-    cache = dict(cache)   # an NpzFile decompresses a whole array on every access
+def foot_statistics(directory, reads, sites, atlas):
+    """Every statistic of the reads of one foot (rows of a lesions build); sites: {(outline, target): site cells}."""
+    foot, dataset = reads.foot.iloc[0], reads.dataset.iloc[0]
+    cells = stored_cells(directory, foot, dataset)
     out = []
-    for row, read in reads.items():
-        temp, mask, zone, cm = cache['temp'][row], cache['mask'][row], cache['zone'][row], cache['cm'][row]
-        ref = cache['ref'][row]
-        ref_temp, ref_mask = cache['ref_temp'][ref], cache['ref_mask'][ref]
-        out.append(dict(cache_row=row, **readouts(temp, mask, ref_temp, ref_mask, cm, zone),
-                        **anatomic(temp, mask, ref_temp, ref_mask, sites[read], zone, cm), **one_foot(temp, mask, atlas, zone, cm),
-                        **site_range(temp, mask, sites[read], zone, cm)))
+    for row, outline, target in zip(reads.cache_row, reads.outline, reads.target):
+        temp, mask, zone, cm, ref = (cells[name][row] for name in ('temp', 'mask', 'zone', 'cm', 'ref'))
+        ref_temp, ref_mask, at = cells['ref_temp'][ref], cells['ref_mask'][ref], sites[outline, target]
+        out.append(dict(dataset=dataset, foot=foot, cache_row=row) | readouts(temp, mask, ref_temp, ref_mask, cm, zone)
+                   | anatomic(temp, mask, ref_temp, ref_mask, at, zone, cm) | one_foot(temp, mask, atlas, zone, cm) | site_range(temp, mask, at, zone, cm))
     return pd.DataFrame(out)
 
 
-def foot_job(item):
-    dataset, foot, reads, source, atlas, cache = item
-    sites = inaoe_sites(*source) if dataset == 'INAOE' else capture_sites(source)
-    return foot_statistics(np.load(cache / f'{dataset}_{foot:03d}.npz'), reads, sites, atlas).assign(dataset=dataset, foot=foot)
+def inaoe_statistics(directory, reads, atlas):
+    """foot_statistics of an INAOE foot, read on its given outline as the target."""
+    temp, _ = load_foot(reads['name'].iloc[0], reads.side.iloc[0])
+    sites = {('given', 'target'): foot_sites(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM)}
+    return foot_statistics(directory, reads, sites, atlas)
+
+
+def capture_statistics(directory, reads, atlas, capture):
+    """foot_statistics of another camera's capture (data.external.captures): each foot as the target, on each outline."""
+    sites = {(outline, target): foot_sites(image, masks[target], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
+             for outline, masks in capture['outlines'].items() for target, image in capture['images'].items()}
+    return foot_statistics(directory, reads, sites, atlas)
 
 
 def lesion_free_atlases():
@@ -254,27 +230,21 @@ def lesion_free_atlases():
     same pairs but from every foot of the other folds, controls included, over the whole outline and centered on its
     mean rather than on the reading region's median."""
     pairs, _ = inaoe_pairs()
-    feet = np.flatnonzero(pairs['group'] == 'DM')
-    deviations = np.stack([deviation(pairs['temp'][f], pairs['mask'][f]) for f in feet])
+    feet = feet_with_diabetes()
+    deviations = np.stack([deviation(pairs['temp'][foot], pairs['mask'][foot]) for foot in feet])
     return population_atlases(deviations, person_folds()[feet])
 
 
 def table(directory, workers):
     """rules.csv of a lesions build: every read's statistics. INAOE feet are read against the atlas of the other folds'
-    lesion-free feet, external captures against all of them (lesion_free_atlases)."""
-    rows = stored_reads(directory)
-    reads = {(d, f): dict(zip(part.cache_row, zip(part.outline, part.target))) for (d, f), part in rows.groupby(['dataset', 'foot'])}
-    cache = directory / 'cache'
-
+    lesion-free feet, another camera's captures against all of them (lesion_free_atlases)."""
+    reads = dict(list(stored_reads(directory).groupby(['dataset', 'foot'])))
     folds, atlases = person_folds(), lesion_free_atlases()
-    inaoe = sorted(f for d, f in reads if d == 'INAOE')
-
-    feet = rows[rows.dataset == 'INAOE'].groupby('foot')[['name', 'side']].first()
-    jobs = [('INAOE', f, reads['INAOE', f], tuple(feet.loc[f]), atlases[folds[f]], cache) for f in inaoe]
-    jobs += [(c['dataset'], foot, reads[c['dataset'], foot], c, atlases['all'], cache)
-             for _, group in groupby(captures(), itemgetter('dataset')) for foot, c in enumerate(group) if (c['dataset'], foot) in reads]
     with Pool(workers, maxtasksperchild=8) as pool:
-        out = pd.concat(pool.imap_unordered(foot_job, jobs, chunksize=1))
+        jobs = [pool.apply_async(inaoe_statistics, (directory, part, atlases[folds[foot]])) for (dataset, foot), part in reads.items() if dataset == 'INAOE']
+        if {dataset for dataset, _ in reads} != {'INAOE'}:
+            jobs += [pool.apply_async(capture_statistics, (directory, reads[c['dataset'], c['foot']], atlases['all'], c)) for c in captures() if c['kept']]
+        out = pd.concat([job.get() for job in jobs])
     return out[['dataset', 'foot', 'cache_row', *STATISTICS, *FOOT_COLUMNS]].sort_values(['dataset', 'foot', 'cache_row'])
 
 

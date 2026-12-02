@@ -16,6 +16,7 @@ RHO_C_BLOOD = 4.0e6
 H_SURFACE = 8.0
 KAPPA = np.linspace(0, 3000, 3001)[1:]
 RADIUS_M = np.linspace(0, 0.06, 601)
+N_SLICES = 7               # the depths a source's thickness is read at
 
 # (conductivity W/m/K, perfusion 1/s, thickness m); the last layer is semi-infinite.
 EPIDERMIS = (0.21, 0.0, 0.6e-3)
@@ -70,19 +71,15 @@ def transfer(depth, layers, h=H_SURFACE, kappa=KAPPA):
     return temp
 
 
-def surface_profile(source_fwhm_cm, depth_mm, site, n_slices=7):
+def surface_profile(source_fwhm_cm, depth_mm, site):
     """Radial surface temperature on RADIUS_M, normalized to a maximum of 1, of a Gaussian disc source of the given FWHM."""
     sigma = source_fwhm_cm / 100 / 2.3548
     thick = min(3.0, 2 * depth_mm - 1.0) / 1000
-    depths = depth_mm / 1000 + np.linspace(-thick / 2, thick / 2, n_slices)
+    depths = depth_mm / 1000 + np.linspace(-thick / 2, thick / 2, N_SLICES)
     source = np.exp(-0.5 * (KAPPA * sigma) ** 2)
     spectrum = np.mean([transfer(d, SITES[site]) for d in depths], 0) * source
     profile = (spectrum * KAPPA * j0(KAPPA * RADIUS_M[:, None])).sum(1)
     return profile / profile.max()
-
-
-def fwhm_cm(profile):
-    return 2 * np.interp(0.5, profile[::-1], RADIUS_M[::-1]) * 100
 
 
 def hotspot_profiles(sizes, depths):

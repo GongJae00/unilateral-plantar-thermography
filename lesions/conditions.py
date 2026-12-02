@@ -1,17 +1,17 @@
-"""Four conditions the planted lesions are read under besides the stored build, each a build derived from it that keeps
-INAOE's lesion-free reads and, but for the cooled territory, its lesion reads at RISE.
+"""Four conditions the planted lesions are read under, each a build derived from the reported lesions build that keeps INAOE's
+lesion-free reads and, but for the cooled territory, its lesion reads at RISE.
 
   mirrored warmth  the other foot warm at the lesion's mirrored site, as when pre-ulcerative warming is bilateral or the
                    other foot is inflamed at the same site. The other foot's read gains mirror_share times the lesion's
                    own rise (the lesion read minus the foot's lesion-free read, on the cells both cover), so share 1 is
-                   the same lesion on both feet. The other foot is otherwise the stored one, read on the target's cells:
+                   the same lesion on both feet. The other foot is otherwise unchanged, read on the target's cells:
                    its own outline, callus and blur are not simulated again.
   cut feet         a minor amputation of the great toe or of all toes: the cut cells leave the foot (temperature 0, as
                    outside any foot) and the lesions planted in the cut zones leave the build.
   flat other foot  the other foot's temperatures replaced by their mean over its outline, the outline kept: the input of
                    the two-foot reading without the other foot's temperature pattern, read over the same region at the same
-                   toe share, so the two-foot reading of the stored build minus that of this one is what it takes from that
-                   pattern.
+                   toe alarm rate, so the two-foot reading of the reported build minus that of this one is what it takes from
+                   that pattern.
   cooled territory the posterior tibial territory (the medial calcaneal and both plantar angiosomes, INAOE's own
                    masks of the foot: about four fifths of the sole, all but the lateral heel) cooled by COOLING_DEGC
                    on average on the right foot or on both, as in peripheral arterial disease; lesion-free reads only,
@@ -36,14 +36,15 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.inaoe import ANGIOSOMES, GRID, REPORTED
+from data.inaoe import ANGIOSOMES, REPORTED
+from layer.atlas import GRID
 from layer.cells import TOE_ROWS, inaoe_pairs
-from lesions.build import RISE
+from lesions.build import RISE, stored_cells
 
 MIRROR_SHARES = [0.5, 1.0]
 CUT_ZONES = {'hallux': {'hallux'}, 'toes': {'hallux', 'toes2_5'}}
 HALLUX_COLS = int(round(0.4 * GRID[1]))    # the great toe's share of the toe rows' width
-COOLING_DEGC = 2.0          # the low end of how much colder an obstructed limb is than the other limb (nam2024)
+COOLING_DEGC = 2.0          # the low end of how much colder an obstructed limb is than the other limb (Nam et al. 2024, Int Wound J 21:e14431)
 COOLING_SIGMA_CM = 1.5      # the cooled field's edge
 POSTERIOR_TIBIAL = ['MCA', 'MPA', 'LPA']
 COOLINGS = {'one_foot': {'R'}, 'both_feet': {'L', 'R'}}    # the sides cooled
@@ -72,7 +73,7 @@ def derived_build(source, folder, rows, arrays):
     (folder / 'cache').mkdir(parents=True, exist_ok=True)
     new_rows = []
     for foot, part in rows.groupby('foot'):
-        stored = dict(np.load(source / 'cache' / f'INAOE_{int(foot):03d}.npz'))
+        stored = stored_cells(source, int(foot))
         part = part.sort_values('read', key=lambda r: r != 'free')
         old = part.cache_row.astype(int).to_numpy()
         carried = {name: stored[name][old] for name in ('temp', 'mask', 'zone', 'cm')}

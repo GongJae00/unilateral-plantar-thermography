@@ -17,7 +17,7 @@ import torch
 
 import alarm.train as T
 from alarm import score as S
-from alarm.net import READINGS, pair_planes, pair_tensors
+from alarm.net import READINGS, pair_planes, pair_tensors, toe_body
 from comparison.criteria import KEY, LOCATED_CM
 from layer.cells import inaoe_pairs, person_folds, reading_region
 
@@ -37,7 +37,9 @@ def test_outputs_equal_the_reported_tables(reading, reported):
     """One INAOE foot, read by its own fold's nets, and one IAC capture, read by all fifteen, on the CPU. The tables were
     scored on cuda, whose outputs differ by about 1e-5. Where two cells tie within that gap the peak lands on either, so a
     peak is compared as the located credit it gives."""
-    scored = S.score(reported / 'lesions', reading, 'cpu', feet={('INAOE', 7), ('IAC', 0)}).set_index(KEY)
+    model = S.fold_nets(reported / 'weights' / reading, 'cpu')
+    scored = pd.concat([S.read_scores(reported / 'lesions', dataset, foot, reading, model, 'cpu')
+                        for dataset, foot in [('INAOE', 96), ('IAC', 0)]]).set_index(KEY)
     stored = pd.read_csv(reported / 'lesions' / f'alarm_{reading}.csv').set_index(KEY).loc[scored.index]
     values, peaks = ['toe', 'body', 'toe_foot', 'body_foot'], ['toe_peak_cm', 'body_peak_cm']
     np.testing.assert_allclose(scored[values].to_numpy(float), stored[values].to_numpy(float), atol=1e-4, equal_nan=True)
@@ -53,13 +55,13 @@ def test_planes_remove_the_mean_of_each_foot(planted_foot):
     assert (warmed - planes).abs().max() < 1e-4
 
 
-def test_foot_peaks(planted_foot):
-    """Each output's largest value over the foot and its cell's distance to the lesion's center, split at the toe rows."""
+def test_outputs_split_at_the_toe_rows(planted_foot):
+    """Each output's largest value in the lesion's zone and over the foot, with its cell's distance to the lesion's center."""
     _, mask, zones, cm = planted_foot
     output = np.zeros(mask.shape)
     output[10, 24], output[60, 30] = 5.0, 4.0
-    assert S.foot_peaks(output, reading_region(mask), zones['on'], cm) == \
-        dict(toe_foot=5.0, toe_peak_cm=pytest.approx(12.5), body_foot=4.0, body_peak_cm=pytest.approx(3.0))
+    assert toe_body(output, reading_region(mask), zones['on'], cm) == \
+        dict(toe=-np.inf, toe_foot=5.0, toe_peak_cm=pytest.approx(12.5), body=0.0, body_foot=4.0, body_peak_cm=pytest.approx(3.0))
 
 
 class Recording(T.UNet):
@@ -75,15 +77,8 @@ class Recording(T.UNet):
         return y
 
 
-@pytest.fixture
-def pin_threads():
-    threads = torch.get_num_threads()
-    torch.set_num_threads(PIN_THREADS)
-    yield
-    torch.set_num_threads(threads)
-
-
-def test_training_draws_and_weights(reported, pin_threads, monkeypatch, tmp_path):
+@pytest.mark.parametrize('torch_threads', [PIN_THREADS], indirect=True)
+def test_training_draws_and_weights(reported, torch_threads, monkeypatch, tmp_path):
     hotspot_bank, banks = T.hotspot_bank, []
     monkeypatch.setattr(T, 'hotspot_bank', lambda *arguments: banks.append(hotspot_bank(*arguments)) or banks[-1])
     saved = {tmp_path / reading: recipe for reading, recipe in READINGS.items()}

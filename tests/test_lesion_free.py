@@ -9,11 +9,9 @@ flips, which is why the module scores on four threads. A fit of a feature detect
 import hashlib
 
 import numpy as np
-import pandas as pd
 import pytest
 import torch
 
-from comparison.criteria import KEY
 from detectors import lesion_free as F
 from layer.cells import person_folds
 from lesions.build import main_reads, stored_reads
@@ -29,18 +27,14 @@ pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')    # statistic
 
 
 @pytest.mark.parametrize('name, build, scores_folder', SCORED)
-def test_first_fold_scores_equal_the_reported_scores(name, build, scores_folder, reported):
+def test_first_fold_scores_equal_the_reported_scores(name, build, scores_folder, reported, assert_reported_scores):
     reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / build)).items() if person_folds()[foot] == 0}
-    scores = F.fold_scores(name, 0, reported / 'weights' / name, reported / build, reads).set_index(KEY)
-    stored = pd.read_csv(reported / scores_folder / f'{name}_scores.csv').set_index(KEY).loc[scores.index]
-    assert len(scores) == sum(len(rows) for rows in reads.values()) and set(scores) == set(stored)
-    relative = 1e-4 if F.DETECTORS[name]['kind'] in F.FIT else 0
-    for column in scores:
-        np.testing.assert_allclose(scores[column].to_numpy(float), stored[column].to_numpy(float), rtol=relative, atol=1e-9, equal_nan=True, err_msg=column)
+    scores = F.fold_scores(name, 0, reported / 'weights' / name, reported / build, reads)
+    assert_reported_scores(scores, f'{scores_folder}/{name}_scores.csv', rtol=1e-4 if F.DETECTORS[name]['kind'] in F.FIT else 0)
 
 
 @pytest.mark.parametrize('name', AFTER_STEPS)
-def test_first_training_steps(name, reported, monkeypatch, tmp_path, one_thread):
+def test_first_training_steps(name, reported, monkeypatch, tmp_path, torch_threads):
     monkeypatch.setitem(F.DETECTORS, name, F.DETECTORS[name] | dict(steps=STEPS))
     F.train_fold(name, 0, tmp_path, 'cpu')
     weights = torch.load(tmp_path / 'fold0.pt')

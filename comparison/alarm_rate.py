@@ -5,8 +5,8 @@ background never enters an edge temperature. The mirrored other foot is warped o
 two blurred masks, which aligns their shape without using temperature. A site counts where it lies EROSION_PIXELS inside
 both feet. A person alarms when either foot is 2.2 degC or more warmer than the other at any site.
 
-configs/alarm.json holds the rate to four digits. The same rule on the layer's reading region alarms on fewer people
-(results/alarm.json, literal), and the rate was kept.
+comparison/criteria.py takes the rate to four digits. The same rule on the layer's reading region, without the pixel
+alignment, alarms on fewer people (results/alarm.json, literal).
 
 Writes results/alarm_rate.json:
     uv run python -m comparison.alarm_rate
@@ -19,8 +19,9 @@ from scipy import ndimage
 from skimage.registration import optical_flow_tvl1
 from skimage.transform import resize
 
-from data.inaoe import GRID, INAOE_FEET, load_foot
+from data.inaoe import load_foot, subjects
 from detectors.rules import RULE_DEGC, clinical_sites
+from layer.atlas import GRID
 
 RESULTS = Path('results/alarm_rate.json')
 EROSION_PIXELS = 2
@@ -53,8 +54,8 @@ def largest_difference(temp, mask, other_temp, other_mask):
 
 
 def rule_alarm_rate():
-    people = sorted(p for p in INAOE_FEET.glob('DM*/*') if p.is_dir())
-    feet = [[on_grid(load_foot(person, person.name, side)[0]) for side in 'LR'] for person in people]
+    people = [subject for subject in subjects() if subject.startswith('DM')]
+    feet = [[on_grid(load_foot(person, side)[0]) for side in 'LR'] for person in people]
     largest = np.array([max(largest_difference(*left, *right), largest_difference(*right, *left)) for left, right in feet])
     alarmed = int((largest >= RULE_DEGC).sum())
     return dict(people=len(people), alarmed=alarmed, alarm_rate=alarmed / len(people))

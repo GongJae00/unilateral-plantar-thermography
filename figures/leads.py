@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from comparison.criteria import RULES, SHARE
+from comparison.criteria import ALARM_RATE, RULES
 from comparison.located import RESULTS
 from figures.style import GUIDE_TEXT, MM, MODEL, OTHER, RULE, SEPARATOR, TEXT_MM, ZERO, difference_marks, group_heading, save
 from lesions.build import RISE
@@ -27,56 +27,50 @@ def curves(leads):
     return {k: np.array([lead['all'][k] for lead in leads]) for k in ('method', 'best', 'gap', 'low', 'high')}
 
 
-def comparison_panels(fig, grid, column, x, lead, forms, title, model_name, rule_label, xlabel, xticks, guide=None,
-                      guide_label=None, form_label=None, xticklabels=None):
+def comparison_panels(fig, grid, column, x, lead, forms, title, rule_label, xlabel, tick_format, guide, guide_label, form_label=None):
     """One comparison in a column of two axes: above, the located sensitivity of the model, of the strongest rule (the
-    point estimate's rule at each x, dashed) and of every form of the family (thin gray, the strongest under the dashed
+    point estimate's rule at each x, dashed) and of every rule of the reading (thin gray, the strongest under the dashed
     line), keyed by marker and line style so that it reads in grayscale; below, the paired difference with its 95 %
-    interval."""
-    catch, difference = fig.add_subplot(grid[0, column]), fig.add_subplot(grid[1, column])
-    form_lines = [catch.plot(x, form_catch, color=OTHER, lw=0.6, zorder=1, label=form_label)[0] for form_catch in forms]
-    rule_line, = catch.plot(x, lead['best'], '--s', color=RULE, mfc='white', ms=3.2, lw=1.0, zorder=2, label=rule_label)
-    model_line, = catch.plot(x, lead['method'], '-o', color=MODEL, ms=3.2, lw=1.2, zorder=3, label=model_name)
-    key = catch.legend(handles=[*form_lines[:1], rule_line, model_line], loc='upper left', **LEGEND)    # the top right holds the curves' ends
-    catch.set_ylim(0, 1)
-    catch.set_ylabel('Located sensitivity' if column == 0 else '')
-    catch.set_title(title, loc='left', fontweight='bold')
-    catch.set_xticks(xticks)
-    catch.tick_params(labelbottom=False)
+    interval; on both, a guide at the comparison the paper states."""
+    sensitivity, difference = fig.add_subplot(grid[0, column]), fig.add_subplot(grid[1, column])
+    form_lines = [sensitivity.plot(x, form, color=OTHER, lw=0.6, zorder=1, label=form_label)[0] for form in forms]
+    rule_line, = sensitivity.plot(x, lead['best'], '--s', color=RULE, mfc='white', ms=3.2, lw=1.0, zorder=2, label=rule_label)
+    model_line, = sensitivity.plot(x, lead['method'], '-o', color=MODEL, ms=3.2, lw=1.2, zorder=3, label='model')
+    key = sensitivity.legend(handles=[*form_lines[:1], rule_line, model_line], loc='upper left', **LEGEND)    # the top right holds the curves' ends
+    sensitivity.set_ylim(0, 1)
+    sensitivity.set_ylabel('Located sensitivity' if column == 0 else '')
+    sensitivity.set_title(title, loc='left', fontweight='bold')
+    sensitivity.set_xticks(x)
+    sensitivity.tick_params(labelbottom=False)
 
     difference.axhline(0, color=ZERO, lw=0.8, zorder=1)
     difference_marks(difference, lead['gap'], x, lead['low'], lead['high'], vertical=True)
     difference.set_ylim(-0.1, 0.45)
     difference.set_ylabel('Lead' if column == 0 else '')
     difference.set_xlabel(xlabel)
-    difference.set_xticks(xticks, xticklabels)
-    if guide is not None:
-        fig.canvas.draw()
-        box = key.get_window_extent().transformed(catch.transAxes.inverted())
-        guide_x = catch.transLimits.transform((guide, 0))[0]
-        catch.axvline(guide, ymax=box.y0 - 0.02 if box.x0 <= guide_x <= box.x1 else 1, color=SEPARATOR, lw=0.6, ls=':', zorder=0)    # stops under the key
-        difference.axvline(guide, color=SEPARATOR, lw=0.6, ls=':', zorder=0)
-        right_side = guide_x < 0.7    # the label beside the guide, on the side with room, under the curves
-        catch.annotate(guide_label, (guide, 0.015), xytext=(4 if right_side else -4, 0), textcoords='offset points', color=GUIDE_TEXT,
-                       fontsize=plt.rcParams['legend.fontsize'], ha='left' if right_side else 'right', va='bottom')
-    return catch, difference
+    difference.set_xticks(x, [tick_format.format(tick) for tick in x])
+
+    fig.canvas.draw()
+    box = key.get_window_extent().transformed(sensitivity.transAxes.inverted())
+    guide_x = sensitivity.transLimits.transform((guide, 0))[0]
+    sensitivity.axvline(guide, ymax=box.y0 - 0.02 if box.x0 <= guide_x <= box.x1 else 1, color=SEPARATOR, lw=0.6, ls=':', zorder=0)    # stops under the key
+    difference.axvline(guide, color=SEPARATOR, lw=0.6, ls=':', zorder=0)
+    right_side = guide_x < 0.7    # the label beside the guide, on the side with room, under the curves
+    sensitivity.annotate(guide_label, (guide, 0.015), xytext=(4 if right_side else -4, 0), textcoords='offset points', color=GUIDE_TEXT,
+                         fontsize=plt.rcParams['legend.fontsize'], ha='left' if right_side else 'right', va='bottom')
+    return sensitivity
 
 
 def by_rise(out):
     rises = LOCATED['by_rise']
     x = np.array([float(rise) for rise in rises])
-    two, one = (curves([rises[r][reading] for r in rises]) for reading in ('two_foot', 'one_foot'))
-    two_forms, one_forms = ([np.array([rises[r]['located'][rule] for r in rises]) for rule in RULES[reading]] for reading in ('two_foot', 'one_foot'))
-
     fig = plt.figure(figsize=(TEXT_MM * MM, 92 * MM))
     grid = fig.add_gridspec(2, 2, height_ratios=[2.1, 1])
-    rise_labels = [f'{v:g}' for v in x]
-    comparison_panels(fig, grid, 0, x, two, two_forms, '(a) Both feet', 'model',
-                      'strongest form of the rule', 'Peak rise of the lesion (°C)', x, guide=RISE,
-                      guide_label='main comparison', form_label='each form of the rule', xticklabels=rise_labels)
-    comparison_panels(fig, grid, 1, x, one, one_forms, '(b) Other foot hidden', 'model', 'best one-foot rule',
-                      'Peak rise of the lesion (°C)', x, guide=RISE, guide_label='main comparison',
-                      form_label='each one-foot rule', xticklabels=rise_labels)
+    for column, (reading, title, rule_label, form_label) in enumerate([('two_foot', '(a) Both feet', 'strongest form of the rule', 'each form of the rule'),
+                                                                       ('one_foot', '(b) Other foot hidden', 'best one-foot rule', 'each one-foot rule')]):
+        forms = [np.array([rises[rise]['located'][rule] for rise in rises]) for rule in RULES[reading]]
+        comparison_panels(fig, grid, column, x, curves([rises[rise][reading] for rise in rises]), forms, title, rule_label,
+                          'Peak rise of the lesion (°C)', '{:g}', RISE, 'main comparison', form_label)
     save(fig, out, 'fig2_by_rise')
 
 
@@ -101,18 +95,18 @@ def by_region(out):
                  borderaxespad=0.2)    # a key line between title and axes
     title_pad = 16    # pt, the key line's room
     for column, (title, (lead, rule_label)) in zip((0, 3), leads.items()):
-        catch, difference = fig.add_subplot(grid[0, column]), fig.add_subplot(grid[0, column + 1])
+        sensitivity, difference = fig.add_subplot(grid[0, column]), fig.add_subplot(grid[0, column + 1])
         method = np.array([lead[g]['method'] for g in REGIONS])
         best = np.array([lead[g]['best'] for g in REGIONS])
-        catch.plot(best, y, 's', color=RULE, mfc='white', ms=3.6, zorder=2, label=rule_label)
-        catch.plot(method, y, 'o', color=MODEL, ms=3.6, zorder=3, label='model')
-        catch.legend(**above).set_in_layout(False)
-        heads.append((catch, difference))
-        catch.set_yticks(y, REGIONS.values() if column == 0 else [''] * len(REGIONS))
-        catch.set_ylim(0.4, 6.0)
-        catch.set_xlim(0, 0.8)
-        catch.set_xlabel('Located sensitivity')
-        catch.set_title(title, loc='left', fontweight='bold', pad=title_pad)
+        sensitivity.plot(best, y, 's', color=RULE, mfc='white', ms=3.6, zorder=2, label=rule_label)
+        sensitivity.plot(method, y, 'o', color=MODEL, ms=3.6, zorder=3, label='model')
+        sensitivity.legend(**above).set_in_layout(False)
+        heads.append((sensitivity, difference))
+        sensitivity.set_yticks(y, REGIONS.values() if column == 0 else [''] * len(REGIONS))
+        sensitivity.set_ylim(0.4, 6.0)
+        sensitivity.set_xlim(0, 0.8)
+        sensitivity.set_xlabel('Located sensitivity')
+        sensitivity.set_title(title, loc='left', fontweight='bold', pad=title_pad)
 
         gap = np.array([lead[g]['gap'] for g in REGIONS])
         low, high = np.array([lead[g]['low'] for g in REGIONS]), np.array([lead[g]['high'] for g in REGIONS])
@@ -125,7 +119,7 @@ def by_region(out):
         difference.set_xlabel('Lead')
         difference.spines['left'].set_visible(False)    # the zero line is the panel's vertical
         difference.tick_params(axis='y', length=0)
-        for ax in (catch, difference):
+        for ax in (sensitivity, difference):
             ax.axhline(1.7, color=OTHER, lw=0.5)
 
     rows = {'Lesion-free, whole sole': None} | {name: key for key, name in REGIONS.items() if key != 'ulcer sites'}
@@ -160,21 +154,17 @@ def by_region(out):
 
 
 def by_alarm_rate(out):
-    shares = LOCATED['by_share']
-    x = np.array([float(share) for share in shares])
-    two, one = (curves([shares[s][reading] for s in shares]) for reading in ('two_foot', 'one_foot'))
+    rates = LOCATED['by_alarm_rate']
+    x = np.array([float(rate) for rate in rates])
     fig = plt.figure(figsize=(TEXT_MM * MM, 88 * MM))
     grid = fig.add_gridspec(2, 2, height_ratios=[2.1, 1])
-    ticks = [0.05, 0.10, 0.20, round(SHARE, 2)]
-    guide = dict(guide=SHARE, guide_label='2.2 °C rule\u2019s alarm rate')
-    a = comparison_panels(fig, grid, 0, x, two, [], '(a) Both feet', 'model', 'strongest form of the rule',
-                          'Alarm rate', ticks, **guide)
-    b = comparison_panels(fig, grid, 1, x, one, [], '(b) Other foot hidden', 'model', 'best one-foot rule',
-                          'Alarm rate', ticks, **guide)
-    for catch, _ in (a, b):
-        catch.set_ylim(0, 0.7)    # headroom over the model's value at the rule's alarm rate (0.60 two-foot)
-        catch.set_yticks([0, 0.2, 0.4, 0.6])
-    save(fig, out, 'fig5_by_share')
+    for column, (reading, title, rule_label) in enumerate([('two_foot', '(a) Both feet', 'strongest form of the rule'),
+                                                           ('one_foot', '(b) Other foot hidden', 'best one-foot rule')]):
+        sensitivity = comparison_panels(fig, grid, column, x, curves([rates[rate][reading] for rate in rates]), [], title, rule_label,
+                                        'Alarm rate', '{:.2f}', ALARM_RATE, '2.2 °C rule\u2019s alarm rate')
+        sensitivity.set_ylim(0, 0.7)    # headroom over the model's value at the rule's alarm rate (0.60 two-foot)
+        sensitivity.set_yticks([0, 0.2, 0.4, 0.6])
+    save(fig, out, 'fig5_by_alarm_rate')
 
 
 if __name__ == '__main__':

@@ -1,13 +1,14 @@
 """Thermal captures of two other cameras, both feet in one image, each foot on its consensus outline.
 
-IAC-TecMed (19 people, each at T0, T5, T10 and T15) gives an outline per foot drawn on the registered visual image.
-CINVESTAV (foot soles) gives none: its outlines were made for this study by SAM2 on the visual image, prompted with a box
-around each foot, and the 88 of 108 captures whose outlines passed its quality check are used. Either outline can leak onto
-background or leg skin, so which pixels are foot is decided by both: the given outline AND the foot that the thermal
-segmenter, a U-Net trained on outlines hand-drawn on thermal images, finds there. The segmenter's pixels first go to the
-nearer given foot, because where two soles touch it returns one blob for both (CINVESTAV IR100001, IR100066).
+Two outlines of a foot are at hand. The visible-image outline ('given' in the tables) is IAC-TecMed's own (19 people, each
+at T0, T5, T10 and T15), drawn on the visible image aligned with the thermal one. CINVESTAV (foot soles) gives none, so SAM2
+drew its outlines on the visible image for this study, prompted with a box around each foot, and the 88 of 108 captures whose
+outlines passed its quality check are used. The other is the foot that a thermal segmenter, a U-Net trained on outlines
+hand-drawn on thermal images, finds. Either can leak onto background or leg skin, so which pixels are foot is decided by both.
+The segmenter's pixels first go to the nearer foot of the visible-image outlines, because where two soles touch it returns one
+blob for both (CINVESTAV IR100001, IR100066).
 
-Where the edge sits is then read from the thermal image (foot_outline), since the visual-image outline lies 1-2 pixels
+Where the edge sits is then read from the thermal image (foot_outline), since the visible-image outline lies 1-2 pixels
 off by parallax and the segmenter, working at 256 px, smooths the toes. A camera blurs the step from skin to ground into
 a ramp, and the step lies where the ramp crosses half way between the skin a few millimeters inside and the ground a few
 millimeters outside, both taken locally. Within EDGE_SEARCH_MM of the edge, a pixel is foot when it lies on the skin's
@@ -22,10 +23,8 @@ A capture is left out when its two outlines disagree about the foot itself rathe
 either foot, or below MIN_TOE_DICE within either toe end, where a whole row of toes is at stake yet weighs too little in
 the foot's Dice to move it. IAC 4 of 76 and CINVESTAV 9 of 88 are left out.
 
-The foot on the image's right is named 'L' and read as it is; the foot on the image's left is named 'R' and mirrored,
-so both feet have left-foot geometry (medial edge at low columns), as data.inaoe.load_foot gives INAOE's. For IAC the
-names follow its mask files (RGB_Mask_L is on the image's right); for CINVESTAV, whose outlines carry only image sides,
-they are the same convention.
+A capture's 'target' is the foot on the image's right, read as it is, and its 'other' the foot on the image's left,
+mirrored, so that both have left-foot geometry (medial edge at low columns), as data.inaoe.load_foot gives INAOE's.
 
 Pixel size. IAC: the foot length from the EUR shoe size in the metadata, over the left foot's outline length in rows,
 one value per capture. CINVESTAV: the README's 28 cm over 240 rows, the camera standing at a fixed distance.
@@ -42,9 +41,9 @@ IAC = RUNS / 'datasets/iac_tecmed/extracted/Processed'
 IAC_TIMES = ['T0', 'T5', 'T10', 'T15']
 CINVESTAV = RUNS / 'datasets/cinvestav_footsoles/extracted'
 CINVESTAV_PIXEL_MM = 280 / 240
-OUTLINES = REPORTED / 'outlines'     # visual_CINVESTAV, and the segmenter's thermal_IAC and thermal_CINVESTAV
-MIN_DICE = 0.90        # below it the dataset outline and the segmenter disagree about the foot itself, not its rim
-MIN_TOE_DICE = 0.80    # the same within the toe end, set by eye on the outlines of the feet below it, not on any score
+OUTLINES = REPORTED / 'outlines'     # visible_CINVESTAV, and the segmenter's thermal_IAC and thermal_CINVESTAV
+MIN_DICE = 0.90        # below it the two outlines disagree about the foot itself, not its rim
+MIN_TOE_DICE = 0.80    # the same within the toe end; both set by looking at the outlines, before any detector read them
 
 EDGE_SEARCH_MM = 4.0   # how far the edge may move from the pixels both outlines call foot
 LEVEL_MM = (3.0, 7.0)  # skin and ground are sampled this far inside and outside the outline
@@ -55,7 +54,7 @@ SKIN_TOLERANCE_C = 0.5 # how far past the skin level a pixel may read before it 
 CORE_MM = 10.0         # the deep sole, which every outline keeps
 TOE_END = 0.25         # the front share of the foot's length where a toe one outline dropped is taken from the other
 GRADIENT_SIGMA_MM = 1.5
-PARALLAX_MM = 2.0      # the visual-image outline's parallax error: how deep the toe-end ridge may cut into the
+PARALLAX_MM = 2.0      # the visible-image outline's parallax error: how deep the toe-end ridge may cut into the
                        # pixels both outlines call foot
 
 
@@ -69,15 +68,16 @@ def iac_capture(name):
     """One IAC capture by name, such as 'ADM001_T0'."""
     person, time = name.split('_')
     temp = tifffile.imread(IAC / person / f'{person}_Tmap_{time}.tiff').astype(float)
-    outlines = {side: np.array(Image.open(IAC / person / f'{person}_RGB_Mask_{side}_{time}.png')) > 0 for side in 'LR'}
-    pixel_mm = iac_foot_length_cm(person) * 10 / (np.ptp(np.where(outlines['L'].any(1))[0]) + 1)
-    return consensus_capture('IAC', name, person, temp, outlines['R'], outlines['L'], pixel_mm)
+    masks = [np.array(Image.open(IAC / person / f'{person}_RGB_Mask_{side}_{time}.png')) > 0 for side in 'LR']
+    right, left = masks    # of the image: the left foot is on its right
+    pixel_mm = iac_foot_length_cm(person) * 10 / (np.ptp(np.where(right.any(1))[0]) + 1)
+    return consensus_capture('IAC', name, person, temp, left, right, pixel_mm)
 
 
 def cinvestav_capture(name):
     """One CINVESTAV capture by name, such as 'IR000062'."""
     temp = np.loadtxt(CINVESTAV / 'CSV' / f'{name}.csv', delimiter=',')
-    outlines = np.load(OUTLINES / 'visual_CINVESTAV' / f'{name}.npz')
+    outlines = np.load(OUTLINES / 'visible_CINVESTAV' / f'{name}.npz')
     return consensus_capture('CINVESTAV', name, name, temp, outlines['image_left'], outlines['image_right'], CINVESTAV_PIXEL_MM)
 
 
@@ -85,12 +85,12 @@ def dice(a, b):
     return 2 * (a & b).sum() / (a.sum() + b.sum())
 
 
-def segmenter_foot(given, other_given, segmented):
-    """The segmenter's component overlapping the given outline most, once each segmenter pixel has gone to the nearer
-    given foot."""
-    nearer = ndimage.distance_transform_edt(~given) < ndimage.distance_transform_edt(~other_given)
+def segmenter_foot(visible, other_visible, segmented):
+    """The segmenter's component overlapping the visible-image outline most, once each segmenter pixel has gone to the nearer
+    foot of the visible-image outlines."""
+    nearer = ndimage.distance_transform_edt(~visible) < ndimage.distance_transform_edt(~other_visible)
     components, _ = ndimage.label(segmented & nearer)
-    return components == np.bincount(components[given], minlength=2)[1:].argmax() + 1
+    return components == np.bincount(components[visible], minlength=2)[1:].argmax() + 1
 
 
 def toe_end(foot, pixel_mm):
@@ -160,47 +160,46 @@ def ridge_outline(temp, start, trusted, others, region, pixel_mm):
     return (bounded | (trusted_depth > PARALLAX_MM)) & region
 
 
-def foot_outline(temp, given, segmenter, others, pixel_mm):
+def foot_outline(temp, visible, segmenter, others, pixel_mm):
     """The consensus outline: the pixels both outlines call foot, its edge moved to the half level over the body and to
     the gradient ridge in the toe end, which starts from either outline within the foot's width."""
-    both = given & segmenter
+    both = visible & segmenter
     toes, within_width = toe_end(both, pixel_mm)
-    start = both | (toes & within_width & (given | segmenter))
+    start = both | (toes & within_width & (visible | segmenter))
     joined = np.where(toes, ridge_outline(temp, start, both, others, toes, pixel_mm), edge_outline(temp, start, both, others, pixel_mm))
     components, _ = ndimage.label(joined)
     sole = np.bincount(components[ndimage.distance_transform_edt(both) * pixel_mm > CORE_MM]).argmax()
     return ndimage.binary_fill_holes(components == sole)
 
 
-def toe_dice(given, segmenter, pixel_mm):
+def toe_dice(visible, segmenter, pixel_mm):
     """Dice of the two outlines within the toe end of their union."""
-    toes, _ = toe_end(given | segmenter, pixel_mm)
-    return dice(given & toes, segmenter & toes)
+    toes, _ = toe_end(visible | segmenter, pixel_mm)
+    return dice(visible & toes, segmenter & toes)
 
 
 def consensus_capture(dataset, name, person, temp, image_left, image_right, pixel_mm):
-    """feet: side -> (temperature, consensus outline), left-foot geometry; given: the dataset outlines, the same way;
-    agreement and toe_agreement: the smaller of the two feet's Dice between dataset outline and segmenter, over the foot
+    """images: foot -> temperature, in left-foot geometry; outlines: 'consensus' and 'given' -> foot -> outline, the same way;
+    agreement and toe_agreement: the smaller of the two feet's Dice between the visible-image outline and the segmenter, over the foot
     and within its toe end; kept: whether both reach their floor."""
     segmented = np.load(OUTLINES / f'thermal_{dataset}' / f'{name}.npy')
-    temps = dict(L=temp, R=temp[:, ::-1])
-    given = dict(L=image_right, R=image_left[:, ::-1])
-    segmenter = dict(L=segmenter_foot(given['L'], given['R'][:, ::-1], segmented),
-                     R=segmenter_foot(given['R'], given['L'][:, ::-1], segmented[:, ::-1]))
-    agreement = min(dice(given[side], segmenter[side]) for side in 'LR')
-    toe_agreement = min(toe_dice(given[side], segmenter[side], pixel_mm) for side in 'LR')
+    images = dict(target=temp, other=temp[:, ::-1])
+    visible = dict(target=image_right, other=image_left[:, ::-1])
+    segmenter = dict(target=segmenter_foot(visible['target'], visible['other'][:, ::-1], segmented),
+                     other=segmenter_foot(visible['other'], visible['target'][:, ::-1], segmented[:, ::-1]))
+    agreement = min(dice(visible[foot], segmenter[foot]) for foot in images)
+    toe_agreement = min(toe_dice(visible[foot], segmenter[foot], pixel_mm) for foot in images)
 
-    other_foot = dict(L=(given['R'] & segmenter['R'])[:, ::-1], R=(given['L'] & segmenter['L'])[:, ::-1])
-    outlines = {side: foot_outline(temps[side], given[side], segmenter[side], other_foot[side], pixel_mm) for side in 'LR'}
+    others = dict(target=(visible['other'] & segmenter['other'])[:, ::-1], other=(visible['target'] & segmenter['target'])[:, ::-1])
+    consensus = {foot: foot_outline(images[foot], visible[foot], segmenter[foot], others[foot], pixel_mm) for foot in images}
     return dict(dataset=dataset, name=name, person=person, pixel_mm=pixel_mm, agreement=agreement, toe_agreement=toe_agreement,
-                kept=agreement >= MIN_DICE and toe_agreement >= MIN_TOE_DICE,
-                feet={side: (temps[side], outlines[side]) for side in 'LR'}, given=given)
+                kept=agreement >= MIN_DICE and toe_agreement >= MIN_TOE_DICE, images=images, outlines=dict(consensus=consensus, given=visible))
 
 
 def captures():
-    """Every IAC and QC-passed CINVESTAV capture, in the order the lesion builds number them."""
-    for person in sorted(p.name for p in IAC.iterdir() if p.is_dir()):
-        for time in IAC_TIMES:
-            yield iac_capture(f'{person}_{time}')
-    for path in sorted((OUTLINES / 'visual_CINVESTAV').glob('*.npz')):
-        yield cinvestav_capture(path.stem)
+    """Every IAC and quality-checked CINVESTAV capture, each with its number within its dataset (foot) that a lesions build keys it by."""
+    people = sorted(folder.name for folder in IAC.iterdir() if folder.is_dir())
+    for foot, name in enumerate(f'{person}_{time}' for person in people for time in IAC_TIMES):
+        yield iac_capture(name) | dict(foot=foot)
+    for foot, path in enumerate(sorted((OUTLINES / 'visible_CINVESTAV').glob('*.npz'))):
+        yield cinvestav_capture(path.stem) | dict(foot=foot)

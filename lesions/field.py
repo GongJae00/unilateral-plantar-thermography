@@ -1,4 +1,4 @@
-"""What a virtual lesion adds to the image: a pre-ulcerative hotspot as inflamed tissue in the layered sole, seen by the
+"""What a planted lesion adds to the image: a pre-ulcerative hotspot as inflamed tissue in the layered sole, seen by the
 capture's camera and kept on the foot's tissue.
 
 lesions/hotspots.py solves the steady layered Pennes perturbation per Fourier mode for a radially symmetric source. Its
@@ -6,9 +6,8 @@ transfer depends only on |k|, so any in-plane source is a 2-D FFT times that tra
 has a physical cause:
 - shape: one to three anisotropic lobes per lesion, oriented by the zone's anatomy, with an irregular boundary from a
   smoothed random field; equivalent diameter and depth drawn per lesion (lesion_spec, configs/lesions.json);
-- kind: with configs/lesion_kinds.json laid over the configuration (lesions/build.py --kinds), a lesion is focal as
-  above, or a diffuse area, a band, separate spots or a ring (lesion_kind), since real warm areas are not all round
-  spots; without it every lesion is focal, as in the main comparison;
+- kind: every lesion of the main comparison is focal, as above; since real warm areas are not all round spots, kind_spec
+  also draws a diffuse area, a band, separate spots or a ring (configs/lesion_kinds.json);
 - inflammation as perfusion: a rise dw in the lesion volume adds the source dw rho_b c_b (T_art - T(x, y, z)), first
   order in dw, so tissue further below arterial temperature, such as a cool toe, warms more for the same inflammation.
   T below the skin follows the 1-D layered deficit profile scaled by each point's observed skin deficit T_art - T_skin;
@@ -34,7 +33,11 @@ from skimage.graph import MCP_Geometric
 
 from lesions import hotspots as H
 
-CONFIG = json.loads((Path(__file__).parents[1] / 'configs/lesions.json').read_text())
+CONFIG = json.loads(Path('configs/lesions.json').read_text())
+PARAMETERS = ['diameter_cm', 'aspect', 'orientation', 'n_lobes', 'roughness', 'rough_scale_cm', 'depth_mm', 'thick_mm', 'callus_mm',
+              'depth_class', 'callus_diameter_cm', 'field_ratio', 'field_diameter_cm']     # the draws a build's rows record
+KINDS_CONFIG = json.loads(Path('configs/lesion_kinds.json').read_text())
+KINDS = KINDS_CONFIG['kinds']
 DX_M = 0.25e-3
 N_FINE = 1024                     # 25.6 cm plane: the heel's unperfused bone layer gives long tails that a smaller periodic plane wraps
 T_ART = 37.0
@@ -42,6 +45,8 @@ OPTICS_SIGMA_PX = 0.4             # optics blur in camera pixels, beside the pix
 CALLUS = (0.21, 0.0)              # keratin: conductivity of epidermis, no perfusion
 CALLUS_EDGE_MM = 1.0              # lateral spread of the callus edge in the cooling map
 FIELD_DEPTH_MM, FIELD_THICK_MM = 1.5, 1.5   # the broad warm field sits in the dermis
+LOBE_SPREAD = 0.6                 # SD of a further lobe's offset from the first, as a share of the radius
+DEEP_M, N_DEPTHS = 0.04, 801      # the 1-D deficit profile: solved at N_DEPTHS depths down to DEEP_M, where tissue is at T_ART
 
 _k = 2 * np.pi * np.fft.fftfreq(N_FINE, DX_M)
 KX, KY = np.meshgrid(_k, _k, indexing='ij')
@@ -51,11 +56,11 @@ X_ROW, X_COL = np.meshgrid(_xs, _xs, indexing='ij')   # row = along the foot, co
 
 
 def lesion_spec(zone, rng):
-    """One lesion's parameters drawn from configs/lesions.json's laws for its zone; the draw order fixes the stream."""
+    """One focal lesion's parameters drawn from configs/lesions.json's laws for its zone; the draw order fixes the stream."""
     low, high = CONFIG['diameter_cm'][zone]
     spec = dict(diameter_cm=float(np.exp(rng.uniform(np.log(low), np.log(high)))), aspect=rng.uniform(1.0, 2.0),
                 orientation=rng.normal(0, 0.4) if zone in ('hallux', 'heel', 'toes2_5') else rng.uniform(0, np.pi),
-                n_lobes=int(rng.choice([1, 2, 3], p=[0.6, 0.3, 0.1])), lobe_spread=0.6,
+                n_lobes=int(rng.choice([1, 2, 3], p=[0.6, 0.3, 0.1])),
                 roughness=rng.uniform(0.0, 0.5), rough_scale_cm=rng.uniform(0.2, 0.6))
     dermal = rng.uniform() < 0.5
     spec['depth_mm'] = rng.uniform(1.0, 3.0) if dermal else rng.uniform(3.0, CONFIG['deep_top_mm'][zone])
@@ -69,21 +74,21 @@ def lesion_spec(zone, rng):
     spec['field_diameter_cm'] = rng.uniform(*field['diameter_cm'])
     spec['field_offset_cm'] = rng.normal(0, field['offset_sd_fraction'] * spec['field_diameter_cm'] / 2, 2)
     spec['field_ratio'] = rng.uniform(*field['surface_ratio']) if present else 0.0
-    return lesion_kind(spec, zone, np.random.default_rng(rng.integers(2 ** 63))) if 'kinds' in CONFIG else spec
+    return spec
 
 
-def lesion_kind(spec, zone, rng):
-    """The lesion as one of the kinds of configs/lesion_kinds.json, each equally likely, with the kind's own shape laws
-    in place of the focal draw's; depth, callus and the rest stay as drawn unless the kind sets them.
+def kind_spec(zone, rng):
+    """A focal lesion's draw turned into one of the kinds of configs/lesion_kinds.json, each equally likely, with the kind's
+    own shape laws in place of the focal ones; depth, callus and the rest stay as drawn unless the kind sets them.
       focal       the draw above; on a toe without a preferred direction or a warm field, since a toe is warm from edge
                   to edge, and on the hallux no wider than the toe
       diffuse     one flat-topped dermal warm area several cm across
       band        a streak, across the foot at the metatarsal heads and in any direction elsewhere
       multifocal  two or three dermal spots, each further from the first than they are wide
       ring        a dermal annulus of callus size; conduction fills its center, so the skin shows a plateau with a dip"""
-    kinds = CONFIG['kinds']
-    kind = spec['kind'] = str(rng.choice(list(kinds)))
-    law, toe = kinds[kind], zone in ('hallux', 'toes2_5')
+    spec, rng = lesion_spec(zone, rng), np.random.default_rng(rng.integers(2 ** 63))
+    kind = spec['kind'] = str(rng.choice(list(KINDS)))
+    law, toe = KINDS[kind], zone in ('hallux', 'toes2_5')
     log_uniform = lambda low, high: float(np.exp(rng.uniform(np.log(low), np.log(high))))
     if kind == 'focal':
         if toe:
@@ -112,40 +117,40 @@ def with_callus(layers, callus_mm):
     return [(*CALLUS, callus_mm / 1000), *layers] if callus_mm > 0 else list(layers)
 
 
-def deficit_profile(layers, depths_m, bottom_m=0.04, n=801):
+def deficit_profile(layers, depths_m):
     """Shape of T_art - T(z) below the skin at rest, 1 at the surface: the steady 1-D layered Pennes deficit,
-    k theta'' = w rho_b c_b theta, with theta(0) = 1 and theta(bottom) = 0 (the deep tissue at arterial temperature)."""
-    z = np.linspace(0, bottom_m, n)
+    k theta'' = w rho_b c_b theta, with theta(0) = 1 and theta(DEEP_M) = 0 (the deep tissue at arterial temperature)."""
+    z = np.linspace(0, DEEP_M, N_DEPTHS)
     tops = np.cumsum([0.0] + [t for _, _, t in layers[:-1]])
     idx = np.clip(np.searchsorted(tops, z, side='right') - 1, 0, len(layers) - 1)
     k = np.array([layers[i][0] for i in idx])
     w = np.array([layers[i][1] for i in idx])
     dz = z[1] - z[0]
     k_half = 2 * k[:-1] * k[1:] / (k[:-1] + k[1:])
-    main = np.zeros(n)
-    lower, upper = np.zeros(n - 1), np.zeros(n - 1)
+    main = np.zeros(N_DEPTHS)
+    lower, upper = np.zeros(N_DEPTHS - 1), np.zeros(N_DEPTHS - 1)
     main[1:-1] = -(k_half[:-1] + k_half[1:]) / dz ** 2 - w[1:-1] * H.RHO_C_BLOOD
     lower[:-1] = k_half[:-1] / dz ** 2
     upper[1:] = k_half[1:] / dz ** 2
     main[0] = main[-1] = 1.0
-    rhs = np.zeros(n)
+    rhs = np.zeros(N_DEPTHS)
     rhs[0] = 1.0
     theta = solve_banded((1, 1), np.vstack([np.r_[0, upper], main, np.r_[lower, 0]]), rhs)
     return np.interp(depths_m, z, theta)
 
 
-def skin_conductance(layers, bottom_m=0.04, n=801):
+def skin_conductance(layers):
     """Conductance (W/m2K) from tissue at arterial temperature to the skin surface in the 1-D layered model at rest:
     k theta'(0) of the deficit profile, the heat the surface draws per kelvin of skin deficit."""
-    dz = bottom_m / (n - 1)
-    return layers[0][0] * (1 - deficit_profile(layers, dz, bottom_m, n)) / dz
+    dz = DEEP_M / (N_DEPTHS - 1)
+    return layers[0][0] * (1 - deficit_profile(layers, dz)) / dz
 
 
-def callus_cooling(layers, callus_mm, skin_temp, h=H.H_SURFACE):
+def callus_cooling(layers, callus_mm, skin_temp):
     """Fall of the skin temperature (degC, negative) when a keratin layer of callus_mm covers skin at skin_temp, in the
     1-D steady model: T_art - T_skin = (T_art - T_air) h / (h + G), the ambient T_air recovered from the observed skin
     and G the tissue conductance; the callus adds its resistance t/k in series with 1/G."""
-    g = skin_conductance(layers)
+    h, g = H.H_SURFACE, skin_conductance(layers)
     g_callus = 1 / (1 / g + callus_mm / 1000 / CALLUS[0])
     drive = (T_ART - skin_temp) * (h + g) / h
     return -drive * (h / (h + g_callus) - h / (h + g))
@@ -153,9 +158,8 @@ def callus_cooling(layers, callus_mm, skin_temp, h=H.H_SURFACE):
 
 def lobes(spec, rng):
     """In-plane source shape on the fine plane, peak 1: for a focal lesion or a band, 1-3 anisotropic Gaussian lobes and an
-    irregular boundary; for the other kinds of lesion_kind, a flat-topped area, separate round spots, or an annulus.
-    Diameter in cm is the equivalent half-maximum diameter (a ring's, that of its ridge); orientation 0 runs along the
-    foot; the lobe spread is a fraction of the radius."""
+    irregular boundary; for the other kinds, a flat-topped area, separate round spots, or an annulus. Diameter in cm is the
+    equivalent half-maximum diameter (a ring's, that of its ridge); orientation 0 runs along the foot."""
     radius = spec['diameter_cm'] / 200
     kind = spec.get('kind', 'focal')
     if kind in ('diffuse', 'ring'):
@@ -166,7 +170,7 @@ def lobes(spec, rng):
             return np.exp(-np.log(2) * (r / radius) ** 4)          # flat top, half maximum at the radius
         return np.exp(-0.5 * ((r - radius) / (spec['ring_width_cm'] / 100 / 2.355)) ** 2)
     if kind == 'multifocal':
-        law, field = CONFIG['kinds']['multifocal'], np.zeros((N_FINE, N_FINE))
+        law, field = KINDS['multifocal'], np.zeros((N_FINE, N_FINE))
         for j in range(spec['n_lobes']):
             distance, angle = (0.0, 0.0) if j == 0 else (rng.uniform(*law['distance_radii']) * radius, rng.uniform(0, 2 * np.pi))
             a, b = X_ROW - distance * np.cos(angle), X_COL - distance * np.sin(angle)
@@ -176,7 +180,7 @@ def lobes(spec, rng):
     s_minor = radius / np.sqrt(spec['aspect']) / 1.1774
     field = np.zeros((N_FINE, N_FINE))
     for j in range(spec['n_lobes']):
-        offset = np.zeros(2) if j == 0 else rng.normal(0, spec['lobe_spread'] * radius, 2)
+        offset = np.zeros(2) if j == 0 else rng.normal(0, LOBE_SPREAD * radius, 2)
         theta = spec['orientation'] + (0 if j == 0 else rng.normal(0, 0.4))
         weight = 1.0 if j == 0 else rng.uniform(0.4, 0.9)
         a, b = X_ROW - offset[0], X_COL - offset[1]
@@ -189,14 +193,14 @@ def lobes(spec, rng):
     return field / field.max()
 
 
-def surface_rise(source2d, depth_mm, thick_mm, layers, deficit, n_slices=7):
+def surface_rise(source2d, depth_mm, thick_mm, layers, deficit):
     """Steady skin-surface rise per unit perfusion rise (K per 1/s) on the fine plane, for an in-plane source shape
     spread uniformly over a thickness about a depth. deficit is the skin deficit T_art - T_skin on the fine plane: the
     perfusion source at depth z is dw rho c theta(z) (T_art - T_skin), theta the 1-D deficit shape."""
-    depths = depth_mm / 1000 + np.linspace(-thick_mm / 2, thick_mm / 2, n_slices) / 1000
+    depths = depth_mm / 1000 + np.linspace(-thick_mm / 2, thick_mm / 2, H.N_SLICES) / 1000
     depths = np.maximum(depths, 0.3e-3)
     q_hat = np.fft.fft2(np.fft.ifftshift(source2d * deficit)) * DX_M ** 2
-    slab = thick_mm / 1000 / n_slices
+    slab = thick_mm / 1000 / H.N_SLICES
     weights = deficit_profile(layers, depths) * H.RHO_C_BLOOD
     kappa = np.maximum(K_ABS, 1e-3)               # the zero mode has no decay rate in a layer without perfusion
     total = np.zeros_like(K_ABS)
@@ -233,7 +237,7 @@ def skin_on_fine(temp, mask, center, pixel_cm):
     return ndimage.map_coordinates(filled, [fr, fc], order=1, mode='nearest'), inside
 
 
-def lesion_map(spec, temp, mask, center, layer, pixel_mm, rng):
+def lesion_map(spec, temp, mask, center, site, pixel_mm, rng):
     """(unit-peak image map of the warming inside the outline, perfusion rise of the core (1/s) giving a 1 degC peak,
     callus cooling in degC, added at every amplitude and zero without callus, fine_edge_share). The warming is the core
     plus, when field_ratio > 0, a broad dermal field whose own surface peak is field_ratio times the core's.
@@ -242,7 +246,7 @@ def lesion_map(spec, temp, mask, center, layer, pixel_mm, rng):
     share lets a robustness check drop those lesions."""
     pixel_cm = pixel_mm / 10
     callus_mm = spec['callus_mm']
-    layers = with_callus(H.SITES[layer], callus_mm)
+    layers = with_callus(H.SITES[site], callus_mm)
     skin, inside = skin_on_fine(temp, mask, center, pixel_cm)
     deficit = np.clip(T_ART - skin, 0.5, None)
 
@@ -262,7 +266,7 @@ def lesion_map(spec, temp, mask, center, layer, pixel_mm, rng):
     if callus_mm > 0:
         radius = max(spec['callus_diameter_cm'], spec['diameter_cm']) / 200
         disc = ndimage.gaussian_filter((np.hypot(X_ROW, X_COL) <= radius).astype(float), CALLUS_EDGE_MM / 1000 / DX_M)
-        cooling_fine = camera(disc * callus_cooling(H.SITES[layer], callus_mm, skin) * inside, pixel_mm)
+        cooling_fine = camera(disc * callus_cooling(H.SITES[site], callus_mm, skin) * inside, pixel_mm)
         cooling = to_image(cooling_fine, center, mask.shape, pixel_cm) * mask
     return grid / peak, 1.0 / peak, cooling, fine_edge_share
 
@@ -298,13 +302,14 @@ def along_tissue(field, valid, center, detour):
     return np.where(valid & (straight > 0), field * at(r + detour) / np.where(straight > 0, straight, 1.0), 0.0)
 
 
-def lesion_field(spec, temp, mask, valid, center, layer, pixel_mm, rng):
-    """One lesion on one foot, kept on its tissue: (warming with peak 1 on the foot, dw_per_degc, cooling, valid_share,
-    fine_edge_share). valid: the foot pixels heat may occupy. The kept warming is rescaled to peak 1, so the amplitude
-    stays the peak surface rise on the foot; valid_share is the share of the warming's mass inside the outline that was
-    kept."""
-    h, dw_per_degc, cooling, fine_edge_share = lesion_map(spec, temp, mask, center, layer, pixel_mm, rng)
-    detour = tissue_detour(valid, center)
-    kept = along_tissue(h, valid, center, detour)
-    return (kept / kept.max(), dw_per_degc / kept.max(), along_tissue(cooling, valid, center, detour),
-            kept.sum() / h.sum(), fine_edge_share)
+def lesion_field(spec, temp, mask, tissue, center, site, pixel_mm, rng):
+    """One lesion on one foot, kept on its tissue: (warming with peak 1 on the foot, cooling in degC, its measures). tissue:
+    the foot pixels heat may occupy; site: the sole's layers, lesions.hotspots.SITES. The kept warming is rescaled to peak
+    1, so the amplitude stays the peak surface rise on the foot. The measures are dw_per_degc, the perfusion rise of the
+    core that gives a 1 degC peak; valid_share, the share of the warming's mass inside the outline that was kept; and
+    fine_edge_share."""
+    h, dw_per_degc, cooling, fine_edge_share = lesion_map(spec, temp, mask, center, site, pixel_mm, rng)
+    detour = tissue_detour(tissue, center)
+    kept = along_tissue(h, tissue, center, detour)
+    measures = dict(dw_per_degc=dw_per_degc / kept.max(), valid_share=kept.sum() / h.sum(), fine_edge_share=fine_edge_share)
+    return kept / kept.max(), along_tissue(cooling, tissue, center, detour), measures

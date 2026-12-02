@@ -8,18 +8,17 @@ import pytest
 from scipy import ndimage
 
 import layer.cells as L
-from data.inaoe import INAOE_FEET
 from layer.atlas import ATLAS_OUTLINE, inaoe_outlines, mean_sole_outline
 
 
-def test_atlas_outline_is_the_mean_inaoe_sole(reported):
+def test_atlas_outline_is_the_mean_inaoe_sole(inaoe_thermograms):
     assert np.array_equal(mean_sole_outline(inaoe_outlines()), np.load(ATLAS_OUTLINE))
 
 
 @pytest.mark.parametrize('subject', ['DM004_M', 'DM076_M', 'CG038_M'])        # DM076_M, CG038_M: the trim removes pixels on both feet
-def test_pairs_equal_the_reported_cells(subject, reported):
+def test_pairs_equal_the_reported_cells(subject, reported, inaoe_thermograms):
     stored, cell_cm = L.inaoe_pairs()
-    for pair in L.person_pairs(next(INAOE_FEET.glob(f'*/{subject}'))):
+    for pair in L.person_pairs(subject):
         row = np.where((stored['subject'] == subject) & (stored['side'] == pair['side']))[0][0]
         for key in ('temp', 'mask', 'angio', 'ref_temp', 'ref_mask'):
             assert np.array_equal(np.asarray(pair[key], stored[key].dtype), stored[key][row]), (pair['side'], key)

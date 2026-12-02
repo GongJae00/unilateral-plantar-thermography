@@ -1,11 +1,8 @@
-"""What each reference predicts of a lesion-free foot. On INAOE's lesion-free subjects with diabetes, a foot's
-deviation from its own mean temperature on the layer's cells is predicted by the mirrored other foot's deviation (the
-two-foot reference), by the per-cell mean deviation of the other subjects' feet (the one-foot reference, leave one
-subject out, on the cells at least POPULATION_MIN_FEET other feet cover), or by nothing (a flat foot). Per foot, on the
-cells the foot, its other foot and the population cover: the residual's root mean square and its largest warm residual,
-overall and by band of rows (BANDS), the share of cells where the two feet's deviations differ by the literal rule's
-2.2 degC (each foot centered on its own mean, so the whole-foot offset the literal rule also reads is removed), and the
-median and quartiles of each across feet.
+"""What each reference predicts of a lesion-free foot. On INAOE's lesion-free people with diabetes, a foot's deviation from
+its own mean temperature on the layer's cells is predicted by the mirrored other foot's deviation, by the per-cell mean
+deviation of the other people's feet (on the cells at least POPULATION_MIN_FEET of them cover), or by nothing. Per foot,
+on the cells the foot, its other foot and the population cover, each leaves a residual, whose root mean square is given as
+its median over the feet, in degC.
 
 Writes results/references.json:
     uv run python -m comparison.references
@@ -17,12 +14,9 @@ import numpy as np
 
 from alarm.net import POPULATION_MIN_FEET
 from data.inaoe import REPORTED
-from detectors.rules import RULE_DEGC
-from layer.cells import TOE_ROWS
 from lesions.build import stored_cells, stored_reads
 
 RESULTS = Path('results/references.json')
-BANDS = {band: slice(i * TOE_ROWS, (i + 1) * TOE_ROWS) for i, band in enumerate(['toes', 'forefoot', 'midfoot', 'heel'])}   # quarters of the 128 rows
 
 
 def deviation(temperature, mask):
@@ -30,54 +24,28 @@ def deviation(temperature, mask):
     return np.where(mask, temperature - temperature[mask].mean(), np.nan)
 
 
-def lesion_free_deviations(directory):
-    """Each INAOE lesion-free foot's deviation and its other foot's, with the cells both cover, and the foot's person."""
+def residuals(directory):
+    """{reference: the root mean square of its residual on each lesion-free foot}."""
     reads = stored_reads(directory)
-    feet = []
-    for row in reads[(reads.dataset == 'INAOE') & (reads.read == 'free')].itertuples():
-        cache = stored_cells(directory, row.foot)
-        mask, other = cache['mask'][row.cache_row], cache['ref'][row.cache_row]
-        other_mask = cache['ref_mask'][other]
-        feet.append(dict(person=row.unit, own=deviation(cache['temp'][row.cache_row], mask),
-                         other=deviation(cache['ref_temp'][other], other_mask), both=mask & other_mask))
-    return feet
+    free = reads[(reads.dataset == 'INAOE') & (reads.read == 'free')]
+    cells = [stored_cells(directory, foot) for foot in free.foot]
+    own = np.stack([deviation(c['temp'][row], c['mask'][row]) for c, row in zip(cells, free.cache_row)])
+    other = np.stack([deviation(c['ref_temp'][0], c['ref_mask'][0]) for c in cells])
 
-
-def residuals(feet):
-    """One row per foot: the residual of each reference, and the cells the three can be compared on."""
-    own = np.stack([foot['own'] for foot in feet])
-    persons = np.array([foot['person'] for foot in feet])
-    rows = []
-    for foot in feet:
-        rest = own[persons != foot['person']]
-        covered = (~np.isnan(rest)).sum(0) >= POPULATION_MIN_FEET
-        population = np.nanmean(np.where(covered, rest, np.nan), 0)
-        cells = foot['both'] & covered
-        row = dict(person=foot['person'])
-        for reference, residual in {'no reference': foot['own'], 'other foot': foot['own'] - foot['other'],
-                                    'population': foot['own'] - population}.items():
-            row[f'{reference} rms'] = float(np.sqrt(np.mean(residual[cells] ** 2)))
-            row[f'{reference} largest warm residual'] = float(residual[cells].max())
-            for band, band_rows in BANDS.items():
-                band_cells = np.zeros_like(cells)
-                band_cells[band_rows] = cells[band_rows]
-                row[f'{reference} rms {band}'] = float(np.sqrt(np.mean(residual[band_cells] ** 2))) if band_cells.any() else np.nan
-        apart = np.abs(foot['own'] - foot['other'])[cells] >= RULE_DEGC
-        row[f'deviations differ from the other foot by {RULE_DEGC} degC, share of cells'] = float(np.mean(apart))
-        rows.append(row)
-    return rows
+    out = {'population': [], 'no reference': [], 'other foot': []}
+    for foot, person in enumerate(free.unit):
+        others = own[(free.unit != person).to_numpy()]
+        covered = (~np.isnan(others)).sum(0) >= POPULATION_MIN_FEET
+        population = np.nanmean(np.where(covered, others, np.nan), 0)
+        compared = covered & ~np.isnan(own[foot]) & ~np.isnan(other[foot])
+        for reference, residual in {'population': own[foot] - population, 'no reference': own[foot], 'other foot': own[foot] - other[foot]}.items():
+            out[reference].append(np.sqrt(np.mean(residual[compared] ** 2)))
+    return out
 
 
 def reference_residuals(directory):
-    rows = residuals(lesion_free_deviations(directory))
-    summary = {}
-    for key in rows[0]:
-        if key != 'person':
-            values = np.array([row[key] for row in rows])
-            summary[key] = dict(median=float(np.nanmedian(values)), q1=float(np.nanpercentile(values, 25)), q3=float(np.nanpercentile(values, 75)))
-    summary['feet where the other foot predicts better than the population'] = float(np.mean([row['other foot rms'] < row['population rms'] for row in rows]))
-    summary['feet'] = len(rows)
-    return summary
+    residual = residuals(directory)
+    return dict(feet=len(residual['population']), median_rms={reference: float(np.median(rms)) for reference, rms in residual.items()})
 
 
 if __name__ == '__main__':

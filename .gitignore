@@ -6,6 +6,6 @@ __pycache__/
 proposal/
 paper/
 .build/
-runs/
+runs
 figures/*.pdf
 figures/table*.tex

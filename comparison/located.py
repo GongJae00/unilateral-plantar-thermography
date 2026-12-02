@@ -3,17 +3,17 @@ the model with both feet against the strongest two-foot rule, and the model with
 
   by_rise        each detector's located share and both leads at every peak rise, over all lesions, by region of the sole
                  and weighted by where ulcers arise
-  by_share       both leads at LOW_SHARES and at SHARE. Below SHARE the rules are those set at the share, since a literal
-                 rule keeps 2.2 degC and so alarms on more people
-  matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at SHARE
+  by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
+                 keeps 2.2 degC and so alarms on more people
+  matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at
+                 ALARM_RATE
   credit_radius  both leads with the peak credited within each of RADII_CM of the lesion's center. The span holds 2 cm at
                  any pixel size INAOE's thermograms can have, which its release does not state
   on_the_foot    both leads when an alarm anywhere on the lesion's foot counts
-  symmetric      both leads without the ASYMMETRIC_SHARE of people whose feet differ most at the six sites on their
+  symmetric      both leads without the ASYMMETRIC_TENTH of people whose feet differ most at the six sites on their
                  lesion-free thermogram, who may hold an unrecorded inflammation: neither their reading nor the lesions
                  planted into their feet
-  second_foot    the model with both feet minus the model with one at SECOND_FOOT_SHARES, each reading at its own toe
-                 share and both at each of MATCHED_TOE_SHARES
+  second_foot    the model with both feet minus the model with one
   one_foot_against_two_foot_rules   the model with one foot against the strongest rule that reads both
   by_kind        both leads on each lesion kind, and on the diffuse kind by diameter
   margins        each detector's reading as its margin over its threshold in lesion-free interquartile ranges (IQR):
@@ -24,7 +24,7 @@ the model with both feet against the strongest two-foot rule, and the model with
   reading_region the median share of a lesion-free foot's cells that a detector reads
   model_alone    the share of lesions that the model locates in both readings and neither rule of MARGIN_DETECTORS does
   one_foot_alarm_per_foot   the share of lesion-free feet the model with one foot alarms on at its thresholds, which hold
-                 its alarm on either foot of a person at SHARE
+                 its alarm on either foot of a person at ALARM_RATE
 
 Writes results/located.json:
     uv run python -m comparison.located
@@ -37,23 +37,21 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from comparison import criteria as C
-from data.inaoe import ANGIOSOMES, INAOE_FEET, REPORTED, angiosome_means
-from detectors.rules import TOLERANCE_CM, tolerant_difference
+from data.inaoe import ANGIOSOMES, REPORTED, angiosome_means
+from detectors.rules import mean_offset, tolerant_map
 from layer.cells import reading_region
 from lesions.build import stored_cells
-from lesions.placement import TOE_ZONES
+from lesions.placement import LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES
 
 RESULTS = Path('results/located.json')
-RULES_AT_A_SHARE = {reading: [rule for rule in rules if rule not in C.LITERAL_RULES] for reading, rules in C.RULES.items()}
-LOW_SHARES = [0.05, 0.10, 0.20]
+RULES_AT_A_RATE = {reading: [rule for rule in rules if rule not in C.LITERAL_RULES] for reading, rules in C.RULES.items()}
+LOW_RATES = [0.05, 0.10, 0.20]
 RADII_CM = [1.0, 2.0, 3.0]
-ASYMMETRIC_SHARE = 0.1
-SECOND_FOOT_SHARES, MATCHED_TOE_SHARES = [0.10, C.SHARE], [0.12, 0.20]
+ASYMMETRIC_TENTH = 0.1
 DIAMETER_BINS_CM = ((1.5, 4), (4, 6), (6, 8))
 MARGIN_DETECTORS = ['tolerant', 'two_foot', 'one_hottest', 'one_foot']   # each reading's best rule and the model
 QUANTILES = [5, 25, 50, 75, 95]
-SPLIT_TERMS = ['reading', 'rise', 'plain', 'tolerance', 'offset', 'largest_lift']
-REGIONS = dict(toes=list(TOE_ZONES), heads=['MTH1', 'MTH2', 'MTH3_4', 'MTH5'], midfoot=['midfoot_central', 'midfoot_lateral'], heel=['heel'])
+REGIONS = dict(toes=list(TOE_ZONES), heads=list(LINE_ZONES), midfoot=list(MIDFOOT_ZONES), heel=['heel'])
 # Incident plantar ulcers by site, Ledoux et al. 2013 (J Diabetes Complications 27:621, Table 2; 47 ulcers): hallux 19,
 # lesser toes 5, first head 3, second to fourth heads 5, fifth head 4, lateral midfoot 1, medial midfoot 0, heel 10.
 # The five on the second to fourth heads are split between the MTH2 and MTH3_4 zones by head count, 1:2.
@@ -75,10 +73,6 @@ def zone_groups(lesions):
     return C.everyone(lesions) | regions(lesions) | {'ulcer sites': ulcer_weights(lesions)}
 
 
-def toe_groups(lesions):
-    return C.everyone(lesions) | {'toes': regions(lesions)['toes']}
-
-
 def by_rise(table, free):
     out = {}
     for rise in sorted(table.amplitude[table.read == 'lesion'].unique()):
@@ -88,45 +82,33 @@ def by_rise(table, free):
     return out
 
 
-def by_share(free, lesions):
-    return {f'{share:g}': C.leads(free, lesions, zone_groups(lesions), RULES_AT_A_SHARE if share < C.SHARE else C.RULES, share=share)
-            for share in [*LOW_SHARES, C.SHARE]}
+def by_alarm_rate(free, lesions):
+    return {f'{rate:g}': C.leads(free, lesions, C.everyone(lesions), RULES_AT_A_RATE if rate < C.ALARM_RATE else C.RULES, rate=rate)
+            for rate in [*LOW_RATES, C.ALARM_RATE]}
 
 
 def matching_rate(free, lesions, weights, model, rules):
     """The smallest alarm rate, in steps of one lesion-free person, at which the model locates as many lesions as the best
-    of `rules` does at SHARE, each lesion counted by its weight."""
-    most = lambda share, detectors: max((found * weights).sum() for found in C.located_by(free, lesions, detectors, share).values())
-    best = most(C.SHARE, rules)
-    return next(k / len(free) for k in range(1, len(free) + 1) if most(k / len(free), [model]) >= best)
+    of `rules` does at ALARM_RATE, each lesion counted by its weight."""
+    most = lambda detectors, rate: max((found * weights).sum() for found in C.located_by(free, lesions, detectors, rate).values())
+    best = most(rules, C.ALARM_RATE)
+    return next(k / len(free) for k in range(1, len(free) + 1) if most([model], k / len(free)) >= best)
 
 
 def matched_rate(free, lesions):
-    """matching_rate of each reading with the interval of comparison.criteria's resampling of people."""
-    persons = free.person.unique()
-    free_rows = {p: np.where(free.person.to_numpy() == p)[0] for p in persons}
+    """matching_rate of each reading with its interval over people."""
     out = {}
     for reading, rules in C.RULES.items():
-        rng = np.random.default_rng(C.SEED)
-        rates = []
-        for _ in range(C.DRAWS):
-            drawn = rng.choice(persons, len(persons))
-            weights = lesions.person.map(pd.Series(drawn).value_counts()).fillna(0).to_numpy()
-            rates.append(matching_rate(free.iloc[np.concatenate([free_rows[p] for p in drawn])], lesions, weights, reading, rules))
+        rates = [matching_rate(units, lesions, weights, reading, rules) for units, weights in C.resamples(free, lesions)]
         out[reading] = dict(rate=matching_rate(free, lesions, np.ones(len(lesions)), reading, rules),
-                          low=np.percentile(rates, 2.5), high=np.percentile(rates, 97.5))
+                            low=np.percentile(rates, 2.5), high=np.percentile(rates, 97.5))
     return out
 
 
 def symmetric(free, lesions):
-    asymmetric = free.nlargest(round(ASYMMETRIC_SHARE * len(free)), 'six_site').person
+    asymmetric = free.nlargest(round(ASYMMETRIC_TENTH * len(free)), 'six_site').person
     free, lesions = (reads[~reads.person.isin(asymmetric)].reset_index(drop=True) for reads in (free, lesions))
     return dict(people=len(free)) | C.leads(free, lesions, C.everyone(lesions))
-
-
-def second_foot(free, lesions):
-    return {f'{share:g}': {'own' if toes is None else f'{toes:g}': C.comparison(free, lesions, toe_groups(lesions), 'two_foot', ['one_foot'], share, toes)
-                           for toes in [None, *MATCHED_TOE_SHARES]} for share in SECOND_FOOT_SHARES}
 
 
 def by_kind(free, lesions):
@@ -157,7 +139,7 @@ def margins(free, lesions):
     by_region = regions(lesions)
     out = {}
     for name in MARGIN_DETECTORS:
-        thresholds = C.detector_thresholds(free, C.SHARE, name)
+        thresholds = C.detector_thresholds(free, name)
         iqr = lesion_free_iqr(free, thresholds)
         free_margin, lesion_margin = margin(free, thresholds, iqr), margin(lesions, thresholds, iqr)
         out[name] = dict(thresholds=thresholds, lesion_free_iqr=iqr,
@@ -175,10 +157,10 @@ def margins(free, lesions):
 def territory(free):
     """The margin is the larger of a detector's outputs less its threshold, in degC, so its rank is the detector's largest
     reading's where it has one output."""
-    means = angiosome_means(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc[free.person.str[:5]]     # the sheet's ids lack the sex suffix
+    means = angiosome_means().loc[free.person.str[:5]]     # the sheet's ids lack the sex suffix
     contrast = {side: means[side][ANGIOSOMES].sub(means[side].foot, axis=0) for side in 'RL'}
     difference = (contrast['R'] - contrast['L']).abs().max(axis=1).to_numpy()
-    margins = {name: np.max([free[c].to_numpy() - t for c, t in C.detector_thresholds(free, C.SHARE, name).items()], axis=0) for name in MARGIN_DETECTORS}
+    margins = {name: np.max([free[c].to_numpy() - t for c, t in C.detector_thresholds(free, name).items()], axis=0) for name in MARGIN_DETECTORS}
     correlation = lambda name, i: spearmanr(margins[name][i], difference[i])[0]
 
     rng = np.random.default_rng(C.SEED)
@@ -192,36 +174,25 @@ def territory(free):
     return out
 
 
-def tolerant_map(temp, mask, ref_temp, ref_mask, cm):
-    """The tolerant rule's map over the reading region (-inf elsewhere) and the offset it removes (detectors.rules.readouts)."""
-    overlap = mask & ref_mask
-    offset = temp[overlap].mean() - ref_temp[overlap].mean()
-    return np.where(reading_region(overlap), tolerant_difference(temp, ref_temp, ref_mask, TOLERANCE_CM, *cm) - offset, -np.inf), offset
-
-
 def tolerant_split(directory, table, lesions):
     """The tolerant rule's reading of each lesion at the cell c where its map peaks inside the lesion's zone, split
     exactly into
         reading = rise + plain + tolerance - offset,
     rise the planted minus the lesion-free target temperature at c, plain the lesion-free target minus the other foot
-    at c, tolerance the other foot at c minus its warmest cell within TOLERANCE_CM (<= 0), offset the pair's mean
-    target-minus-other difference over their overlap. Beside them: without_lesion, the largest tolerant reading inside
-    the zone on the lesion-free read, largest_lift, the largest rise inside the zone, and peak_difference, the target minus
-    the other foot at the cell of the largest rise that both feet cover: what one site of the clinical rule would read
-    there. A zone with no cell of the reading region reads -inf, and its rise, plain and tolerance are undefined (NaN)."""
+    at c, tolerance the other foot at c minus its maximum within TOLERANCE_CM (<= 0), offset the pair's mean
+    target-minus-other difference over the cells both cover. Beside them: largest_lift, the largest rise inside the zone, and
+    peak_difference, the target minus the other foot at the cell of the largest rise that both feet cover: what one site of
+    the clinical rule would read there. A zone with no cell of the reading region reads -inf, and its rise, plain and
+    tolerance are undefined (NaN)."""
     free_row = table[(table.dataset == 'INAOE') & (table.read == 'free')].groupby('foot').cache_row.first()
     terms = []
     for foot, part in lesions.groupby('foot'):
-        cache = stored_cells(directory, foot)
-        f = free_row[foot]
-        free_temp = cache['temp'][f]
-        free_tolerant, _ = tolerant_map(free_temp, cache['mask'][f], cache['ref_temp'][cache['ref'][f]], cache['ref_mask'][cache['ref'][f]], cache['cm'][f])
-        for _, lesion in part.iterrows():
-            r = int(lesion.cache_row)
-            temp, mask, zone, cm = cache['temp'][r], cache['mask'][r], cache['zone'][r], cache['cm'][r]
-            ref_temp, ref_mask = cache['ref_temp'][cache['ref'][r]], cache['ref_mask'][cache['ref'][r]]   # the lesion-free read's reference
-
-            tolerant, offset = tolerant_map(temp, mask, ref_temp, ref_mask, cm)
+        cells = stored_cells(directory, foot)
+        free_temp, ref_temp, ref_mask = cells['temp'][free_row[foot]], cells['ref_temp'][0], cells['ref_mask'][0]
+        for row in part.cache_row:
+            temp, mask, zone, cm = (cells[name][row] for name in ('temp', 'mask', 'zone', 'cm'))
+            offset = mean_offset(temp, mask, ref_temp, ref_mask)
+            tolerant = np.where(reading_region(mask & ref_mask), tolerant_map(temp, mask, ref_temp, ref_mask, cm), -np.inf)
             c = np.unravel_index(np.where(zone, tolerant, -np.inf).argmax(), zone.shape)
             at_c = dict(rise=temp[c] - free_temp[c], plain=free_temp[c] - ref_temp[c], tolerance=tolerant[c] + offset - temp[c] + ref_temp[c])
             if not np.isfinite(tolerant[c]):   # no cell of the zone is in the reading region, so no cell sets the reading
@@ -229,21 +200,17 @@ def tolerant_split(directory, table, lesions):
 
             both = np.where(zone & mask & ref_mask, temp - free_temp, -np.inf)
             peak = np.unravel_index(both.argmax(), both.shape)
-            terms.append(dict(foot=foot, zone=lesion.zone, reading=tolerant[c], **at_c, offset=offset,
-                              without_lesion=free_tolerant[zone].max(initial=-np.inf), largest_lift=(temp - free_temp)[zone].max(),
+            terms.append(dict(reading=tolerant[c], **at_c, offset=offset, largest_lift=(temp - free_temp)[zone].max(),
                               peak_difference=temp[peak] - ref_temp[peak]))
     return pd.DataFrame(terms)
 
 
 def tolerant_terms(terms):
-    """Medians by region, each term over the lesions where it is defined; and means over the lesions whose zone has a
-    reading, where the split adds up:
+    """Medians of the terms, each over the lesions where it is defined, and means over the lesions whose zone has a reading,
+    where the split adds up:
     peak rise - reading = (peak rise - largest_lift) + (largest_lift - rise) - (plain - offset) - tolerance."""
     read = terms[np.isfinite(terms.reading)]
-    return dict(lesions=len(terms), read=len(read),
-                medians={g: terms[m][[*SPLIT_TERMS, 'without_lesion', 'peak_difference']].median().to_dict()
-                         for g, m in (C.everyone(terms) | regions(terms)).items()},
-                means=read[SPLIT_TERMS].mean().to_dict())
+    return dict(lesions=len(terms), read=len(read), medians=terms.median().to_dict(), means=read.mean().to_dict())
 
 
 def region_share(table, directory):
@@ -253,29 +220,30 @@ def region_share(table, directory):
     return np.median([reading_region(mask).sum() / mask.sum() for mask in masks])
 
 
-def model_alone(free, lesions):
-    found = C.located_by(free, lesions, MARGIN_DETECTORS)
-    return (found['two_foot'] & found['one_foot'] & ~found['tolerant'] & ~found['one_hottest']).mean()
+def model_alone(found):
+    """Whether the model locates each lesion in both readings and neither rule of MARGIN_DETECTORS does."""
+    tolerant, two_foot, one_hottest, one_foot = (found[name] for name in MARGIN_DETECTORS)
+    return two_foot & one_foot & ~tolerant & ~one_hottest
 
 
-def alarm_per_foot(table, free, reading):
+def one_foot_alarm_per_foot(table, free):
     feet = table[(table.dataset == 'INAOE') & (table.read == 'free')]
-    return C.fires(feet, C.detector_thresholds(free, C.SHARE, reading)).mean()
+    return C.fires(feet, C.detector_thresholds(free, 'one_foot')).mean()
 
 
 def located_readouts(directory, kinds_directory):
     focal, kinds = C.tables(directory), C.tables(kinds_directory)
     free, lesions = C.free_units(focal, 'INAOE'), C.lesion_reads(focal)
-    return C.plain(dict(by_rise=by_rise(focal, free), by_share=by_share(free, lesions), matched_rate=matched_rate(free, lesions),
-                        credit_radius={f'{cm:g} cm': C.leads(free, lesions, toe_groups(lesions), radius_cm=cm) for cm in RADII_CM},
+    return C.plain(dict(by_rise=by_rise(focal, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
+                        credit_radius={f'{cm:g} cm': C.leads(free, lesions, C.everyone(lesions), radius_cm=cm) for cm in RADII_CM},
                         on_the_foot=C.leads(free, lesions, C.everyone(lesions), radius_cm=np.inf),
-                        symmetric=symmetric(free, lesions), second_foot=second_foot(free, lesions),
+                        symmetric=symmetric(free, lesions), second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
                         one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot']),
                         by_kind=by_kind(C.free_units(kinds, 'INAOE'), C.lesion_reads(kinds)),
                         margins=margins(free, lesions), territory=territory(free),
                         tolerant_terms=tolerant_terms(tolerant_split(directory, focal, lesions)),
-                        reading_region=region_share(focal, directory), model_alone=model_alone(free, lesions),
-                        one_foot_alarm_per_foot=alarm_per_foot(focal, free, 'one_foot')))
+                        reading_region=region_share(focal, directory), model_alone=model_alone(C.located_by(free, lesions, MARGIN_DETECTORS)).mean(),
+                        one_foot_alarm_per_foot=one_foot_alarm_per_foot(focal, free)))
 
 
 if __name__ == '__main__':

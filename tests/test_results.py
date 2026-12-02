@@ -1,5 +1,5 @@
-"""Every record in results/ equals its module on the reported run. A record was written by the same computation, so its
-floats are compared at 1e-9 (NaN where a band of rows holds no foot)."""
+"""Every record in results/ equals its module on the reported run, its floats to 1e-9, except internals.json, which takes its
+module 18 minutes and is checked in tests/test_internals.py against located.json."""
 import json
 from pathlib import Path
 
@@ -15,7 +15,7 @@ RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
            'located': lambda: located.located_readouts(LESIONS, KINDS),
            'cameras': lambda: cameras.camera_readouts(C.tables(LESIONS)),
            'references': lambda: references.reference_residuals(LESIONS),
-           'extent': lambda: C.plain(extent.extent_readouts(LESIONS)),
+           'extent': lambda: extent.extent_readouts(LESIONS),
            'conditions': lambda: conditions.condition_readouts(LESIONS, REPORTED / 'conditions'),
            'mechanisms': lambda: mechanisms.mechanism_readouts(REPORTED / 'mechanisms'),
            'rivals': lambda: rivals.rival_readouts(LESIONS, REPORTED / 'scores', REPORTED / 'second_generator')}
@@ -30,13 +30,9 @@ def values(record, prefix=()):
 
 
 @pytest.mark.parametrize('name', RECORDS)
-def test_record_is_its_module_on_the_reported_run(name, reported):
+def test_record_is_its_module_on_the_reported_run(name, reported, inaoe_thermograms):
     computed = values(json.loads(json.dumps(RECORDS[name]())))
     stored = values(json.loads(Path(f'results/{name}.json').read_text()))
     assert computed.keys() == stored.keys()
     for path, value in stored.items():
-        assert computed[path] == (pytest.approx(value, abs=1e-9, nan_ok=True) if isinstance(value, float) else value), path
-
-
-def test_configured_alarm_rate_is_the_computed_one():
-    assert C.SHARE == round(json.loads(alarm_rate.RESULTS.read_text())['alarm_rate'], 4)
+        assert computed[path] == (pytest.approx(value, abs=1e-9) if isinstance(value, float) else value), path

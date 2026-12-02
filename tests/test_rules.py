@@ -5,36 +5,27 @@ import pandas as pd
 import pytest
 
 from data.external import cinvestav_capture, iac_capture
-from data.inaoe import GRID
 from detectors import rules as R
+from layer.atlas import GRID
 from layer.cells import person_folds
 from lesions.build import stored_reads
 from lesions.placement import peak_distance
 
 FEET = {('INAOE', 'DM004_M'): [96, 97], ('INAOE', 'DM076_M'): [240, 241], ('IAC', 'ADM001_T0'): [0], ('CINVESTAV', 'IR000062'): [44]}
 CAPTURE = dict(IAC=iac_capture, CINVESTAV=cinvestav_capture)
-KEY = ['dataset', 'foot', 'cache_row']
 pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')     # statistics over cells no foot covers
 
 
 @pytest.mark.parametrize('dataset, name', FEET)
-def test_statistics_equal_the_reported_table(dataset, name, reported):
+def test_statistics_equal_the_reported_table(dataset, name, reported, inaoe_thermograms, other_cameras, assert_reported_scores):
     reads = stored_reads(reported / 'lesions').query('dataset == @dataset and name == @name')
     atlases, folds = R.lesion_free_atlases(), person_folds()
-    mine = []
-    for foot in FEET[dataset, name]:
-        part = reads[reads.foot == foot]
-        if dataset == 'INAOE':
-            sites, atlas = R.inaoe_sites(name, part.side.iloc[0]), atlases[folds[foot]]
-        else:
-            sites, atlas = R.capture_sites(CAPTURE[dataset](name)), atlases['all']
-        cache = np.load(reported / 'lesions/cache' / f'{dataset}_{foot:03d}.npz')
-        mine.append(R.foot_statistics(cache, dict(zip(part.cache_row, zip(part.outline, part.target))), sites, atlas).assign(dataset=dataset, foot=foot))
-    mine = pd.concat(mine).set_index(KEY)
-    stored = pd.read_csv(reported / 'lesions/rules.csv').set_index(KEY).loc[mine.index]
-    assert len(mine) == len(reads) and set(reads.read) == {'free', 'lesion'}
-    for column in [*R.STATISTICS, *R.FOOT_COLUMNS]:
-        np.testing.assert_allclose(mine[column].to_numpy(float), stored[column].to_numpy(float), rtol=0, atol=5e-6, equal_nan=True, err_msg=column)     # the table's float32 text
+    if dataset == 'INAOE':
+        mine = pd.concat([R.inaoe_statistics(reported / 'lesions', reads[reads.foot == foot], atlases[folds[foot]]) for foot in FEET[dataset, name]])
+    else:
+        mine = R.capture_statistics(reported / 'lesions', reads, atlases['all'], CAPTURE[dataset](name))
+    assert len(mine) == len(reads)
+    assert_reported_scores(mine, 'lesions/rules.csv', atol=5e-6)     # the table's float32 text
 
 
 def test_peak_distance(planted_foot):

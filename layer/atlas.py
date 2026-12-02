@@ -15,12 +15,13 @@ import numpy as np
 from scipy import ndimage, optimize
 from skimage.measure import find_contours
 
-from data.inaoe import GRID, INAOE_FEET, load_foot
+from data.inaoe import load_foot, subjects
 
+GRID = (128, 48)    # the cells: rows along the foot from the toes, columns across it from the medial edge
 ATLAS_OUTLINE = Path('layer/atlas_outline.npy')
 TRUNCATE_MM = 6.0   # a chamfer distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
-# px of empty margin around the outline for the fit: off-image atlas points read the nearest border pixel, and on an
-# image cropped to the foot (INAOE) a scale-up that pushed the atlas past the border found near-zero distances
+# Empty margin (px) around the outline for the fit. An atlas point beyond the image reads the nearest border pixel, which on
+# an image cropped to the foot is an outline pixel, so without the margin an atlas larger than the image would cost nothing.
 FIT_PAD = 64
 
 
@@ -84,10 +85,15 @@ def cell_points(outline, fit_pixel_mm):
     return origin + np.stack([u.ravel(), v.ravel()], 1) @ basis, basis
 
 
+def cells_origin(cells):
+    """The image point at which atlas coordinates (0, 0) land: the outer corner of the first of a foot's cell_points."""
+    points, basis = cells
+    return points[0] - np.array([0.5 / GRID[0], 0.5 / GRID[1]]) @ basis
+
+
 def inaoe_outlines():
     """INAOE's given outlines (temperature above zero), both feet of every subject, the right foot mirrored."""
-    subjects = sorted(p for p in INAOE_FEET.glob('*/*') if p.is_dir())
-    return [load_foot(subject, subject.name, side)[0] > 0 for subject in subjects for side in 'LR']
+    return [load_foot(subject, side)[0] > 0 for subject in subjects() for side in 'LR']
 
 
 if __name__ == '__main__':

@@ -1,15 +1,14 @@
 """The operating point and the credit of comparison/criteria.py on planted reads, and the units of the reported tables."""
 import numpy as np
 import pandas as pd
-import pytest
 
 from alarm.thresholds import split_thresholds, threshold
 from comparison import criteria as C
-from data.inaoe import GRID
 from detectors import rules as R
+from layer.atlas import GRID
 
 
-def test_threshold_leaves_the_share_at_or_above_it():
+def test_threshold_leaves_the_rate_at_or_above_it():
     values = np.arange(100.0)
     assert (values >= threshold(values, 0.32)).sum() == 32 and (values >= threshold(values, 0)).sum() == 0
 
@@ -19,7 +18,7 @@ def test_split_thresholds_with_fewer_toes_than_the_toe_count():
     toes alarms on the toe output and the body output fills the rest of the budget."""
     toe = np.array([-np.inf] * 8 + [1.0, 2.0])
     body = np.arange(10.0)
-    t, b = split_thresholds(toe, body, 0.5, 0.4, 0.5)     # budget 5 units, toe count 4 against 2 units with toes
+    t, b = split_thresholds(toe, body, 0.5, 0.8)     # budget 5 units, toe count 4 against 2 units with toes
     assert t == 1.0 and b == 5.0 and ((toe >= t) | (body >= b)).sum() == 5
 
 
@@ -55,24 +54,23 @@ def test_comparison_takes_the_best_rule_and_resamples_people():
     assert 0.2 < out['low'] < 0.5 < out['high'] < 0.8
 
 
-def test_units_of_the_reported_tables(reported):
+def test_units_of_the_reported_tables(lesion_table):
     """A person with both feet in INAOE, a capture in IAC, and in CINVESTAV the first capture of a session, its person."""
-    table = C.tables(reported / 'lesions')
-    units = {'INAOE': C.free_units(table, 'INAOE')} | {camera: C.free_units(table, camera, 'consensus') for camera in ['IAC', 'CINVESTAV']}
+    units = {'INAOE': C.free_units(lesion_table, 'INAOE')} | {camera: C.free_units(lesion_table, camera, 'consensus') for camera in ['IAC', 'CINVESTAV']}
     assert {d: (len(free), free.person.nunique()) for d, free in units.items()} == {'INAOE': (122, 122), 'IAC': (72, 19), 'CINVESTAV': (29, 29)}
 
 
-def test_rules_and_model_read_the_same_cells(reported):
+def test_rules_and_model_read_the_same_cells(lesion_table):
     """A lesion with no cell of the reading region in its zone is unreadable to the every-cell rules and to the model
     alike, and no other lesion is."""
-    lesions = C.lesion_reads(C.tables(reported / 'lesions'))
+    lesions = C.lesion_reads(lesion_table)
     unread = lambda columns: np.isneginf(lesions[columns]).all(axis=1)
     assert (unread(['tolerant']) == unread(['two_foot_toe', 'two_foot_body'])).all()
     assert (unread(['one_range']) == unread(['one_foot_toe', 'one_foot_body'])).all()
 
 
-def test_thresholds_alarm_on_the_rate(reported):
-    free = C.free_units(C.tables(reported / 'lesions'), 'INAOE')
+def test_thresholds_alarm_on_the_rate(lesion_table):
+    free = C.free_units(lesion_table, 'INAOE')
     for name in C.DETECTORS:
-        alarmed = C.fires(free, C.detector_thresholds(free, C.SHARE, name)).sum()
+        alarmed = C.fires(free, C.detector_thresholds(free, name)).sum()
         assert alarmed == (34 if name in C.LITERAL_RULES else 39), name

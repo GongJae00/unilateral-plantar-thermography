@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from comparison.criteria import KEY
 from detectors import filters as F
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_reads
@@ -40,12 +39,9 @@ def test_woodbury_map_equals_explicit_covariance():
     np.testing.assert_allclose(F.whitened_statistic(signal, valid, fit, g_rows, g_cols), dense, rtol=0, atol=1e-9)
 
 
-def test_first_fold_scores_equal_the_reported_scores(reported):
+def test_first_fold_scores_equal_the_reported_scores(reported, assert_reported_scores):
     directory, folds = reported / 'lesions', person_folds()
     reads = main_reads(stored_reads(directory))
-    fits = F.fit_fold(0, *inaoe_pairs(), F.lesion_free_readings(directory, reads, 4))
-    scores = pd.concat([F.foot_scores(directory, foot, rows, fits) for foot, rows in reads.items() if folds[foot] == 0]).set_index(KEY)
-    stored = pd.read_csv(reported / 'scores/filters_scores.csv').set_index(KEY).loc[scores.index]
-    assert len(scores) > 900 and set(scores) == set(stored)
-    for column in scores:
-        np.testing.assert_allclose(scores[column].to_numpy(float), stored[column].to_numpy(float), rtol=0, atol=1e-9, equal_nan=True, err_msg=column)
+    fits = F.fit_fold(0, *inaoe_pairs(), F.lesion_free_maps(directory, reads, 4))
+    scores = pd.concat([F.foot_scores(directory, foot, rows, fits) for foot, rows in reads.items() if folds[foot] == 0])
+    assert_reported_scores(scores, 'scores/filters_scores.csv')

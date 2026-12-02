@@ -4,25 +4,26 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from comparison.sessions import capture_maps, sessions
 from data.external import captures
-from data.inaoe import ANGIOSOMES, INAOE_FEET, angiosome_means, load_foot
-from data.sessions import capture_maps, sessions
+from data.inaoe import ANGIOSOMES, angiosome_means, load_foot
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, foot_cells
+from lesions.build import stored_cells, stored_reads
 
 
-def test_outlines_give_the_reported_cells_and_captures_left_out(reported):
-    left_out = pd.read_csv(reported / 'lesions/excluded.csv')
-    rows = pd.read_csv(reported / 'lesions/rows.csv', low_memory=False).query("read == 'free' and outline == 'consensus' and target == 'target'")
-    foot_number = rows.set_index('name').foot
-    names = []
+def test_outlines_give_the_reported_cells_and_captures_left_out(reported, other_cameras):
+    target_reads = stored_reads(reported / 'lesions').query("outline == 'consensus' and target == 'target'").set_index('name')
+    left_out = []
     for capture in captures():
         if not capture['kept']:
-            names.append(capture['name'])
+            left_out.append(capture['name'])
             continue
-        temp, valid, _ = foot_cells(*capture['feet']['L'], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
-        stored = np.load(reported / 'lesions/cache' / f"{capture['dataset']}_{foot_number[capture['name']]:03d}.npz")
-        assert np.array_equal(temp.astype(np.float32), stored['temp'][0]) and np.array_equal(valid, stored['mask'][0]), capture['name']
-    assert sorted(names) == sorted(left_out.name)
+        temp, valid, _ = foot_cells(capture['images']['target'], capture['outlines']['consensus']['target'], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
+        read = target_reads.loc[capture['name']]
+        stored = stored_cells(reported / 'lesions', read.foot, read.dataset)
+        assert np.array_equal(temp.astype(np.float32), stored['temp'][read.cache_row]), capture['name']
+        assert np.array_equal(valid, stored['mask'][read.cache_row]), capture['name']
+    assert sorted(left_out) == sorted(pd.read_csv(reported / 'lesions/excluded.csv').name)
 
 
 def test_sessions_are_the_reported_ones(reported):
@@ -40,10 +41,10 @@ def test_a_session_ends_where_consecutive_captures_differ():
 
 
 @pytest.mark.parametrize('side', 'RL')
-def test_angiosome_means_are_the_thermogram_means(side, reported):
+def test_angiosome_means_are_the_thermogram_means(side, inaoe_thermograms):
     """The database's sheet gives the means of the released temperatures over its released angiosome masks."""
-    sheet = angiosome_means(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc['DM004', side]
-    temp, angiosomes = load_foot(next(INAOE_FEET.glob('*/DM004_M')), 'DM004_M', side)
+    sheet = angiosome_means().loc['DM004', side]
+    temp, angiosomes = load_foot('DM004_M', side)
     assert temp[temp > 0].mean() == pytest.approx(sheet.foot, abs=1e-6)
     for name, region in zip(ANGIOSOMES, angiosomes):
         assert temp[region & (temp > 0)].mean() == pytest.approx(sheet[name], abs=1e-6)

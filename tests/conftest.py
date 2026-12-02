@@ -1,23 +1,57 @@
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
-from data.inaoe import GRID, REPORTED
+from comparison import criteria as C
+from data.external import CINVESTAV, IAC
+from data.inaoe import INAOE_FEET, REPORTED
+from layer.atlas import GRID
 
 
 @pytest.fixture(scope='session')
 def reported():
-    """The folder of the run the paper reports. A test that reads it is skipped where it is not there."""
+    """The folder of the run the paper reports. A test that reads it, or a fixture below, is skipped where it is not there."""
     if not REPORTED.exists():
         pytest.skip('needs the reported run in runs/reported')
     return REPORTED
 
 
+@pytest.fixture(scope='session')
+def inaoe_thermograms():
+    if not INAOE_FEET.exists():
+        pytest.skip("needs INAOE's thermograms in runs/datasets")
+    return INAOE_FEET
+
+
+@pytest.fixture(scope='session')
+def other_cameras(reported):
+    if not (IAC.exists() and CINVESTAV.exists()):
+        pytest.skip("needs the other cameras' thermograms in runs/datasets")
+
+
+@pytest.fixture(scope='session')
+def lesion_table(reported):
+    return C.tables(reported / 'lesions')
+
+
 @pytest.fixture
-def one_thread():
-    """torch on one thread for a test whose float32 sums are pinned at that thread count, restored after it."""
+def assert_reported_scores(reported):
+    """Checks a detector's scores of some reads, column by column, against the same reads in a file of the reported run."""
+    def check(scores, file, rtol=0, atol=1e-9):
+        scores = scores.set_index(C.KEY)
+        stored = pd.read_csv(reported / file).set_index(C.KEY).loc[scores.index]
+        assert len(scores) and set(scores) == set(stored)
+        for column in scores:
+            np.testing.assert_allclose(scores[column].to_numpy(float), stored[column].to_numpy(float), rtol=rtol, atol=atol, equal_nan=True, err_msg=column)
+    return check
+
+
+@pytest.fixture
+def torch_threads(request):
+    """torch on one thread, or on the test's parameter, for float32 sums that are pinned at that thread count; restored after it."""
     threads = torch.get_num_threads()
-    torch.set_num_threads(1)
+    torch.set_num_threads(getattr(request, 'param', 1))
     yield
     torch.set_num_threads(threads)
 

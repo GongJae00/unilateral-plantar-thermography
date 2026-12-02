@@ -1,6 +1,5 @@
 {
-  "seed": 20261111,
-  "dataset_codes": {"INAOE": 0, "IAC": 1, "CINVESTAV": 2},
+  "seed": [20261111, 0],
   "lesions_per_zone": 2,
   "amplitudes_c": [1.0, 1.5, 2.0, 3.0, 4.0],
   "diameter_cm": {"hallux": [0.8, 4.0], "toes2_5": [0.6, 1.5], "MTH1": [0.8, 4.0], "MTH2": [0.8, 4.0], "MTH3_4": [0.8, 4.0],
@@ -15,7 +14,7 @@
   },
   "warm_field": {"p": 0.5, "diameter_cm": [4.0, 8.0], "offset_sd_fraction": 0.25, "surface_ratio": [0.2, 0.6]},
   "second_generator": {
-    "seed": 20261242,
+    "seed": [20261242],
     "amplitudes_c": [1.0, 1.5, 2.0, 3.0],
     "lp_mm": [5.0, 15.0],
     "depth_mm": [1.5, 10.0],

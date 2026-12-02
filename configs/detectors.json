@@ -1,132 +1,25 @@
 {
-  "bank": {
-    "fwhm_cm": [0.75, 1.5, 2.5, 3.5],
-    "surround": 3.0
-  },
   "sd_floor_degc": 0.1,
+  "bank": {"fwhm_cm": [0.75, 1.5, 2.5, 3.5], "surround": 3.0},
   "detectors": {
-    "whitened_two_foot": {
-      "kind": "whitened_matched_filter",
-      "reading": "two_foot",
-      "fwhm_cm": 1.0,
-      "components": 5,
-      "sd_floor_degc": 0.1
-    },
-    "center_surround_two_foot": {
-      "kind": "center_surround",
-      "reading": "two_foot",
-      "source": "tolerant_difference",
-      "bank": true,
-      "standardized_by": "scale"
-    },
-    "cellwise_two_foot": {
-      "kind": "center_surround",
-      "reading": "two_foot",
-      "source": "tolerant_difference",
-      "bank": false,
-      "standardized_by": "cell",
-      "null_min_feet": 20
-    },
-    "cellwise_center_surround_two_foot": {
-      "kind": "center_surround",
-      "reading": "two_foot",
-      "source": "tolerant_difference",
-      "bank": true,
-      "standardized_by": "cell",
-      "null_min_feet": 20
-    },
-    "whitened_one_foot": {
-      "kind": "whitened_matched_filter",
-      "reading": "one_foot",
-      "fwhm_cm": 1.0,
-      "components": 10,
-      "sd_floor_degc": 0.1
-    },
-    "center_surround_one_foot": {
-      "kind": "center_surround",
-      "reading": "one_foot",
-      "source": "own_temperature",
-      "bank": true,
-      "standardized_by": "scale"
-    },
-    "cellwise_center_surround_one_foot": {
-      "kind": "center_surround",
-      "reading": "one_foot",
-      "source": "own_temperature",
-      "bank": true,
-      "standardized_by": "cell",
-      "null_min_feet": 20
-    },
-    "patchcore": {
-      "kind": "patchcore",
-      "reading": "one_foot",
-      "backbone": "resnet50",
-      "weights": "IMAGENET1K_V1",
-      "weights_hash": "0676ba61",
-      "image_size": [256, 96],
-      "patchcore_dims": 384,
-      "projection_dims": 128,
-      "coreset_share": 0.1,
-      "smoothing_cells": 2.0,
-      "seed": 0
-    },
-    "padim": {
-      "kind": "padim",
-      "reading": "one_foot",
-      "backbone": "dinov2_small",
-      "repo": "facebook/dinov2-small",
-      "revision": "ed25f3a31f01632728cabb09d1542f84ab7b0056",
-      "image_size": [448, 168],
-      "patch_pixels": 14,
-      "blocks": [8, 12],
-      "channels": 100,
-      "ridge": 0.01,
-      "min_feet": 20,
-      "smoothing_cells": 2.0,
-      "seed": 0
-    },
-    "inpainting": {
-      "kind": "inpainting",
-      "reading": "one_foot",
-      "hidden_radii_cm": [1.5, 2.5],
-      "train_radii_cm": [0.5, 2.5],
-      "most_discs": 3,
-      "lattice_passes": 4,
-      "width": 16,
-      "steps": 3000,
-      "batch": 32,
-      "learning_rate": 0.002,
-      "seed": 0,
-      "fwhm_cm": 1.0
-    },
-    "denoising_one_foot": {
-      "kind": "denoising",
-      "reading": "one_foot",
-      "noise_grid": [32, 12],
-      "noise_sd": 2.0,
-      "width": 16,
-      "steps": 3000,
-      "batch": 32,
-      "learning_rate": 0.002,
-      "seed": 0,
-      "fwhm_cm": 1.0
-    },
-    "denoising_two_foot": {
-      "kind": "denoising",
-      "reading": "two_foot",
-      "noise_grid": [64, 24],
-      "noise_sd": 1.0,
-      "width": 16,
-      "steps": 3000,
-      "batch": 32,
-      "learning_rate": 0.002,
-      "seed": 0,
-      "fwhm_cm": 2.0
-    },
-    "linear": {
-      "kind": "linear",
-      "reading": "one_foot",
-      "clip_norm": 1.0
-    }
+    "whitened_two_foot": {"kind": "whitened_matched_filter", "reading": "two_foot", "fwhm_cm": 1.0, "components": 5},
+    "center_surround_two_foot": {"kind": "center_surround", "reading": "two_foot", "bank": true, "standardized_by": "scale"},
+    "cellwise_two_foot": {"kind": "center_surround", "reading": "two_foot", "bank": false, "standardized_by": "cell"},
+    "cellwise_center_surround_two_foot": {"kind": "center_surround", "reading": "two_foot", "bank": true, "standardized_by": "cell"},
+    "whitened_one_foot": {"kind": "whitened_matched_filter", "reading": "one_foot", "fwhm_cm": 1.0, "components": 10},
+    "center_surround_one_foot": {"kind": "center_surround", "reading": "one_foot", "bank": true, "standardized_by": "scale"},
+    "cellwise_center_surround_one_foot": {"kind": "center_surround", "reading": "one_foot", "bank": true, "standardized_by": "cell"},
+    "patchcore": {"kind": "patchcore", "reading": "one_foot", "backbone": "resnet50", "weights": "IMAGENET1K_V1", "image_size": [256, 96],
+                  "patchcore_dims": 384, "projection_dims": 128, "coreset_share": 0.1, "smoothing_cells": 2.0, "seed": 0},
+    "padim": {"kind": "padim", "reading": "one_foot", "backbone": "dinov2_small", "repo": "facebook/dinov2-small",
+              "revision": "ed25f3a31f01632728cabb09d1542f84ab7b0056", "image_size": [448, 168], "patch_pixels": 14, "blocks": [8, 12],
+              "channels": 100, "ridge": 0.01, "smoothing_cells": 2.0, "seed": 0},
+    "inpainting": {"kind": "inpainting", "reading": "one_foot", "hidden_radii_cm": [1.5, 2.5], "train_radii_cm": [0.5, 2.5], "most_discs": 3,
+                   "lattice_passes": 4, "width": 16, "steps": 3000, "batch": 32, "learning_rate": 0.002, "seed": 0, "fwhm_cm": 1.0},
+    "denoising_one_foot": {"kind": "denoising", "reading": "one_foot", "noise_grid": [32, 12], "noise_sd": 2.0, "width": 16, "steps": 3000,
+                           "batch": 32, "learning_rate": 0.002, "seed": 0, "fwhm_cm": 1.0},
+    "denoising_two_foot": {"kind": "denoising", "reading": "two_foot", "noise_grid": [64, 24], "noise_sd": 1.0, "width": 16, "steps": 3000,
+                           "batch": 32, "learning_rate": 0.002, "seed": 0, "fwhm_cm": 2.0},
+    "linear": {"kind": "linear", "reading": "one_foot", "clip_norm": 1.0}
   }
 }

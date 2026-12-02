@@ -22,6 +22,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from layer.cells import TOE_ROWS, reading_region
+from lesions.placement import map_peak
 
 OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
 POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
@@ -93,24 +94,27 @@ def foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, population, recipe, dev
 class UNet(nn.Module):
     """Four resolutions of two 3 x 3 convolutions each, with group normalization and SiLU, max pooling down and nearest
     upsampling with skip connections up; returns its output planes as a tuple."""
+    pool = staticmethod(F.max_pool2d)
+
+    @staticmethod
+    def block(in_ch, out_ch):
+        return nn.Sequential(nn.Conv2d(in_ch, out_ch, 3, padding=1), nn.GroupNorm(8, out_ch), nn.SiLU(),
+                             nn.Conv2d(out_ch, out_ch, 3, padding=1), nn.GroupNorm(8, out_ch), nn.SiLU())
 
     def __init__(self, in_ch, width, out_ch):
         super().__init__()
-        def block(i, o):
-            return nn.Sequential(nn.Conv2d(i, o, 3, padding=1), nn.GroupNorm(8, o), nn.SiLU(),
-                                 nn.Conv2d(o, o, 3, padding=1), nn.GroupNorm(8, o), nn.SiLU())
         w = [width, width * 2, width * 4, width * 8]
-        self.down = nn.ModuleList([block(in_ch, w[0]), block(w[0], w[1]), block(w[1], w[2]), block(w[2], w[3])])
-        self.up = nn.ModuleList([block(w[3] + w[2], w[2]), block(w[2] + w[1], w[1]), block(w[1] + w[0], w[0])])
+        self.down = nn.ModuleList([self.block(in_ch, w[0]), self.block(w[0], w[1]), self.block(w[1], w[2]), self.block(w[2], w[3])])
+        self.up = nn.ModuleList([self.block(w[3] + w[2], w[2]), self.block(w[2] + w[1], w[1]), self.block(w[1] + w[0], w[0])])
         self.head = nn.Conv2d(w[0], out_ch, 1)
 
     def forward(self, x):
         skips = []
-        for i, b in enumerate(self.down):
-            x = b(x if i == 0 else F.max_pool2d(x, 2))
+        for i, block in enumerate(self.down):
+            x = block(x if i == 0 else self.pool(x, 2))
             skips.append(x)
-        for b, s in zip(self.up, reversed(skips[:-1])):
-            x = b(torch.cat([F.interpolate(x, size=s.shape[-2:], mode='nearest'), s], 1))
+        for block, skip in zip(self.up, reversed(skips[:-1])):
+            x = block(torch.cat([F.interpolate(x, size=skip.shape[-2:], mode='nearest'), skip], 1))
         return self.head(x).unbind(1)
 
 
@@ -146,10 +150,15 @@ def scored_region(mask, ref_mask, reads_other_foot):
     return reading_region(mask & ref_mask if reads_other_foot else mask)
 
 
-def toe_body(output, region, zone=None):
-    """The largest output over the toe rows and over the rest of the region (inside a lesion's zone when one is
-    given): an alarm's two outputs."""
+def toe_body(output, region, zone, cm):
+    """A read's two outputs, the largest over the toe rows and over the rest of its region: inside the lesion's zone (toe,
+    body), anywhere on the foot (toe_foot, body_foot), and the distance in cm from that cell to the lesion's center
+    (toe_peak_cm, body_peak_cm)."""
     toes = np.zeros_like(region)
     toes[:TOE_ROWS] = True
-    keep = region if zone is None else region & zone
-    return output[keep & toes].max(initial=-np.inf), output[keep & ~toes].max(initial=-np.inf)
+    out = {}
+    for part, cells in dict(toe=region & toes, body=region & ~toes).items():
+        values = np.where(cells, output, -np.inf)
+        out[part] = values[zone].max(initial=-np.inf)
+        out[f'{part}_foot'], out[f'{part}_peak_cm'] = map_peak(values, zone, cm)
+    return out

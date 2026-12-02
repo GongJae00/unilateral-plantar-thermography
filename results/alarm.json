@@ -17,8 +17,7 @@
   }
  },
  "cinvestav_sessions": 29,
- "alarm_share": 0.3197,
- "toe_share": {
+ "toe_alarm_rate": {
   "two_foot": 0.2,
   "one_foot": 0.12
  },

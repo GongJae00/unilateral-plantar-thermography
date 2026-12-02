@@ -41,24 +41,26 @@ At that alarm rate the model locates about twice as many lesions with a peak ris
 
 <br>
 
-The lesions are simulated, so these numbers state how faint a rise of the modeled kind each detector locates at a fixed alarm rate. They are not a sensitivity in patients. The model reads a spot against the ring of skin about 2 cm around it, so it loses warming 6 to 8 cm across, and it does not see a foot that warms as a whole.
+The lesions are simulated, so these numbers state how faint a rise of the modeled kind each detector locates at a fixed alarm rate. They are not a sensitivity in patients. The model reads a spot against the skin 2 to 5 cm around it, so it loses warming 6 to 8 cm across, and it does not see a foot that warms as a whole.
 
 ## Where each result comes from
 
-Each module of `comparison/` writes one record of `results/`, and the figures and tables are drawn from the records.
+Each module of `comparison/` writes one record into `results/`, and `figures/` draws the figures and tables from them.
 
-| In the paper | Code | Record in `results/` |
+| In the paper | Code | Record |
 |---|---|---|
 | The rule's alarm rate | `comparison/alarm_rate.py` | `alarm_rate.json` |
 | Thermograms, thresholds, lesion-free alarms (Table 1) | `comparison/criteria.py` | `alarm.json` |
-| Leads by rise, region, lesion kind and alarm rate (Figures 2, 3, 5) | `comparison/located.py` | `located.json` |
+| Leads by rise, region, kind and alarm rate (Figures 2, 3, 5) | `comparison/located.py` | `located.json` |
 | Residual under each reference (Table 2) | `comparison/references.py` | `references.json` |
 | Other detectors, second generator (Table 3) | `comparison/rivals.py` | `rivals.json` |
 | Alarms on two other cameras | `comparison/cameras.py` | `cameras.json` |
 | Warm other foot, lost toes, cooled territory | `comparison/conditions.py` | `conditions.json` |
 | The widest warming the model reads | `comparison/extent.py` | `extent.json` |
-| Lesions by clinical mechanism (not in the paper) | `comparison/mechanisms.py` | `mechanisms.json` |
-| One lesion read by each detector (Figures 1, 4) | `figures/example.py` | |
+| Framework (Figure 1) | `figures/framework.py` | |
+| One lesion read by each detector (Figure 4) | `figures/example.py` | |
+
+Two more records are not in the paper. `comparison/internals.py` reads where in the model a lesion's information comes from and where it is represented, for anyone who builds on the model: which input carries the output, how far around a cell the model looks, what it loses without each skip connection, and how well each level tells a lesion from a lesion-free foot's false peak (`internals.json`). `comparison/mechanisms.py` reads lesions drawn by clinical mechanism, such as a wound bed or a callus (`mechanisms.json`).
 
 | Term in the paper | In the code |
 |---|---|
@@ -84,13 +86,13 @@ The model is trained and tested on INAOE. The other two come from other cameras 
 
 ## Running it
 
-The run behind the paper is the folder `runs/reported/`, which is not in this repository: the two cameras' outlines, the cells, the lesion builds, the weights and every detector's scores. With it in place, these commands write the records, the figures and the tables again, and the tests compare the code with it.
+The run behind the paper is the folder `runs/reported/`, which is not in this repository: the two cameras' outlines, the cells, the lesion builds, the weights and every detector's scores. With it and the thermograms in place, these commands write the records, the figures and the tables again, and the tests compare the code with them. Figure 1 also needs `pdflatex` and `pdftoppm`.
 
 ```bash
 uv sync
 export OMP_NUM_THREADS=1
 for M in alarm_rate criteria located references rivals \
-         cameras conditions extent mechanisms; do
+         cameras conditions extent internals mechanisms; do
   uv run python -m comparison.$M
 done
 for M in framework leads example tables; do
@@ -110,13 +112,11 @@ Training takes a GPU. The outlines of the two other cameras, `runs/reported/outl
 R=runs/reported
 uv run python -m layer.cells --out $R/cells
 uv run python -m lesions.build --out $R/lesions
-uv run python -m lesions.build --out $R/kinds \
-    --kinds configs/lesion_kinds.json
+for L in kinds second_generator mechanisms; do
+  uv run python -m lesions.build --out $R/$L --law $L
+done
 uv run python -m lesions.conditions --out $R/conditions
-uv run python -m lesions.second_generator --out $R/second_generator
-uv run python -m lesions.mechanisms --out $R/mechanisms
-uv run python -m data.sessions --tables $R/lesions
-uv run python -m data.sessions --tables $R/kinds
+uv run python -m comparison.sessions --tables $R/lesions
 
 uv run python -m alarm.train --out $R/weights
 for B in lesions kinds second_generator mechanisms conditions/{mirror_0.5,\
@@ -126,9 +126,11 @@ mirror_1,cut_hallux,cut_toes,flat_other_foot,cooled_one_foot,cooled_both_feet}; 
   uv run python -m alarm.score --reading one_foot --tables $R/$B
 done
 
-uv run python -m detectors.linear train --weights $R/weights/linear
+uv run python -m detectors.linear train \
+    --weights $R/weights/linear --device cuda
 for D in inpainting denoising_one_foot denoising_two_foot; do
-  uv run python -m detectors.lesion_free train $D --weights $R/weights/$D
+  uv run python -m detectors.lesion_free train $D \
+      --weights $R/weights/$D --device cuda
 done
 uv run python -m detectors.filters --out $R/scores
 uv run python -m detectors.linear score --out $R/scores

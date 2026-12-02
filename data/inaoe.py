@@ -8,29 +8,33 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-GRID = (128, 48)              # rows along the foot from the toes, columns across it from the medial edge
 ANGIOSOMES = ['LCA', 'LPA', 'MCA', 'MPA']
 MM_PER_CSV_PIXEL = 1.36
 RUNS = Path(__file__).resolve().parents[1] / 'runs'
 REPORTED = RUNS / 'reported'     # the run the paper reports: cells, outlines, lesion builds, scores and weights
 INAOE = RUNS / 'datasets/inaoe'
 INAOE_FEET = INAOE / 'extracted/ThermoDataBase'
+WORKBOOK = INAOE_FEET / 'Plantar Thermogram Database.xlsx'
 N_FOLDS = 5
 FOLD_SEED = 20261003
 
 
-def load_foot(subject_dir, subject, side):
+def subjects():
+    return sorted(folder.name for folder in INAOE_FEET.glob('*/*') if folder.is_dir())
+
+
+def load_foot(subject, side):
     """(temperature, the angiosomes' masks in the order of ANGIOSOMES) of one foot."""
-    temp = np.loadtxt(subject_dir / f'{subject}_{side}.csv', delimiter=',')
-    angio = np.stack([np.loadtxt(subject_dir / 'Angiosoms' / f'{subject}_{side}_{a}.csv', delimiter=',') > 0
-                      for a in ANGIOSOMES])
+    folder = next(INAOE_FEET.glob(f'*/{subject}'))
+    temp = np.loadtxt(folder / f'{subject}_{side}.csv', delimiter=',')
+    angio = np.stack([np.loadtxt(folder / 'Angiosoms' / f'{subject}_{side}_{a}.csv', delimiter=',') > 0 for a in ANGIOSOMES])
     if side == 'R':
         temp, angio = temp[:, ::-1], angio[:, :, ::-1]
     return temp, angio
 
 
-def demographics(xlsx):
-    sheets = pd.read_excel(xlsx, sheet_name=None)
+def demographics():
+    sheets = pd.read_excel(WORKBOOK, sheet_name=None)
     frames = []
     for group, frame in sheets.items():
         frame = frame.iloc[1:, :5].dropna(subset=['Subject'])
@@ -40,10 +44,10 @@ def demographics(xlsx):
     return pd.concat(frames).set_index('subject')
 
 
-def angiosome_means(xlsx):
+def angiosome_means():
     """Per person with diabetes and side ('R', 'L'), the mean temperature of the whole foot and of each angiosome, as the
     database's sheet gives them (degC)."""
-    sheet = pd.read_excel(xlsx, sheet_name='DM Group', header=None).iloc[2:].dropna(subset=[0]).set_index(0)
+    sheet = pd.read_excel(WORKBOOK, sheet_name='DM Group', header=None).iloc[2:].dropna(subset=[0]).set_index(0)
     columns = {'R': range(6, 11), 'L': range(12, 17)}     # General, LCA, LPA, MCA, MPA
     return pd.concat({side: sheet[list(c)].astype(float).set_axis(['foot', *ANGIOSOMES], axis=1) for side, c in columns.items()}, axis=1)
 

@@ -8,13 +8,16 @@ import argparse
 import json
 from pathlib import Path
 
-from comparison import criteria, references, rivals
-from data.inaoe import INAOE_FEET, demographics
+from comparison import cameras, criteria, references, rivals
+from data.inaoe import demographics
+from detectors.rules import RULE_DEGC, TOLERANCE_CM
+from lesions.build import RISE
 from lesions.field import CONFIG as LESION_CONFIG
 
 CINVESTAV_CAPTURES = 108       # thermograms in the set's archive
 MINUS = '\N{MINUS SIGN}'
-ALARM, REFERENCES, RIVALS = (json.loads(record.read_text()) for record in (criteria.RESULTS, references.RESULTS, rivals.RESULTS))
+ALARM, CAMERAS, REFERENCES, RIVALS = (json.loads(module.RESULTS.read_text()) for module in (criteria, cameras, references, rivals))
+COUNTS = {4: 'four', 5: 'five', 6: 'six'}
 CENTER_SURROUND = {reading: [f'{form}_{reading}' for form in forms] for reading, forms in
                    dict(two_foot=['center_surround', 'cellwise', 'cellwise_center_surround'], one_foot=['center_surround', 'cellwise_center_surround']).items()}
 
@@ -36,7 +39,7 @@ def sources():
     taken = dict(INAOE=captures['INAOE']['used'], IAC=captures['IAC']['used'] + captures['IAC']['left_out'], CINVESTAV=CINVESTAV_CAPTURES)
     no_outline = CINVESTAV_CAPTURES - captures['CINVESTAV']['used'] - captures['CINVESTAV']['left_out']
 
-    sheet = demographics(INAOE_FEET / 'Plantar Thermogram Database.xlsx')
+    sheet = demographics()
     with_diabetes, without_diabetes = (sheet[sheet.group == group] for group in ('DM', 'CG'))
     def people(group):
         age = group.age.astype(float)
@@ -44,7 +47,8 @@ def sources():
     groups = [
         [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'With diabetes', *people(with_diabetes), captures['INAOE']['used'], taken['INAOE']],
         ['', '', 'Without diabetes', *people(without_diabetes), len(without_diabetes), len(without_diabetes)],
-        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'Without diabetes', 19, '---', '---', captures['IAC']['used'], taken['IAC']],
+        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', 'Without diabetes', CAMERAS['IAC consensus']['persons'], '---', '---',
+         captures['IAC']['used'], taken['IAC']],
         ['CINVESTAV', 'Fluke Ti32', 'Not stated', '---', '---', '---', captures['CINVESTAV']['used'], taken['CINVESTAV']]]
     rows = [r' & & & \multicolumn{3}{c}{People} & \multicolumn{2}{c}{Thermograms} \\', r'\cmidrule(lr){4-6}\cmidrule(l){7-8}',
             r'Source & Camera & Group & Number & Women & Age, y & Used & Taken \\', r'\midrule',
@@ -76,14 +80,15 @@ def procedure():
         ('5', r"$m \leftarrow M(d, p, r)$, the rise attributed to a lesion at each cell"),
         ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or} $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
         ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more")]
-    toe_share = {reading: share / ALARM['alarm_share'] for reading, share in ALARM['toe_share'].items()}
-    residual = {reference: REFERENCES[f'{reference} rms']['median'] for reference in ('population', 'no reference', 'other foot')}
+    toe_share = {reading: rate / criteria.ALARM_RATE for reading, rate in ALARM['toe_alarm_rate'].items()}
+    residual, captures = REFERENCES['median_rms'], COUNTS[cameras.FIRST_CAPTURES]
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
-        f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and {toe_share['one_foot']:.1f} with "
-        "one. The shift for another camera adds the median reading of five of its lesion-free thermograms minus INAOE's median to each threshold, and was "
-        f"read in 500 draws of the five. On a lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, "
-        f"against {residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
+        f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and "
+        f"{toe_share['one_foot']:.1f} with one. The shift for another camera adds the median reading of {captures} of its lesion-free "
+        f"thermograms minus INAOE's median to each threshold, and was read in {cameras.SHIFT_DRAWS} draws of the {captures}. On a "
+        f"lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, against "
+        f"{residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
         'the valid cells and give the cell size.')
     return table('Procedure of the Model with Both Feet and with One.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
@@ -128,12 +133,14 @@ def detectors():
             row(r'\quad The model made linear', [], ['linear']),
             rf"\quad The model & {model['two_foot']:.2f} & Reference & {model['one_foot']:.2f} & Reference \\"]
     note = r'Lesions, leads and intervals (CI, confidence interval) are as in Figure~\ref{fig:rise}' + latex(
-        " at 2 °C, every detector at the rule's alarm rate except the two forms kept at 2.2 °C. With both feet the strongest rule is the best of six forms. "
-        "Four read the six sites, the midfoot one lateral, at fixed cells or on each foot's landmarks, each at 2.2 °C or at the alarm rate. Two remove the "
-        'mean difference between the feet at the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot\'s maximum '
-        'within 0.55 cm. With the other foot hidden it is the best of four one-foot rules. Each other detector is within 0.01 of its best configuration on '
+        f" at {RISE:g} °C, every detector at the rule's alarm rate except the two forms kept at {RULE_DEGC} °C. With both feet the strongest "
+        f"rule is the best of {COUNTS[len(criteria.RULES['two_foot'])]} forms. Four read the six sites, the midfoot one lateral, at fixed "
+        f"cells or on each foot's landmarks, each at {RULE_DEGC} °C or at the alarm rate. Two remove the mean difference between the feet at "
+        "the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot's maximum within "
+        f"{TOLERANCE_CM} cm. With the other foot hidden it is the best of {COUNTS[len(criteria.RULES['one_foot'])]} one-foot rules. Each "
+        'other detector is within 0.01 of its best configuration on '
         'these lesions, which favors it. A dash marks one read with one foot only.')
-    return table('Located Sensitivity to 2 °C Lesions by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', rows, [note],
+    return table(f'Located Sensitivity to {RISE:g} °C Lesions by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', rows, [note],
                  environment='table', placement='[p]')
 
 

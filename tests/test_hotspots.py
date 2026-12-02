@@ -27,7 +27,8 @@ def test_insulated_conduction_point_source():
 
 
 def test_deeper_sources_spread_wider():
-    widths = [H.fwhm_cm(H.surface_profile(1.0, d, 'forefoot')) for d in [1.5, 3, 6, 10]]
+    profiles = [H.surface_profile(1.0, depth, 'forefoot') for depth in [1.5, 3, 6, 10]]
+    widths = [2 * np.interp(0.5, profile[::-1], H.RADIUS_M[::-1]) * 100 for profile in profiles]        # full width at half maximum, cm
     assert all(a < b for a, b in zip(widths, widths[1:]))
     assert 1.0 < widths[0] < 1.8
 

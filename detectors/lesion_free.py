@@ -38,9 +38,9 @@ import transformers
 from scipy import ndimage
 
 from alarm import score as S
-from alarm.net import UNet, scored_region
+from alarm.net import POPULATION_MIN_FEET, UNet, scored_region, toe_body
 from data.inaoe import N_FOLDS, REPORTED
-from detectors.filters import (FWHM_PER_SIGMA, correlate, covered_mean, kernel_1d, pair_signals, read_columns, read_signals,
+from detectors.filters import (FWHM_PER_SIGMA, SD_FLOOR_DEGC, correlate, covered_mean, kernel_1d, pair_signals, read_signals,
                                reads_other_foot)
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
@@ -48,7 +48,6 @@ from lesions.build import main_reads, stored_cells, stored_reads
 CONFIG = json.loads(Path('configs/detectors.json').read_text())
 KINDS = ['patchcore', 'padim', 'inpainting', 'denoising']
 DETECTORS = {name: spec for name, spec in CONFIG['detectors'].items() if spec['kind'] in KINDS}
-SD_FLOOR_DEGC = CONFIG['sd_floor_degc']      # the SD below which a cell is not trusted
 FEATURE_BATCH = 64
 NETS = {'inpainting': lambda spec: UNet(3, spec['width'], 2),     # z, valid and hidden cells in; mean and variance out
             'denoising': lambda spec: UNet(2, spec['width'], 1)}      # z and valid cells in; the reconstruction out
@@ -175,14 +174,14 @@ def fit_patchcore(spec, z, w):
 
 def fit_padim(spec, z, w):
     """Per grid position, the mean and inverse covariance (plus ridge times the identity) of the lesion-free features, at
-    the positions on the foot in at least min_feet training feet."""
+    the positions on the foot in at least POPULATION_MIN_FEET training feet."""
     features = padim_features(spec, z)
     valid = on_foot(w, features.shape[1:3])
     count = valid.sum(0)
     mean = np.where(valid[..., None], features, 0).sum(0) / np.maximum(count, 1)[..., None]
     centered = np.where(valid[..., None], features - mean, 0)
     covariance = np.einsum('nhwi,nhwj->hwij', centered, centered) / np.maximum(count - 1, 1)[..., None, None]
-    return dict(mean=mean, precision=np.linalg.inv(covariance + spec['ridge'] * np.eye(spec['channels'])), modeled=count >= spec['min_feet'])
+    return dict(mean=mean, precision=np.linalg.inv(covariance + spec['ridge'] * np.eye(spec['channels'])), modeled=count >= POPULATION_MIN_FEET)
 
 
 def smoothed_map(spec, coarse, shape):
@@ -223,25 +222,12 @@ def training_discs(spec, valid, cell_cm, rng):
     return hidden & valid
 
 
-def train_inpainting(spec, z, w, scale, fold, device):
-    """One net per fold on the lesion-free feet outside it, by the Gaussian negative log-likelihood on the hidden cells."""
-    torch.manual_seed(spec['seed'])
-    rng = np.random.default_rng(spec['seed'])
-    train = np.flatnonzero(person_folds() != fold)
-    net = NETS['inpainting'](spec).to(device)
-    optimizer = torch.optim.AdamW(net.parameters(), lr=spec['learning_rate'])
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, spec['steps'])
-    for _ in range(spec['steps']):
-        batch = rng.choice(train, spec['batch'])
-        hidden = torch.tensor(training_discs(spec, w[batch], scale[batch], rng), device=device)
-        clean, valid = torch.tensor(z[batch], device=device), torch.tensor(w[batch], device=device)
-        mean, variance = predict_hidden(net, clean, valid & ~hidden, hidden)
-        loss = (0.5 * (torch.log(variance) + (clean - mean) ** 2 / variance))[hidden].mean()
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-        schedule.step()
-    return net.cpu().eval()
+def inpainting_loss(spec, net, z, w, cell_cm, rng, generator, device):
+    """The Gaussian negative log-likelihood of z on the hidden cells."""
+    hidden = torch.tensor(training_discs(spec, w, cell_cm, rng), device=device)
+    clean, valid = torch.tensor(z, device=device), torch.tensor(w, device=device)
+    mean, variance = predict_hidden(net, clean, valid & ~hidden, hidden)
+    return (0.5 * (torch.log(variance) + (clean - mean) ** 2 / variance))[hidden].mean()
 
 
 def lattice(spec, shape, cell_cm, radius_cm):
@@ -284,27 +270,13 @@ def reconstruct(net, z, valid):
     return net(torch.stack([torch.where(valid, z, 0.0), valid.float()], 1))[0]
 
 
-def train_denoising(spec, z, w, scale, fold, device):
-    """One net per fold on the lesion-free feet outside it: the squared error of the reconstruction of z plus coarse
-    Gaussian noise (drawn on a noise_grid and upsampled bilinearly) to the clean z on the valid cells."""
-    torch.manual_seed(spec['seed'])
-    generator = torch.Generator().manual_seed(spec['seed'])
-    rng = np.random.default_rng(spec['seed'])
-    train = np.flatnonzero(person_folds() != fold)
-    net = NETS['denoising'](spec).to(device)
-    optimizer = torch.optim.AdamW(net.parameters(), lr=spec['learning_rate'])
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, spec['steps'])
-    for _ in range(spec['steps']):
-        batch = rng.choice(train, spec['batch'])
-        clean, valid = torch.tensor(z[batch], device=device), torch.tensor(w[batch], device=device)
-        coarse = torch.randn(spec['batch'], 1, *spec['noise_grid'], generator=generator) * spec['noise_sd']
-        noise = F.interpolate(coarse, size=clean.shape[1:], mode='bilinear', align_corners=False)[:, 0]
-        loss = ((reconstruct(net, clean + noise.to(device) * valid, valid) - clean) ** 2)[valid].mean()
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-        schedule.step()
-    return net.cpu().eval()
+def denoising_loss(spec, net, z, w, cell_cm, rng, generator, device):
+    """The squared error of the reconstruction of z plus coarse Gaussian noise (drawn on a noise_grid and upsampled
+    bilinearly) to the clean z on the valid cells."""
+    clean, valid = torch.tensor(z, device=device), torch.tensor(w, device=device)
+    coarse = torch.randn(len(z), 1, *spec['noise_grid'], generator=generator) * spec['noise_sd']
+    noise = F.interpolate(coarse, size=clean.shape[1:], mode='bilinear', align_corners=False)[:, 0]
+    return ((reconstruct(net, clean + noise.to(device) * valid, valid) - clean) ** 2)[valid].mean()
 
 
 def denoising_maps(spec, model, z, w, cell_cm):
@@ -314,13 +286,31 @@ def denoising_maps(spec, model, z, w, cell_cm):
 
 
 FIT = {'patchcore': fit_patchcore, 'padim': fit_padim}
-TRAIN = {'inpainting': train_inpainting, 'denoising': train_denoising}
+LOSS = {'inpainting': inpainting_loss, 'denoising': denoising_loss}
 MAPS = {'patchcore': patchcore_maps, 'padim': padim_maps, 'inpainting': inpainting_maps, 'denoising': denoising_maps}
 
 
+def train_net(spec, z, w, scale, fold, device):
+    """The net of one fold, trained on the lesion-free feet outside it by its kind's loss."""
+    torch.manual_seed(spec['seed'])
+    generator, rng = torch.Generator().manual_seed(spec['seed']), np.random.default_rng(spec['seed'])
+    feet = np.flatnonzero(person_folds() != fold)
+    net = NETS[spec['kind']](spec).to(device)
+    optimizer = torch.optim.AdamW(net.parameters(), lr=spec['learning_rate'])
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, spec['steps'])
+    for _ in range(spec['steps']):
+        batch = rng.choice(feet, spec['batch'])
+        loss = LOSS[spec['kind']](spec, net, z[batch], w[batch], scale[batch], rng, generator, device)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    return net.cpu().eval()
+
+
 def foot_scores(name, spec, model, fit, directory, foot, rows):
-    """The detector's toe and body outputs, whole-region maxima and peak distances (columns <name>_toe, _body, _toe_foot,
-    _toe_peak_cm, _body_foot, _body_peak_cm) for the given cache rows of one INAOE foot."""
+    """The detector's outputs (alarm.net.toe_body, in columns <name>_toe, <name>_body and so on) for the given cache rows of
+    one INAOE foot."""
     cells = stored_cells(directory, foot)
     temp, mask, zone, cell_cm = cells['temp'][rows], cells['mask'][rows], cells['zone'][rows], cells['cm'][rows]
     ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
@@ -328,9 +318,9 @@ def foot_scores(name, spec, model, fit, directory, foot, rows):
     w = valid & fit['covered']
     z = standardized(signal, w, fit).astype(np.float32)
     maps = MAPS[spec['kind']](spec, model, z, w, cell_cm[0])
-    reads = [read_columns(name, statistic_map, scored_region(m, ref_mask, reads_other_foot(spec)), lesion_zone, c)
-             for statistic_map, m, lesion_zone, c in zip(maps, mask, zone, cell_cm)]
-    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows)).join(pd.DataFrame(reads))
+    outputs = [toe_body(statistic_map, scored_region(m, ref_mask, reads_other_foot(spec)), lesion_zone, c)
+               for statistic_map, m, lesion_zone, c in zip(maps, mask, zone, cell_cm)]
+    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows)).join(pd.DataFrame(outputs).add_prefix(f'{name}_'))
 
 
 def fold_inputs(spec, fold):
@@ -360,15 +350,14 @@ def train_fold(name, fold, weights, device):
     spec = DETECTORS[name]
     pairs, scale, fit = fold_inputs(spec, fold)
     z, w = standardized_feet(pairs, scale, fit, reads_other_foot(spec))
-    net = TRAIN[spec['kind']](spec, z, w, scale, fold, device)
-    torch.save(net.state_dict(), weights / f'fold{fold}.pt')
+    torch.save(train_net(spec, z, w, scale, fold, device).state_dict(), weights / f'fold{fold}.pt')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     train = commands.add_parser('train')
-    train.add_argument('name', choices=[name for name, spec in DETECTORS.items() if spec['kind'] in TRAIN])
+    train.add_argument('name', choices=[name for name, spec in DETECTORS.items() if spec['kind'] in LOSS])
     train.add_argument('--weights', type=Path, required=True)
     train.add_argument('--device', default='cpu')
     score = commands.add_parser('score')

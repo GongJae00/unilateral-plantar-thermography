@@ -25,12 +25,12 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.inaoe import GRID, INAOE_FEET, MM_PER_CSV_PIXEL, REPORTED, demographics, load_foot, subject_folds
-from layer.atlas import cell_points
+from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, demographics, load_foot, subject_folds, subjects
+from layer.atlas import GRID, cell_points
 
 BAND_MM = 6.0          # the outer band whose background-like pixels leave the outline
-# A band pixel leaves below this share of the way from background to deep sole; a midpoint rule that also grew the
-# outline moved the edge with skin temperature.
+# A band pixel leaves below this share of the way from the background's level to the deep sole's: only a wide flat leak lies
+# that low, so the edge does not follow the skin's temperature.
 TRIM_FRACTION = 0.25
 CORE_MM = 10.0         # the deep sole lies farther than this inside the outline
 EDGE_MM = 4.0          # the reliability ramp's width
@@ -38,9 +38,8 @@ STEEP_PERCENTILE = 90  # steep: a smoothed gradient above this percentile of the
 SURROUND_MM = 5.0      # Gaussian sigma of the surround a steep pixel is compared with
 GATE_DROP_C = 0.5      # cut only pixels this much colder than their surround: toes are a little colder, gaps and rims much
 VALID_WEIGHT = 0.5
-# The reading region. On other cameras a lesion-free foot's largest outputs sat on rim cells (the foot's
-# side seen obliquely, an outline drawn on the visual image) and on the warm folds beside a toe gap (web spaces, the
-# toe crease); INAOE's own alarms did not need those cells.
+# The reading region leaves out the cells whose warmth is not the sole's: the rim, where the camera sees the foot's side
+# obliquely and an outline drawn on the visible image can run past the foot, and the warm skin folds beside a gap between toes.
 TOE_ROWS = 32          # atlas rows of the toes (row 0 at the toe tip; a quarter of the 128 rows)
 RIM_CELLS = 2          # cells left out inside every edge of the valid cells
 BODY_RIM_CELLS = 5     # the same below the toe rows, about 1 cm; the toes are too narrow for it
@@ -61,6 +60,7 @@ def person_folds():
     return subject_folds(pairs['subject'], pairs['group'])
 
 
+@cache
 def inaoe_pairs():
     """The stored INAOE pairs and the size of each target's cells in cm (along the foot, across it), by pair row."""
     pairs = dict(np.load(INAOE_CELLS / 'grid_pairs.npz'))
@@ -142,15 +142,15 @@ def angiosome_cells(angiosomes, foot, valid):
     return np.stack([ndimage.map_coordinates(a.astype(float), points.T, order=0).reshape(GRID) > 0.5 for a in angiosomes]) & valid
 
 
-def person_pairs(folder):
-    """Each foot of an INAOE person's folder as the target, against the other foot on the same cells; the outline is the
-    image's foot (temperature above 0)."""
-    images = {side: load_foot(folder, folder.name, side) for side in 'LR'}
+def person_pairs(subject):
+    """Each foot of an INAOE person as the target, against the other foot on the same cells; the outline is the image's
+    foot (temperature above 0)."""
+    images = {side: load_foot(subject, side) for side in 'LR'}
     cells = {side: foot_cells(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM) for side, (temp, _) in images.items()}
     pairs = []
     for side, other in [('L', 'R'), ('R', 'L')]:
         (temp, mask, cell_cm), (ref_temp, ref_mask, _), (image, angiosomes) = cells[side], cells[other], images[side]
-        pairs.append(dict(subject=folder.name, side=side, temp=temp, mask=mask, angio=angiosome_cells(angiosomes, image > 0, mask),
+        pairs.append(dict(subject=subject, side=side, temp=temp, mask=mask, angio=angiosome_cells(angiosomes, image > 0, mask),
                           ref_temp=ref_temp, ref_mask=ref_mask, cell_cm=cell_cm))
     return pairs
 
@@ -161,14 +161,13 @@ if __name__ == '__main__':
     parser.add_argument('--workers', type=int, default=6)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    people = sorted(p for p in INAOE_FEET.glob('*/*') if p.is_dir())
     with Pool(args.workers) as pool:
-        pairs = [pair for of_person in pool.map(person_pairs, people) for pair in of_person]
+        pairs = [pair for of_person in pool.map(person_pairs, subjects()) for pair in of_person]
 
-    info = demographics(INAOE_FEET / 'Plantar Thermogram Database.xlsx').loc[[pair['subject'].split('_')[0] for pair in pairs]]
+    info = demographics().loc[[pair['subject'].split('_')[0] for pair in pairs]]
     stacked = {key: np.stack([pair[key] for pair in pairs]) for key in ['subject', 'side', 'temp', 'mask', 'angio', 'ref_temp', 'ref_mask']}
     np.savez_compressed(args.out / 'grid_pairs.npz', group=info.group.to_numpy(str), age=info.age.to_numpy(float),
                         **stacked | {key: stacked[key].astype(np.float32) for key in ['temp', 'ref_temp']})
     sizes = [dict(subject=pair['subject'], side=pair['side'], grid_row_cm=pair['cell_cm'][0], grid_col_cm=pair['cell_cm'][1]) for pair in pairs]
     pd.DataFrame(sizes).to_csv(args.out / 'foot_scale.csv', index=False)
-    print(len(people), 'people,', len(pairs), 'target feet')
+    print(len(pairs) // 2, 'people,', len(pairs), 'target feet')

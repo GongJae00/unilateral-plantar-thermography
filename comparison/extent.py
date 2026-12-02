@@ -9,6 +9,7 @@ Writes results/extent.json:
     OMP_NUM_THREADS=1 uv run python -m comparison.extent
 """
 import json
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -18,57 +19,62 @@ from scipy import ndimage
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C
-from comparison.references import BANDS
 from data.inaoe import REPORTED
 from layer.cells import person_folds
 from lesions.build import RISE, main_reads, stored_cells, stored_reads
 
 RESULTS = Path('results/extent.json')
 DIAMETERS_CM = [1, 2, 3, 4, 5, 6, 7, 8]
-SITES = ['forefoot', 'heel']
+SITES = dict(forefoot=slice(32, 64), heel=slice(96, 128))      # the second and the last quarter of the grid's rows
+STEPS = ['disc on the foot', 'foot mean held']
 
 
 def disc_distances(region, mask, cm):
     """Per site, the center cell and every cell's distance from it in cm."""
     depth = ndimage.distance_transform_edt(np.pad(mask, 1), sampling=cm)[1:-1, 1:-1]     # background beyond the grid's edge too
     cells = np.indices(mask.shape)
-    for site in SITES:
+    for rows in SITES.values():
         band = np.zeros_like(region)
-        band[BANDS[site]] = region[BANDS[site]]
+        band[rows] = region[rows]
         center = np.unravel_index(np.where(band, depth, -1).argmax(), mask.shape)
         yield center, np.hypot((cells[0] - center[0]) * cm[0], (cells[1] - center[1]) * cm[1])
 
 
-def lifts(directory):
-    """{reading: {step: lift per site and diameter}} with the disc added before the foot is centered and after."""
-    models = {reading: fold_nets(WEIGHTS / reading, 'cpu') for reading in READINGS}
-    out = {reading: {'disc on the foot': [], 'foot mean held': []} for reading in models}
-    for foot, rows in main_reads(stored_reads(directory)).items():
-        cache, fold = stored_cells(directory, foot), person_folds()[foot]
-        temp, mask, cm = cache['temp'][rows[0]], cache['mask'][rows[0]], cache['cm'][rows[0]]
-        ref_temp, ref_mask = cache['ref_temp'][0], cache['ref_mask'][0]
-        for center, distance in disc_distances(scored_region(mask, ref_mask, reads_other_foot=True), mask, cm):
-            discs = np.stack([RISE * (distance <= d / 2) * mask for d in [0, *DIAMETERS_CM]])
-            discs[0] = 0
-            for reading, (nets, populations) in models.items():
-                planes = foot_planes(temp + discs, np.repeat(mask[None], len(discs), 0), ref_temp, ref_mask, cm, populations[fold], READINGS[reading])
-                held = planes.clone()
-                held[:, 0] = planes[0, 0] + torch.tensor(discs, dtype=torch.float32)
-                for step, stack in (('disc on the foot', planes), ('foot mean held', held)):
-                    output = alarm_map(nets[fold], stack)[(slice(None), *center)]
-                    out[reading][step].append((output[1:] - output[0]) / RISE)
+def hold_models():
+    """Pool initializer: every worker holds the model's nets once, on one thread."""
+    global MODELS
+    torch.set_num_threads(1)
+    MODELS = {reading: fold_nets(WEIGHTS / reading, 'cpu') for reading in READINGS}
+
+
+def foot_lifts(directory, foot, row):
+    """{(reading, step): lift per diameter at each site} of one lesion-free foot, the disc added before the foot is
+    centered or after."""
+    cells, fold = stored_cells(directory, foot), person_folds()[foot]
+    temp, mask, cm, ref_temp, ref_mask = cells['temp'][row], cells['mask'][row], cells['cm'][row], cells['ref_temp'][0], cells['ref_mask'][0]
+    out = {(reading, step): [] for reading in MODELS for step in STEPS}
+    for center, distance in disc_distances(scored_region(mask, ref_mask, reads_other_foot=True), mask, cm):
+        discs = np.stack([np.zeros(mask.shape)] + [RISE * (distance <= d / 2) * mask for d in DIAMETERS_CM])
+        for reading, (nets, populations) in MODELS.items():
+            planes = foot_planes(temp + discs, np.repeat(mask[None], len(discs), 0), ref_temp, ref_mask, cm, populations[fold], READINGS[reading])
+            held = planes.clone()
+            held[:, 0] = planes[0, 0] + torch.tensor(discs, dtype=torch.float32)
+            for step, stack in zip(STEPS, (planes, held)):
+                output = alarm_map(nets[fold], stack)[(slice(None), *center)]
+                out[reading, step].append((output[1:] - output[0]) / RISE)
     return out
 
 
-def extent_readouts(directory):
-    quartiles = lambda values: {f'{d} cm': dict(zip(('q1', 'median', 'q3'), np.percentile(v, [25, 50, 75])))
-                                for d, v in zip(DIAMETERS_CM, np.transpose(values))}
-    read = lifts(directory)
-    return dict(rise=RISE, sites=len(read['two_foot']['disc on the foot']),
-                lift_per_degC={reading: {step: quartiles(values) for step, values in steps.items()} for reading, steps in read.items()})
+def extent_readouts(directory, workers=6):
+    feet = [(directory, foot, rows[0]) for foot, rows in main_reads(stored_reads(directory)).items()]
+    with Pool(workers, initializer=hold_models) as pool:
+        lifts = pool.starmap(foot_lifts, feet)
+    of_sites = {key: np.concatenate([foot[key] for foot in lifts]) for key in lifts[0]}
+    quartiles = lambda values: {f'{d} cm': dict(zip(('q1', 'median', 'q3'), np.percentile(v, [25, 50, 75]))) for d, v in zip(DIAMETERS_CM, values.T)}
+    return C.plain(dict(rise=RISE, sites=len(feet) * len(SITES),
+                        lift_per_degC={reading: {step: quartiles(of_sites[reading, step]) for step in STEPS} for reading in READINGS}))
 
 
 if __name__ == '__main__':
-    torch.set_num_threads(1)
-    RESULTS.write_text(json.dumps(C.plain(extent_readouts(REPORTED / 'lesions')), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(extent_readouts(REPORTED / 'lesions'), indent=1) + '\n')
     print('wrote', RESULTS)

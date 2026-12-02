@@ -54,7 +54,7 @@ def flat_other_foot(reported, folder):
 
 def cooled_territory(reported, folder):
     free = C.free_units(reported, 'INAOE')
-    thresholds = {detector: C.detector_thresholds(free, C.SHARE, detector) for detector in C.DETECTORS}
+    thresholds = {detector: C.detector_thresholds(free, detector) for detector in C.DETECTORS}
     out = {}
     for name in L.COOLINGS:
         cooled = C.free_units(C.tables(folder / f'cooled_{name}'), 'INAOE')
