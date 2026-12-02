@@ -1,9 +1,11 @@
 """Thermal captures of two other cameras, both feet in one image, each foot on its consensus outline.
 
 IAC-TecMed (19 people, each at T0, T5, T10 and T15) gives an outline per foot drawn on the registered visual
-image; malh12 (CINVESTAV foot soles) has outlines from its visual image, of which the 88 that passed QC are used. Either
-outline can leak onto background or leg skin, so each foot is read on the consensus outline: the dataset outline AND the
-foot that the thermal-label segmenter finds there. The segmenter's pixels first go to the nearer given foot,
+image. malh12 (CINVESTAV foot soles) gives none: its outlines were made for this study by SAM2 on the visual image,
+prompted with a box around each foot, and the 88 of 108 captures whose outlines passed its quality check are used
+(MALH12_OUTLINES). Either outline can leak onto background or leg skin, so each foot is read on the consensus outline:
+the given outline AND the foot that the thermal segmenter, a U-Net trained on outlines hand-drawn on thermal images,
+finds there. The segmenter's pixels first go to the nearer given foot,
 because where two soles touch it returns one blob for both (malh12 IR100001, IR100066). A capture whose two
 outlines disagree on either foot (Dice below MIN_DICE) is left out: IAC 1 of 76, malh12 6 of 88.
 
