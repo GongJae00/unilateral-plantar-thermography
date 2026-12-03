@@ -56,13 +56,14 @@ Each module of `comparison/` writes one record into `results/`, and `figures/` d
 | Other detectors, second simulation (Table 3) | `comparison/rivals.py` | `rivals.json` |
 | Lesions within inflamed skin's perfusion (Results) | `comparison/perfusion.py` | `perfusion.json` |
 | The comparison on two other cameras (Table 4) | `comparison/cameras.py` | `cameras.json` |
+| Lesions drawn after six conditions (Figure 6) | `comparison/mechanisms.py` | `mechanisms.json` |
 | Warm other foot, lost toes, cooled territory | `comparison/conditions.py` | `conditions.json` |
-| Arterial territories, where a colder foot alarms (Figure 6) | `comparison/territories.py` | `territories.json` |
+| Arterial territories, where a colder foot alarms (Figure 7) | `comparison/territories.py` | `territories.json` |
 | The widest warming the model reads | `comparison/extent.py` | `extent.json` |
 | Framework (Figure 1) | `figures/framework.py` | |
 | One lesion in each detector's output (Figure 5) | `figures/example.py` | |
 
-Two more records are not in the paper. `comparison/internals.py` reads where in the model a lesion's information comes from and where it is represented, for anyone who builds on the model: which input carries the output, how far around a cell the model looks, what it loses without each skip connection, and how well each level tells a lesion from a lesion-free foot's false peak (`internals.json`). `comparison/mechanisms.py` reads lesions drawn by clinical mechanism, such as a wound bed or a callus (`mechanisms.json`).
+One more record is not in the paper. `comparison/internals.py` reads where in the model a lesion's information comes from and where it is represented, for anyone who builds on the model: which input carries the output, how far around a cell the model looks, what it loses without each skip connection, and how well each level tells a lesion from a lesion-free foot's false peak (`internals.json`).
 
 | Term in the paper | In the code |
 |---|---|
@@ -99,7 +100,8 @@ for M in alarm_rate criteria located references rivals \
          perfusion internals mechanisms; do
   uv run python -m comparison.$M
 done
-for M in framework leads example territories tables; do
+for M in framework leads example mechanisms \
+         territories tables; do
   uv run python -m figures.$M
 done
 uv run pytest

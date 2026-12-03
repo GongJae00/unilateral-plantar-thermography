@@ -1,4 +1,4 @@
-"""Figure 6: the arterial territories of the sole, and where the one-foot reading alarms on lesion-free feet when a part of both
+"""Figure 7: the arterial territories of the sole, and where the one-foot reading alarms on lesion-free feet when a part of both
 feet is 2 degC colder, from results/territories.json. The territories are INAOE's cut of the sole and the blue is the
 cooling averaged over the feet, so the figure needs the reported run's cells.
 
@@ -113,7 +113,7 @@ def territories(out):
                                   ('uncooled', 'lateral heel', (90, 37), 90), ('PT', 'alarm,\nuncooled too', (45, 42), 45),
                                   ('PT', 'alarm only\nwhen cooled', (92, 37), 92)]:
         label(panels[case], text, cell, row, cm)
-    save(fig, out, 'fig6_territories')
+    save(fig, out, 'fig7_territories')
 
 
 if __name__ == '__main__':
