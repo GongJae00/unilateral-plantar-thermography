@@ -2,7 +2,7 @@
 model's located share (method), the detector's (best), their difference (gap) and its interval, and the model against
 its best rule the same way.
 
-A detector's per-read scores do not depend on the model it is compared with. Its module (detectors/filters.py,
+A detector's per-read scores do not depend on the model it is compared with. Its module (detectors/angiosomes.py, filters.py,
 lesion_free.py, linear.py) writes them, and this one reads every score file of a folder. The same readout on the second
 generator's lesions (lesions/second_generator.py) asks whether a lead holds on lesions the model was not trained to:
 there only the closest detector learned from lesion-free feet alone, the denoising autoencoder, is scored.
@@ -20,9 +20,11 @@ import pandas as pd
 
 from comparison import criteria as C
 from data.inaoe import REPORTED
+from detectors.angiosomes import ANGIOSOME_DETECTORS
 
 RESULTS = Path('results/rivals.json')
 BEST_RULE = 'best rule'
+COMPARED = ANGIOSOME_DETECTORS | C.OTHER_DETECTORS       # each with the model's reading it is compared with
 
 
 def scored_reads(directory, scores_folder):
@@ -40,7 +42,7 @@ def against(free, lesions, task):
 def rivals(directory, scores_folder, names, workers):
     """{reading: {rival: the model against it}} for its best rule and the named detectors that share its images."""
     table = scored_reads(directory, scores_folder)
-    tasks = [(reading, BEST_RULE) for reading in C.RULES] + [(C.OTHER_DETECTORS[name], name) for name in names]
+    tasks = [(reading, BEST_RULE) for reading in C.RULES] + [(COMPARED[name], name) for name in names]
     with Pool(workers) as pool:
         results = pool.map(partial(against, C.free_units(table, 'INAOE'), C.lesion_reads(table)), tasks, chunksize=1)
     out = {reading: {} for reading in C.RULES}
@@ -50,7 +52,7 @@ def rivals(directory, scores_folder, names, workers):
 
 
 def rival_readouts(directory, scores_folder, second_generator, workers=6):
-    return C.plain(dict(lesions=rivals(directory, scores_folder, list(C.OTHER_DETECTORS), workers),
+    return C.plain(dict(lesions=rivals(directory, scores_folder, list(COMPARED), workers),
                         second_generator=rivals(second_generator, second_generator / 'scores', ['denoising_one_foot'], workers)))
 
 

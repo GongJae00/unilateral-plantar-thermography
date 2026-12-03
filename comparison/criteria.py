@@ -36,6 +36,7 @@ import pandas as pd
 from alarm.net import READINGS
 from alarm.thresholds import split_thresholds, threshold
 from data.inaoe import REPORTED
+from detectors.angiosomes import ANGIOSOME_DETECTORS
 from detectors.rules import RULE_DEGC, STATISTICS
 from lesions.build import RISE, stored_reads
 
@@ -46,7 +47,7 @@ ALARM_RATE = round(json.loads(Path('results/alarm_rate.json').read_text())['alar
 RULES = dict(two_foot=dict(literal='six_site', matched='six_site', offset='six_offset', tolerant='tolerant', anatomic='anatomic', anatomic_literal='anatomic'),
              one_foot=dict(one_range='one_range', one_atlas='one_atlas', one_hottest='one_hottest', one_itr='one_itr'))
 LITERAL_RULES = {'literal', 'anatomic_literal'}
-RULE_STATISTIC = RULES['two_foot'] | RULES['one_foot']
+RULE_STATISTIC = RULES['two_foot'] | RULES['one_foot'] | {name: name for name in ANGIOSOME_DETECTORS}
 DETECTORS = [*READINGS, *RULES['one_foot'], *RULES['two_foot']]     # the model's two readings are two detectors
 # The other detectors, each with a toe and a body output as the model has, by the reading each is compared with, whose
 # toe alarm rate it takes; 'flat' is the two-foot reading with a flat other foot (comparison/conditions.py).
@@ -165,7 +166,7 @@ def free_units(table, dataset, outline=None):
     if outline:
         part = part[part.outline == outline]
     outputs = [f'{name}_{part}' for name in TOE_ALARM_RATE for part in ('toe', 'body')]
-    readouts = [c for c in [*STATISTICS, *outputs] if c in table]
+    readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *outputs] if c in table]
     return part.groupby('unit' if dataset == 'INAOE' else 'name').agg({c: 'max' for c in readouts} | {'person': 'first'}).reset_index()
 
 

@@ -132,6 +132,7 @@ for D in inpainting denoising_one_foot denoising_two_foot; do
   uv run python -m detectors.lesion_free train $D \
       --weights $R/weights/$D --device cuda
 done
+uv run python -m detectors.angiosomes --out $R/scores
 uv run python -m detectors.filters --out $R/scores
 uv run python -m detectors.linear score --out $R/scores
 for D in padim patchcore inpainting denoising_one_foot denoising_two_foot; do

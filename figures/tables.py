@@ -128,6 +128,7 @@ def detectors():
             r'Detector & Located & Lead [95\% CI] & Located & Lead [95\% CI] \\', r'\midrule',
             row('Strongest rule', ['best rule'], ['best rule']),
             *block('Not trained, on the layer'),
+            row(r'\quad Angiosome estimator', ['angiosome_two_foot'], ['angiosome_one_foot']),
             row(r'\quad Whitened matched filter', ['whitened_two_foot'], ['whitened_one_foot']),
             row(r'\quad Center-surround filter', CENTER_SURROUND['two_foot'], CENTER_SURROUND['one_foot']),
             *block('Learned from lesion-free feet alone'),
