@@ -73,18 +73,20 @@ def sources():
 
 def procedure():
     steps = [
-        ('1', r"$f \leftarrow$ the sole map's 128 $\times$ 48 cells, each its pixels' mean weighted by skin reliability"),
-        ('2', r"$d \leftarrow f$ minus its mean over the cells with enough skin under them"),
-        ('3', r"$p \leftarrow$ per-cell mean and SD of $d$ over lesion-free feet"),
+        ('1', r"$f \leftarrow$ weighted mean of the pixels in each cell of the sole map"),
+        ('2', r"$d \leftarrow f$ minus the foot's mean"),
+        ('3', r"$p \leftarrow$ mean and SD of $d$ in each cell over lesion-free feet"),
         ('4', r"\textbf{if} the other foot is imaged:"),
-        ('', r"\quad $r \leftarrow$ the other foot's $d$, mirrored, toe rows as a local maximum"),
+        ('', r"\quad $r \leftarrow$ the other foot's $d$, mirrored"),
+        ('', r"\quad toe rows of $r \leftarrow$ highest $r$ nearby"),
         ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the two-foot thresholds"),
         ('', r"\textbf{else}:"),
         ('', r"\quad $r \leftarrow 0$"),
         ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the one-foot thresholds"),
-        ('5', r"$m \leftarrow M(d, p, r)$, the rise attributed to a lesion at each cell"),
-        ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or} $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
-        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more")]
+        ('5', r"$m \leftarrow M(d, p, r)$, the lesion's rise in each cell"),
+        ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or}"),
+        ('', r"\quad $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
+        ('7', r"location $\leftarrow$ the maximum further above its threshold")]
     toe_share = {reading: rate / criteria.ALARM_RATE for reading, rate in ALARM['toe_alarm_rate'].items()}
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
@@ -96,7 +98,7 @@ def procedure():
         f"{min(train.TRAIN_DEPTHS)} to {max(train.TRAIN_DEPTHS):g} mm deep, with peak rises of {train.AMPLITUDE_RANGE[0]} to {train.AMPLITUDE_RANGE[1]:g} °C. "
         f"On {100 * train.CAMERA_P:g}% of the training thermograms the temperatures were varied as another camera might read them, with the contrast scaled by "
         f"{train.CAMERA_GAIN[0]} to {train.CAMERA_GAIN[1]}, noise of up to {train.CAMERA_NOISE_C} °C and, in {100 * train.BLUR_P:g}% of the batches, a blur.")
-    return table('Procedure of the Model with Both Feet and with One.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
+    return table("Procedure of the Model's Two Readings.", 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
                  [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.15}')
 
