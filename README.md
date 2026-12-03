@@ -54,6 +54,7 @@ Each module of `comparison/` writes one record into `results/`, and `figures/` d
 | Leads by rise, region, kind and alarm rate (Figures 2, 3, 5) | `comparison/located.py` | `located.json` |
 | Residual under each reference (Table 2) | `comparison/references.py` | `references.json` |
 | Other detectors, second generator (Table 3) | `comparison/rivals.py` | `rivals.json` |
+| Lesions within inflamed skin's perfusion (Table 3) | `comparison/perfusion.py` | `perfusion.json` |
 | The comparison on two other cameras (Table 4) | `comparison/cameras.py` | `cameras.json` |
 | Warm other foot, lost toes, cooled territory | `comparison/conditions.py` | `conditions.json` |
 | Arterial territories, where a colder foot alarms (Figure 6) | `comparison/territories.py` | `territories.json` |
@@ -68,6 +69,7 @@ Two more records are not in the paper. `comparison/internals.py` reads where in 
 | Skin reliability, reading region | `reliability`, `reading_region` in `layer/cells.py` |
 | Lesion's draws and surface rise | `lesion_spec`, `lesion_field` in `lesions/field.py` |
 | Plantar zones | `lesions/placement.py` |
+| Perfusion a lesion's rise needs | `lesions/perfusion.py` |
 | Inputs *d*, *p* and *r* | `alarm_planes`, `population_reference` in `alarm/net.py` |
 | The two readings and their toe shares | `configs/alarm.json` |
 | Thresholds of the toe rows and the sole | `alarm/thresholds.py` |
@@ -94,7 +96,7 @@ uv sync
 export OMP_NUM_THREADS=1
 for M in alarm_rate criteria located references rivals \
          cameras conditions territories extent \
-         internals mechanisms; do
+         perfusion internals mechanisms; do
   uv run python -m comparison.$M
 done
 for M in framework leads example territories tables; do
@@ -119,6 +121,7 @@ for L in kinds second_generator mechanisms; do
   uv run python -m lesions.build --out $R/$L --law $L
 done
 uv run python -m lesions.conditions --out $R/conditions
+uv run python -m lesions.perfusion --tables $R/lesions
 uv run python -m comparison.sessions --tables $R/lesions
 
 uv run python -m alarm.train --out $R/weights

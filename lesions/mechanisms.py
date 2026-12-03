@@ -10,11 +10,11 @@ other; the draw and two terms of the field are this module's. comparison/mechani
   co-warming  a uniform perfusion rise over the foot raises each skin point in proportion to its deficit below arterial
               temperature (the zero mode of the same Pennes source), so cooler toes warm more; its peak is co_ratio times
               the lesion's own, and the sum is rescaled to peak 1, so the amplitude stays the peak rise
-  wound bed   an open ulcer's moist bed, without epidermis, loses heat to evaporation: on a disc of the wound's diameter
-              (through the camera, kept on tissue) the warming is cut by the share bed_suppression and a fixed
-              bed_cooling_c is added at every amplitude, as callus cooling is; the warming is then rescaled to peak 1, which
-              now sits on the rim. periwound_offset_c + amplitude * periwound_rise_per_degc is the image's mean on the circle
-              PERIWOUND_CM outside the bed's edge minus the bed's mean, Collins 2025's reading of a wound
+  wound bed   an open ulcer's moist bed, under most infections too, has no epidermis and loses heat to evaporation: on a disc
+              of the wound's diameter (through the camera, kept on tissue) the warming is cut by the share bed_suppression
+              and a fixed bed_cooling_c is added at every amplitude, as callus cooling is; the warming is then rescaled to
+              peak 1, which now sits on the rim. periwound_offset_c + amplitude * periwound_rise_per_degc is the image's
+              mean on the circle PERIWOUND_CM outside the bed's edge minus the bed's mean, Collins 2025's reading of a wound
 """
 import json
 from pathlib import Path
@@ -68,11 +68,13 @@ def mechanism_spec(zone, rng):
     spec['co_ratio'] = rng.uniform(*co['ratio']) if rng.uniform() < co['p'] else 0.0
 
     spec['bed_diameter_cm'] = spec['bed_suppression'] = spec['bed_cooling_c'] = 0.0
-    if law['kind'] == 'ring':
+    ring = law['kind'] == 'ring'
+    if ring or 'wound_bed' in law and rng.uniform() < law['wound_bed']['p']:
         bed = law['wound_bed']
         spec['bed_diameter_cm'] = log_normal(rng, bed['diameter_cm'])
-        spec['ring_width_cm'] = rng.uniform(*bed['rim_width_cm'])
-        spec['diameter_cm'] = spec['bed_diameter_cm'] + spec['ring_width_cm']     # the ridge sits half a rim outside the edge
+        if ring:
+            spec['ring_width_cm'] = rng.uniform(*bed['rim_width_cm'])
+            spec['diameter_cm'] = spec['bed_diameter_cm'] + spec['ring_width_cm']     # the ridge sits half a rim outside the edge
         spec['bed_suppression'] = rng.uniform(*bed['suppression'])
         spec['bed_cooling_c'] = log_normal(rng, bed['cooling_c'])
         spec['callus_mm'] = 0.0                                                   # an open wound has no keratin over it

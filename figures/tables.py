@@ -6,11 +6,12 @@ lead over it, one block per property that sets the detectors apart. Table 4: the
 """
 import argparse
 import json
+import math
 from pathlib import Path
 
 from alarm import train
 from alarm.net import CONFIG, IN_PLANES, WIDTH, UNet
-from comparison import cameras, criteria, located, references, rivals
+from comparison import cameras, criteria, located, perfusion, references, rivals
 from data.external import iac_metadata, iac_people
 from data.inaoe import demographics
 from detectors.rules import RULE_DEGC, TOLERANCE_CM
@@ -19,7 +20,8 @@ from lesions.field import CONFIG as LESION_CONFIG
 
 CINVESTAV_CAPTURES = 108       # thermograms in the set's archive
 MINUS = '\N{MINUS SIGN}'
-ALARM, REFERENCES, LOCATED, RIVALS, CAMERAS = (json.loads(module.RESULTS.read_text()) for module in (criteria, references, located, rivals, cameras))
+ALARM, REFERENCES, LOCATED, RIVALS, CAMERAS, PERFUSION = (json.loads(module.RESULTS.read_text())
+                                                          for module in (criteria, references, located, rivals, cameras, perfusion))
 COUNTS = {4: 'four', 5: 'five', 6: 'six'}
 CENTER_SURROUND = {reading: [f'{form}_{reading}' for form in forms] for reading, forms in
                    dict(two_foot=['center_surround', 'cellwise', 'cellwise_center_surround'], one_foot=['center_surround', 'cellwise_center_surround']).items()}
@@ -147,7 +149,8 @@ def detectors():
             *block('Trained on planted lesions'),
             row(r'\quad The model made linear', ['linear_two_foot'], ['linear_one_foot']),
             rf"\quad The model & {model['two_foot']:.2f} & Reference & {model['one_foot']:.2f} & Reference \\"]
-    single = LOCATED['one_threshold']
+    single, attainable = LOCATED['one_threshold'], PERFUSION['by_rise'][f'{RISE:g}']
+    peak_error = math.ceil(100 * max(abs(ratio - 1) for ratio in PERFUSION['first_order']['peak_ratio']))
     note = r'Lesions, leads and intervals (CI, confidence interval) are as in Figure~\ref{fig:rise}' + latex(
         f" at {RISE:g} °C, every detector at the rule's alarm rate except the two forms kept at {RULE_DEGC} °C, which alarm on {ALARM['lesion_free_alarm']['literal']:.2f} on the layer's cells. With both feet the strongest "
         f"rule is the best of {COUNTS[len(criteria.RULES['two_foot'])]} forms. Four read the six sites, the midfoot one lateral, at fixed "
@@ -158,6 +161,10 @@ def detectors():
         'its mean. Each other detector is within 0.01 of its best configuration on these lesions, which favors it. Like the model, the filters and the '
         'learned detectors have one threshold for the toe rows and one for the rest of the sole. With a single threshold, as the rules and the angiosome estimator have, the '
         f"model's leads over the strongest rule were {signed(single['two_foot']['gap'])} with both feet and {signed(single['one_foot']['gap'])} with one. "
+        f"The simulation is first order in the perfusion rise, and a separate finite-volume solution in the same layers gave its peaks within {peak_error}% for "
+        f"{PERFUSION['first_order']['sources']} round sources. Beyond first order, {100 * attainable['share']:.0f}% of these lesions need at most {perfusion.INFLAMED} times the dermis's "
+        rf"resting perfusion, the flux ratio measured in a tuberculin reaction \cite{{newton1996}}, and on them the leads over the strongest rule were "
+        f"{signed(attainable['two_foot']['within']['gap'])} with both feet and {signed(attainable['one_foot']['within']['gap'])} with one. "
         'A dash marks a detector read in the other way only.')
     return table(f'Located Sensitivity to {RISE:g} °C Lesions by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', rows, [note],
                  environment='table', placement='[!t]')
