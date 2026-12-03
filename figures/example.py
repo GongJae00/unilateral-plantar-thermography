@@ -1,4 +1,4 @@
-"""Figure 4: one planted lesion on the pair of feet it was read on, with each detector's margin over its threshold. The
+"""Figure 5: one planted lesion on the pair of feet it was read on, with each detector's margin over its threshold. The
 lesion is the one nearest to the medians of its region among those that both of the model's readings locate and neither
 best rule does. The model's weights read its cells again and the lesion is planted again on the native pixels, so the figure
 needs the reported run and INAOE's thermograms. figures/framework.py draws the same case.
@@ -179,7 +179,7 @@ def example(out):
     height_mm = 81
     fig = plt.figure(figsize=(TEXT_MM * MM, height_mm * MM))
     fig.set_layout_engine('none')    # the grid below places the panels and headings, not the style's constrained layout
-    grid = fig.add_gridspec(2, 8, width_ratios=[1, 1, 0.85, 1, 1, 0.75, 1, 1], height_ratios=[54, 1.8], wspace=0.06,
+    grid = fig.add_gridspec(2, 9, width_ratios=[1, 1, 0.85, 1, 1, 0.6, 1, 0.15, 1], height_ratios=[54, 1.8], wspace=0.06,
                             hspace=0.26, top=1 - 12 / height_mm, bottom=10 / height_mm, left=0.01, right=0.99)
 
     def panel(column, title, under):
@@ -198,13 +198,13 @@ def example(out):
     bar.set_label('Temperature (°C)')
 
     maps = {}
-    for column, title, detector in [(3, '(c) Tolerant rule', 'tolerant'), (4, '(d) Model', 'two_foot'),
-                                    (6, '(e) Maximum', 'one_hottest'), (7, '(f) Model', 'one_foot')]:
+    for column, title, detector in [(3, '(c) Tolerant form', 'tolerant'), (4, '(d) Model', 'two_foot'),
+                                    (6, '(e) Foot\u2019s maximum', 'one_hottest'), (8, '(f) Model', 'one_foot')]:
         outcome = outcomes[detector]
         located = 'located' if outcome['distance'] <= C.LOCATED_CM else f"alarm {outcome['distance']:.1f} cm away"
         maps[detector] = panel(column, title, located if outcome['alarmed'] else 'no alarm')
         shown = margin_map(maps[detector], outcome, cells, feet['target'], toe_edge=detector in READINGS)
-    margin_bar(fig, shown, fig.add_subplot(grid[1, 3:8]))
+    margin_bar(fig, shown, fig.add_subplot(grid[1, 3:9]))
     for (first, second), heading in [(thermograms, 'Thermograms'), ((maps['tolerant'], maps['two_foot']), 'Both feet'),
                                      ((maps['one_hottest'], maps['one_foot']), 'Other foot hidden')]:
         group_heading(fig, first, second, heading, above_mm=6.0)
@@ -212,7 +212,7 @@ def example(out):
 
     peak = cell_xy(outcomes['two_foot']['peak'], cm)
     toe_y, foot_edge = TOE_ROWS * cm[0], 0.9 * cm[1] * np.flatnonzero(cells['mask'][TOE_ROWS])[0]
-    for detector, text, xy, at in [('tolerant', 'not read', (foot_edge + 0.45, 0.55 * extent[2]), 0.55 * extent[2]),
+    for detector, text, xy, at in [('tolerant', 'excluded', (foot_edge + 0.45, 0.55 * extent[2]), 0.55 * extent[2]),
                                    ('tolerant', '2 cm around\nthe lesion\u2019s\ncenter',
                                     (center[0] - 0.95 * C.LOCATED_CM, center[1] - 0.3 * C.LOCATED_CM), center[1] - 2.6),
                                    ('two_foot', 'toe rows', (0.72 * extent[1], toe_y - 1.6), toe_y - 1.6),
@@ -225,7 +225,7 @@ def example(out):
             ax.plot([x, xy[0]], [at, xy[1]], color=color, lw=width, clip_on=False, zorder=6)
         ax.set(xlim=limits[0], ylim=limits[1])    # the map keeps its scale
         ax.text(x + (-0.35 if on_left else 0.35), at, text, ha='right' if on_left else 'left', va='center', linespacing=1.15, fontsize=label_size)
-    save(fig, out, 'fig4_example')
+    save(fig, out, 'fig5_example')
 
 
 if __name__ == '__main__':

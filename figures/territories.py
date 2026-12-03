@@ -20,13 +20,13 @@ from layer.atlas import ATLAS_OUTLINE, GRID
 from layer.cells import TOE_ROWS
 
 READING = 'one_foot'
-CASES = {'uncooled': '(b) Uncooled', 'plantar arteries': '(c) Plantar arteries', 'PT': '(d) Posterior tibial', 'lateral heel': '(e) Lateral heel'}
-HEIGHT_MM, TOP_MM, SOLE_MM = 80, 12, 53
+CASES = {'uncooled': '(b) Uncooled', 'plantar arteries': '(c) Plantar arteries', 'PT': '(d) Posterior tibial artery', 'lateral heel': '(e) Lateral heel'}
+HEIGHT_MM, TOP_MM, SOLE_MM = 82, 12, 53
 LEFT_MM = {'territories': 2, 'uncooled': 34, 'plantar arteries': 76, 'PT': 108, 'lateral heel': 149}    # room for the labels right of (b) and (d)
 COLD = LinearSegmentedColormap.from_list('cold', ['white', '#3b6ea8'])
 OTHER_PEAK = dict(marker='o', ls='none', ms=3.0, mfc='white', mec=MODEL, mew=0.5)
 ADDED_PEAK = dict(marker='o', ls='none', ms=3.2, mfc=MODEL, mec='white', mew=0.3)
-LABELS = {'MPA,\nLPA': (23, 9), 'LPA': (40, 31), 'MPA': (59, 9.2), 'MCA': (99, 12), 'LCA': (99, 30)}    # the cell each name is centered on
+LABELS = {'MPA,\nLPA': (28, 8.3), 'LPA': (40, 31), 'MPA': (50, 8.1), 'MCA': (99, 12), 'LCA': (99, 30)}    # the cell each name is centered on
 
 
 def borders(feet, cm):
@@ -79,7 +79,7 @@ def alarm_panel(ax, patch, case, record, feet, border, cm):
     for peaks, style in ((alarms['other_peaks'], OTHER_PEAK), (alarms['added_peaks'], ADDED_PEAK)):
         rows, cols = np.unravel_index(np.array(peaks, int), GRID)
         ax.plot((cols + 0.5) * cm[1], (rows + 0.5) * cm[0], zorder=4, clip_on=False, **style)
-    under(ax, f'alarm rate {alarms["people"]:.2f}')
+    under(ax, f'alarm rate {100 * alarms["people"]:.0f}%')
     return shown
 
 
@@ -108,9 +108,9 @@ def territories(out):
     group_heading(fig, panels['plantar arteries'], panels['lateral heel'], 'Cooled part of both feet', above_mm=6.0)
     left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
     bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(5))
-    bar.set_label('Cooled by (°C)')
-    for case, text, cell, row in [('uncooled', 'toe rows', (TOE_ROWS - 0.5, 42), 25), ('uncooled', 'alarm', (49, 42), 49),
-                                  ('uncooled', 'lateral heel', (90, 43), 90), ('PT', 'alarm,\nuncooled too', (45, 42), 45),
+    bar.set_label('Cooling (°C)')
+    for case, text, cell, row in [('uncooled', 'toe rows', (20, 36), 20), ('uncooled', 'alarm', (49, 42), 49),
+                                  ('uncooled', 'lateral heel', (90, 37), 90), ('PT', 'alarm,\nuncooled too', (45, 42), 45),
                                   ('PT', 'alarm only\nwhen cooled', (92, 37), 92)]:
         label(panels[case], text, cell, row, cm)
     save(fig, out, 'fig6_territories')

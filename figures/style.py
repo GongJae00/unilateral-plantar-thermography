@@ -1,6 +1,7 @@
-"""What the paper's figures share: the venue's width, the colors of the model and the rules, the mark of a paired lead, and
-the heading over a group of panels."""
+"""What the paper's figures share: the venue's width, the colors of the model and the rules, the mark of a paired difference,
+the percent axes and the heading over a group of panels."""
 import matplotlib.pyplot as plt
+from matplotlib.ticker import PercentFormatter
 
 plt.style.use('figures/paper.mplstyle')
 
@@ -17,6 +18,12 @@ def difference_marks(ax, center, position, low, high, vertical):
     ax.plot(*xy, 'D', color=MODEL, ms=3.0, zorder=2)
     error = [center - low, high - center]
     ax.errorbar(*xy, **{'yerr' if vertical else 'xerr': error}, fmt='none', ecolor=MODEL, lw=0.9, capsize=3.6, zorder=3)
+
+
+def percent(*axes):
+    """Label axes of fractions in percent, the unit in the axis label."""
+    for axis in axes:
+        axis.set_major_formatter(PercentFormatter(1, decimals=0, symbol=''))
 
 
 def group_heading(fig, first, second, heading, above_mm):

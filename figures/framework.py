@@ -1,4 +1,4 @@
-"""Figure 1: from a foot's outline to a located alarm, on the case of Figure 4 and one thermogram of another camera. The
+"""Figure 1: from a foot's outline to a located alarm, on the case of Figure 5 and one thermogram of another camera. The
 image panels and the values their labels show are written here, each by the function of its panel, and composed by
 framework.tex, whose panel (e) draws the model; every foot panel shares one print scale. Needs the reported run, INAOE's and
 IAC-TecMed's thermograms, pdflatex and pdftoppm.

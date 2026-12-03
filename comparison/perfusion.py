@@ -4,7 +4,7 @@ that Newton et al. measured in the tuberculin reaction (Int J Microcirc Clin Exp
 
   first_order  the finite volumes of lesions/perfusion.py against the Fourier solution that plants the lesions, both to first
                order, for the round sources of SOURCES: their peaks' ratio and the largest difference of their profiles within
-               PROFILE_M, as a share of the peak. A wider and deeper source, as some of the heel's, differs by up to 5 % at the
+               PROFILE_M, as a share of the peak. A wider and deeper source, as some of the heel's, differs by about 5 % at the
                peak, which a lesion's map is scaled to, since the plane repeats after 25.6 cm and the volumes end at 11 cm
   by_rise      at each peak rise, the share of the lesions within that perfusion, and both leads on them
 
