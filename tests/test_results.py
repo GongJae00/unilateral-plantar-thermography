@@ -13,7 +13,7 @@ LESIONS, KINDS = REPORTED / 'lesions', REPORTED / 'kinds'
 RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
            'alarm': lambda: C.operating_point(LESIONS),
            'located': lambda: located.located_readouts(LESIONS, KINDS),
-           'cameras': lambda: cameras.camera_readouts(C.tables(LESIONS)),
+           'cameras': lambda: cameras.camera_leads(C.tables(LESIONS)),
            'references': lambda: references.reference_residuals(LESIONS),
            'extent': lambda: extent.extent_readouts(LESIONS),
            'conditions': lambda: conditions.condition_readouts(LESIONS, REPORTED / 'conditions'),

@@ -54,7 +54,7 @@ Each module of `comparison/` writes one record into `results/`, and `figures/` d
 | Leads by rise, region, kind and alarm rate (Figures 2, 3, 5) | `comparison/located.py` | `located.json` |
 | Residual under each reference (Table 2) | `comparison/references.py` | `references.json` |
 | Other detectors, second generator (Table 3) | `comparison/rivals.py` | `rivals.json` |
-| Alarms on two other cameras | `comparison/cameras.py` | `cameras.json` |
+| The comparison on two other cameras (Table 4) | `comparison/cameras.py` | `cameras.json` |
 | Warm other foot, lost toes, cooled territory | `comparison/conditions.py` | `conditions.json` |
 | Arterial territories, where a colder foot alarms (Figure 6) | `comparison/territories.py` | `territories.json` |
 | The widest warming the model reads | `comparison/extent.py` | `extent.json` |
@@ -83,7 +83,7 @@ The three sets are public and are not redistributed here. Extract them under `ru
 | [IAC-TecMed](https://iac.es/en/science-and-technology/technology-transfer-iactec/forms) | 19 volunteers | `iac_tecmed/extracted/Processed` | CC BY 4.0 |
 | [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | not stated | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 
-The model is trained and tested on INAOE. The other two come from other cameras and only show how far the alarm rate carries. Their feet are read where an outline from the visible image and one from the thermal image agree. Those outlines were drawn by SAM2 and by a U-Net trained on other sets' hand-drawn outlines, which are not part of this code.
+The model is trained and tested on INAOE. The other two come from other cameras, and the same weights read their feet with the same lesions planted. Their feet are read where an outline from the visible image and one from the thermal image agree. Those outlines were drawn by SAM2 and by a U-Net trained on other sets' hand-drawn outlines, which are not part of this code.
 
 ## Running it
 

@@ -1,7 +1,9 @@
 """The arterial territories of the sole (angiosomes) on the lesion-free feet of people with diabetes: how far their temperatures
 differ between people, whether one thermogram shows that a territory has cooled, and where the model alarms on a foot of
-which a part has cooled. INAOE's masks give each foot the four territories of data.inaoe.ANGIOSOMES; the posterior tibial
-artery (PT) feeds three of them and the peroneal artery the fourth, the lateral heel.
+which a part has cooled. INAOE's masks give each foot the four territories of data.inaoe.ANGIOSOMES: the medial and the lateral
+plantar artery and the medial calcaneal, branches of the posterior tibial artery (PT), and the lateral calcaneal, of the
+peroneal. Anatomy gives the whole plantar heel to both calcaneal arteries (Attinger et al. 2006), so a foot whose posterior
+tibial artery is obstructed can keep its whole heel warm or, on INAOE's cut, its lateral half.
 
   spread       a territory's contrast is its median temperature minus the median of the rest of the reading region, medians
                so that a lesion hardly moves it: its SD over the feet (one_foot) and the SD of the left-right difference of
@@ -14,10 +16,10 @@ artery (PT) feeds three of them and the peroneal artery the fourth, the lateral 
                uncooled foot's contrast with both
   alarms       the model at its thresholds for the alarm rate with one part of the sole 2 degC colder on average, on the right
                foot or on both: the share of people it alarms on, the feet that alarm, those of them that did not alarm
-               uncooled (added), how many of either peak in the lateral heel, and the cells where the added and the other
-               alarms peak, numbered along the grid's rows. The parts are the PT's territories, the peroneal one, the front of the
-               foot (no territory) and a fall toward the toes
-  spared_cm    how wide the lateral heel is: the diameter of the largest circle in it, the median over the feet
+               uncooled (added), how many of those peak in each half of the heel, and the cells where the added and the other
+               alarms peak, numbered along the grid's rows. The parts (cold_part) are the two plantar arteries' territories,
+               which spare the whole heel, the PT's on INAOE's cut, which spare its lateral half, that half alone, the front of
+               the foot and a fall toward the toes
 
 Writes results/territories.json:
     OMP_NUM_THREADS=1 uv run python -m comparison.territories
@@ -28,7 +30,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from scipy import ndimage
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets
@@ -44,8 +45,8 @@ RESULTS = Path('results/territories.json')
 COOLED_BY = [0, 1, 2, 3]    # degC, on average over the territory
 FALSE_CALLS = 0.10
 FRONT = 0.4                 # the front of the foot, as a part of its length
-PARTS = ['PT', 'peroneal', 'front', 'toward the toes']
-LATERAL_HEEL = 'LCA'        # the peroneal territory
+PARTS = ['plantar arteries', 'PT', 'lateral heel', 'front', 'toward the toes']
+HEEL = dict(lateral='LCA', medial='MCA')     # the halves of the heel on INAOE's cut
 
 
 def lesion_free_feet(directory):
@@ -103,7 +104,9 @@ def cold_part(part, foot):
     if part == 'toward the toes':
         fall = np.where(foot['mask'], 1 - along, 0)
         return -COOLING_DEGC * fall / fall[foot['mask']].mean()
-    zone = dict(PT=foot['territories']['PT'], peroneal=foot['territories'][LATERAL_HEEL], front=foot['mask'] & (along < FRONT))[part]
+    territories = foot['territories']
+    zone = {'plantar arteries': territories['MPA'] | territories['LPA'], 'PT': territories['PT'], 'lateral heel': territories[HEEL['lateral']],
+            'front': foot['mask'] & (along < FRONT)}[part]
     return cooling_field(foot['mask'], zone, foot['cm'])
 
 
@@ -126,7 +129,7 @@ def largest_outputs(feet, changes, reading, model):
 
 
 def alarms(feet):
-    heel = [foot['territories'][LATERAL_HEEL] for foot in feet.values()]
+    heel = {half: np.stack([foot['territories'][name].ravel() for foot in feet.values()]) for half, name in HEEL.items()}
     cold = {part: {number: cold_part(part, foot) for number, foot in feet.items()} for part in PARTS}
     cases = {f'{part}, {name}': {number: cold[part][number] if foot['side'] in sides else 0 for number, foot in feet.items()}
              for part in PARTS for name, sides in COOLINGS.items()}
@@ -139,18 +142,18 @@ def alarms(feet):
         for case, of_feet in outputs.items():
             margins = np.stack([of_feet[column] - limit for column, limit in thresholds.items()], 1)
             peaks = np.where(margins.argmax(1) == 0, of_feet.toe_cell, of_feet.body_cell)
-            alarmed, in_heel = C.fires(of_feet, thresholds), np.array([cells.flat[peak] for cells, peak in zip(heel, peaks)])
+            alarmed = C.fires(of_feet, thresholds)
             added = alarmed & ~before
-            out[reading][case] = dict(people=pd.Series(alarmed).groupby(of_feet.person).any().mean(), feet=alarmed.sum(), in_lateral_heel=(alarmed & in_heel).sum(),
-                                      added=added.sum(), added_in_lateral_heel=(added & in_heel).sum(), added_peaks=list(peaks[added]), other_peaks=list(peaks[alarmed & ~added]))
+            out[reading][case] = dict(people=pd.Series(alarmed).groupby(of_feet.person).any().mean(), feet=alarmed.sum(), added=added.sum(),
+                                      added_in_heel={half: cells[added, peaks[added]].sum() for half, cells in heel.items()},
+                                      added_peaks=list(peaks[added]), other_peaks=list(peaks[alarmed & ~added]))
     return out
 
 
 def territory_readouts(directory):
     torch.set_num_threads(1)
     feet = lesion_free_feet(directory)
-    spared = [2 * ndimage.distance_transform_edt(foot['territories'][LATERAL_HEEL], sampling=foot['cm']).max() for foot in feet.values()]
-    return C.plain(dict(feet=len(feet), **spread_and_cooling(feet), spared_cm=np.median(spared), alarms=alarms(feet)))
+    return C.plain(dict(feet=len(feet), **spread_and_cooling(feet), alarms=alarms(feet)))
 
 
 if __name__ == '__main__':

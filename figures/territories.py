@@ -20,9 +20,9 @@ from layer.atlas import ATLAS_OUTLINE, GRID
 from layer.cells import TOE_ROWS
 
 READING = 'one_foot'
-CASES = {'uncooled': '(b) Uncooled', 'PT': '(c) Posterior tibial', 'front': '(d) Front of the foot', 'toward the toes': '(e) Toward the toes'}
+CASES = {'uncooled': '(b) Uncooled', 'plantar arteries': '(c) Plantar arteries', 'PT': '(d) Posterior tibial', 'lateral heel': '(e) Lateral heel'}
 HEIGHT_MM, TOP_MM, SOLE_MM = 80, 12, 53
-LEFT_MM = {'territories': 2, 'uncooled': 34, 'PT': 78, 'front': 118, 'toward the toes': 147}    # room for the labels right of (b) and (c)
+LEFT_MM = {'territories': 2, 'uncooled': 34, 'plantar arteries': 76, 'PT': 108, 'lateral heel': 149}    # room for the labels right of (b) and (d)
 COLD = LinearSegmentedColormap.from_list('cold', ['white', '#3b6ea8'])
 OTHER_PEAK = dict(marker='o', ls='none', ms=3.0, mfc='white', mec=MODEL, mew=0.5)
 ADDED_PEAK = dict(marker='o', ls='none', ms=3.2, mfc=MODEL, mec='white', mew=0.3)
@@ -105,8 +105,8 @@ def territories(out):
             territories_panel(panels[case], patch, border, cm)
         else:
             shown = alarm_panel(panels[case], patch, case, record, feet, border, cm)
-    group_heading(fig, panels['PT'], panels['toward the toes'], 'Cooled part of both feet', above_mm=6.0)
-    left, right = panels['PT'].get_position().x0, panels['toward the toes'].get_position().x1
+    group_heading(fig, panels['plantar arteries'], panels['lateral heel'], 'Cooled part of both feet', above_mm=6.0)
+    left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
     bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(5))
     bar.set_label('Cooled by (°C)')
     for case, text, cell, row in [('uncooled', 'toe rows', (TOE_ROWS - 0.5, 42), 25), ('uncooled', 'alarm', (49, 42), 49),

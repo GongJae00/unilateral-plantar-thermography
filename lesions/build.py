@@ -1,15 +1,16 @@
-"""Lesions planted on every foot of INAOE's people with diabetes, and the two other cameras' lesion-free feet, read by the
-measurement layer.
+"""Lesions planted on every foot of INAOE's people with diabetes and on one foot of each capture of two other cameras, read
+by the measurement layer.
 
 Each foot gets lesions_per_zone lesions in each of the nine zones of lesions/placement.py, drawn by one of four laws
 (LAWS). A lesion has a random stream of its own, [*seed, foot, zone, k], which draws its center and then its
 parameters. It is added to the native image at each amplitude (its peak surface rise in degC, callus cooling included)
 and the image is read on the cells of the lesion-free foot, its outline trimmed again on the lesioned image, as the layer
-reads any image. The lesion's zone on the cells is where its warming reaches half its cell peak. The foot is the target
-against its other foot as layer/cells.py stored it.
+reads any image. The lesion's zone on the cells is where its warming reaches half its cell peak. An INAOE foot is the
+target against its other foot as layer/cells.py stored it.
 
-With the focal law the two other cameras' captures are read too, without lesions: both feet of each capture whose outlines
-agree (data/external.py), each as the target against the other, on the consensus and on the visible-image ('given') outline.
+With the focal law the captures of the two other cameras whose outlines agree (data/external.py) are read too. Both feet are
+read without a lesion, each as the target against the other, on the consensus and on the visible-image ('given') outline,
+and the target foot with the lesions on its consensus outline, drawn from the camera's own seed.
 
     OMP_NUM_THREADS=1 uv run python -m lesions.build --out <dir> [--law focal|kinds|second_generator|mechanisms] [--workers 16]
 Outputs in <dir>: rows.csv, one row per read (read 'free' or 'lesion'; cache_row its row in the foot's cache), with the
@@ -58,9 +59,9 @@ LAWS = dict(
                          mechanisms.LAW['lesions_per_zone'], mechanisms.LAW['seed']))
 
 
-def planted_lesion(law, foot, zone, k, temp, mask, frame):
-    """Lesion k of a zone on the native image of INAOE's foot, whose foot_frame is frame: (its center and the parameters
-    and measures its rows record, its warming with peak 1 on the foot, its cooling in degC)."""
+def planted_lesion(law, foot, zone, k, temp, mask, pixel_mm, frame):
+    """Lesion k of a zone on a foot's native image, whose foot_frame is frame: (its center and the parameters and measures
+    its rows record, its warming with peak 1 on the foot, its cooling in degC)."""
     stream = [foot, ZONES.index(zone), k]
     rng = np.random.default_rng([*law.seed, *stream])
     center = draw(frame, zone, rng)
@@ -68,18 +69,33 @@ def planted_lesion(law, foot, zone, k, temp, mask, frame):
         rng = np.random.default_rng([*law.parameter_seed, *stream])
     spec = law.spec(zone, rng)
     site = 'heel' if zone == 'heel' else 'forefoot'
-    warming, cooling, measures = law.field(spec, temp, mask, frame['tissue'], center, site, MM_PER_CSV_PIXEL, rng)
+    warming, cooling, measures = law.field(spec, temp, mask, frame['tissue'], center, site, pixel_mm, rng)
     recorded = {name: spec[name] for name in law.parameters} | measures
     return dict(zone=zone, k=k, center_row=int(center[0]), center_col=int(center[1])) | recorded, warming, cooling
 
 
-def lesioned_image(temp, mask, warming, cooling, amplitude):
-    return np.where(mask, temp + cooling + amplitude * warming, 0)
+def lesioned_image(temp, warming, cooling, amplitude):
+    return temp + cooling + amplitude * warming     # both are zero off the foot's tissue
 
 
-def read_on_cells(temp, mask, cells):
-    """The layer's cells of one INAOE image on fixed cells; the outline is trimmed on this image."""
-    return cell_temperatures(temp, trimmed_outline(temp, mask, MM_PER_CSV_PIXEL), MM_PER_CSV_PIXEL, cells)
+def read_on_cells(temp, mask, pixel_mm, cells):
+    """The layer's cells of one image on fixed cells; the outline is trimmed on this image."""
+    return cell_temperatures(temp, trimmed_outline(temp, mask, pixel_mm), pixel_mm, cells)
+
+
+def lesion_reads(law, foot, temp, mask, pixel_mm, cells, cm):
+    """Every lesion of one foot at every amplitude, read on the cells of its lesion-free read: what its row records, and its
+    (temp, mask, zone, cm)."""
+    frame = foot_frame(temp, mask, pixel_mm)
+    for zone in ZONES:
+        for k in range(law.lesions_per_zone):
+            lesion, warming, cooling = planted_lesion(law, foot, zone, k, temp, mask, pixel_mm, frame)
+            on_cells = ndimage.map_coordinates(warming, cells[0].T, order=1).reshape(GRID)
+            zone_cells = on_cells >= 0.5 * on_cells.max()
+            lesion |= dict(cell_peak=float(on_cells.max()), zone_cells=int(zone_cells.sum()))
+            for amplitude in law.amplitudes_c:
+                cell_temp, cell_valid, _ = read_on_cells(lesioned_image(temp, warming, cooling, amplitude), mask, pixel_mm, cells)
+                yield dict(read='lesion', amplitude=amplitude, **lesion), (cell_temp, cell_valid, zone_cells, cm)
 
 
 def save(path, reads, refs):
@@ -95,42 +111,45 @@ def inaoe_foot(foot, law, cache):
     subject, side = str(pairs['subject'][foot]), str(pairs['side'][foot])
     temp, _ = load_foot(subject, side)
     mask = temp > 0
-    cells, frame = cell_points(trimmed_outline(temp, mask, MM_PER_CSV_PIXEL), INAOE_FIT_PIXEL_MM), foot_frame(temp, mask, MM_PER_CSV_PIXEL)
+    cells = cell_points(trimmed_outline(temp, mask, MM_PER_CSV_PIXEL), INAOE_FIT_PIXEL_MM)
 
     base = dict(dataset='INAOE', unit=subject, name=subject, foot=foot, side=side, outline='given', target='target')
-    cell_temp, cell_valid, _ = read_on_cells(temp, mask, cells)
+    cell_temp, cell_valid, _ = read_on_cells(temp, mask, MM_PER_CSV_PIXEL, cells)
     rows, reads = [dict(base, read='free', cache_row=0)], [(cell_temp, cell_valid, np.ones(GRID, bool), cell_cm[foot], 0)]
-    for zone in ZONES:
-        for k in range(law.lesions_per_zone):
-            lesion, warming, cooling = planted_lesion(law, foot, zone, k, temp, mask, frame)
-            on_cells = ndimage.map_coordinates(warming, cells[0].T, order=1).reshape(GRID)
-            zone_cells = on_cells >= 0.5 * on_cells.max()
-            lesion |= dict(cell_peak=float(on_cells.max()), zone_cells=int(zone_cells.sum()))
-            for amplitude in law.amplitudes_c:
-                cell_temp, cell_valid, _ = read_on_cells(lesioned_image(temp, mask, warming, cooling, amplitude), mask, cells)
-                rows.append(dict(base, read='lesion', cache_row=len(reads), amplitude=amplitude, **lesion))
-                reads.append((cell_temp, cell_valid, zone_cells, cell_cm[foot], 0))
+    for lesion, read in lesion_reads(law, foot, temp, mask, MM_PER_CSV_PIXEL, cells, cell_cm[foot]):
+        rows.append(dict(base, cache_row=len(reads), **lesion))
+        reads.append((*read, 0))
     save(cache / f'INAOE_{foot:03d}.npz', reads, [(pairs['ref_temp'][foot], pairs['ref_mask'][foot])])
     return rows
 
 
-def external_capture(capture, cache):
-    """The lesion-free reads of both feet of one capture of another camera, on its two outlines."""
+def external_capture(capture, law, cache):
+    """The lesion-free reads of both feet of one capture of another camera, on its two outlines, and every lesion read of its
+    target foot on the consensus outline."""
     base = dict(dataset=capture['dataset'], unit=capture['person'], name=capture['name'], foot=capture['foot'],
                 agreement=capture['agreement'], toe_agreement=capture['toe_agreement'])
     if not capture['kept']:
         return [dict(base, read='excluded')]
-    reads = [(outline, target) for outline in capture['outlines'] for target in capture['images']]
+    feet = [(outline, target) for outline in capture['outlines'] for target in capture['images']]
     free = [foot_cells(capture['images'][target], capture['outlines'][outline][target], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
-            for outline, target in reads]
-    against = [reads.index((outline, 'other' if target == 'target' else 'target')) for outline, target in reads]
-    save(cache / f"{capture['dataset']}_{capture['foot']:03d}.npz",
-         [(temp, valid, np.ones(GRID, bool), cm, other) for (temp, valid, cm), other in zip(free, against)], [read[:2] for read in free])
-    return [dict(base, read='free', outline=outline, target=target, cache_row=row) for row, (outline, target) in enumerate(reads)]
+            for outline, target in feet]
+    against = [feet.index((outline, 'other' if target == 'target' else 'target')) for outline, target in feet]
+    rows = [dict(base, read='free', outline=outline, target=target, cache_row=row) for row, (outline, target) in enumerate(feet)]
+    reads = [(temp, valid, np.ones(GRID, bool), cm, other) for (temp, valid, cm), other in zip(free, against)]
+
+    planted = feet.index(('consensus', 'target'))
+    temp, mask, pixel_mm = capture['images']['target'], capture['outlines']['consensus']['target'], capture['pixel_mm']
+    cells = cell_points(trimmed_outline(temp, mask, pixel_mm), EXTERNAL_FIT_PIXEL_MM)
+    camera_law = law._replace(seed=field.CONFIG['camera_seeds'][capture['dataset']])
+    for lesion, read in lesion_reads(camera_law, capture['foot'], temp, mask, pixel_mm, cells, free[planted][2]):
+        rows.append(dict(base, outline='consensus', target='target', cache_row=len(reads), **lesion))
+        reads.append((*read, against[planted]))
+    save(cache / f"{capture['dataset']}_{capture['foot']:03d}.npz", reads, [read[:2] for read in free])
+    return rows
 
 
 def feet_with_diabetes():
-    """The feet lesions are planted on, as rows of the stored pairs."""
+    """INAOE's feet that lesions are planted on, as rows of the stored pairs."""
     return np.flatnonzero(inaoe_pairs()[0]['group'] == 'DM').tolist()
 
 
@@ -163,7 +182,7 @@ if __name__ == '__main__':
     with Pool(args.workers, maxtasksperchild=8) as pool:
         rows = [row for foot in pool.imap(partial(inaoe_foot, law=LAWS[args.law], cache=cache), feet_with_diabetes()) for row in foot]
         if args.law == 'focal':
-            rows += [row for capture in pool.imap(partial(external_capture, cache=cache), captures()) for row in capture]
+            rows += [row for capture in pool.imap(partial(external_capture, law=LAWS['focal'], cache=cache), captures()) for row in capture]
     table = pd.DataFrame(rows)
     table[table.read == 'excluded'].to_csv(args.out / 'excluded.csv', index=False)
     table[table.read != 'excluded'].to_csv(args.out / 'rows.csv', index=False)

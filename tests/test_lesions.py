@@ -62,8 +62,8 @@ def test_lesions_and_reads_equal_the_reported_build(law, reported, inaoe_thermog
 
 def test_other_cameras_reads_equal_the_reported_build(reported, other_cameras, tmp_path):
     stored = pd.read_csv(reported / 'lesions/rows.csv', low_memory=False).drop_duplicates('name').set_index('name')
-    rows = built([(external_capture, (load(name) | dict(foot=int(stored.foot[name])), tmp_path)) for name, load in EXTERNAL.items()], tmp_path)
-    assert len(rows) == 2 * 4
+    rows = built([(external_capture, (load(name) | dict(foot=int(stored.foot[name])), LAWS['focal'], tmp_path)) for name, load in EXTERNAL.items()], tmp_path)
+    assert len(rows) == 2 * (4 + len(ZONES) * LAWS['focal'].lesions_per_zone * len(LAWS['focal'].amplitudes_c))
     assert_equal_to_the_reported_build(rows, tmp_path, reported / 'lesions')
 
 

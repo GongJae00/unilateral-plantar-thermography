@@ -1,6 +1,6 @@
 """The paper's tables as LaTeX, from the stored records. Table 1: the sources of the thermograms. Table 2: the procedure of
 the model with both feet and with one, as pseudocode. Table 3: the lesions at RISE that each detector locates and the model's
-lead over it, one block per property that sets the detectors apart.
+lead over it, one block per property that sets the detectors apart. Table 4: the same comparison on the two other cameras.
 
     uv run python -m figures.tables [--out <dir>]
 """
@@ -17,7 +17,7 @@ from lesions.field import CONFIG as LESION_CONFIG
 
 CINVESTAV_CAPTURES = 108       # thermograms in the set's archive
 MINUS = '\N{MINUS SIGN}'
-ALARM, REFERENCES, RIVALS = (json.loads(module.RESULTS.read_text()) for module in (criteria, references, rivals))
+ALARM, REFERENCES, RIVALS, CAMERAS = (json.loads(module.RESULTS.read_text()) for module in (criteria, references, rivals, cameras))
 COUNTS = {4: 'four', 5: 'five', 6: 'six'}
 CENTER_SURROUND = {reading: [f'{form}_{reading}' for form in forms] for reading, forms in
                    dict(two_foot=['center_surround', 'cellwise', 'cellwise_center_surround'], one_foot=['center_surround', 'cellwise_center_surround']).items()}
@@ -85,15 +85,13 @@ def procedure():
         ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the one-foot thresholds"),
         ('5', r"$m \leftarrow M(d, p, r)$, the rise attributed to a lesion at each cell"),
         ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or} $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
-        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more, and its arterial territory")]
+        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more")]
     toe_share = {reading: rate / criteria.ALARM_RATE for reading, rate in ALARM['toe_alarm_rate'].items()}
-    residual, captures = REFERENCES['median_rms'], COUNTS[cameras.FIRST_CAPTURES]
+    residual = REFERENCES['median_rms']
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
         f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and "
-        f"{toe_share['one_foot']:.1f} with one. The shift for another camera adds the median reading of {captures} of its lesion-free "
-        f"thermograms minus INAOE's median to each threshold, and was read in {cameras.SHIFT_DRAWS} draws of the {captures}, with intervals over resamples of IAC-TecMed's people and CINVESTAV's sessions. On a "
-        f"lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, against "
+        f"{toe_share['one_foot']:.1f} with one. On a lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, against "
         f"{residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
         'the valid cells and give the cell size.')
     return table('Procedure of the Model with Both Feet and with One.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
@@ -140,7 +138,7 @@ def detectors():
             row(r'\quad The model made linear', [], ['linear']),
             rf"\quad The model & {model['two_foot']:.2f} & Reference & {model['one_foot']:.2f} & Reference \\"]
     note = r'Lesions, leads and intervals (CI, confidence interval) are as in Figure~\ref{fig:rise}' + latex(
-        f" at {RISE:g} °C, every detector at the rule's alarm rate except the two forms kept at {RULE_DEGC} °C. With both feet the strongest "
+        f" at {RISE:g} °C, every detector at the rule's alarm rate except the two forms kept at {RULE_DEGC} °C, which alarm on {ALARM['lesion_free_alarm']['literal']:.2f} on the layer's cells. With both feet the strongest "
         f"rule is the best of {COUNTS[len(criteria.RULES['two_foot'])]} forms. Four read the six sites, the midfoot one lateral, at fixed "
         f"cells or on each foot's landmarks, each at {RULE_DEGC} °C or at the alarm rate. Two remove the mean difference between the feet at "
         "the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot's maximum within "
@@ -151,10 +149,33 @@ def detectors():
                  environment='table', placement='[p]')
 
 
+def other_cameras():
+    """The model against its best rule on each camera and reading, at the two sets of thresholds."""
+    blocks = {"Thresholds set on the camera's own lesion-free thermograms": 'own_thresholds', "INAOE's thresholds, unchanged": 'inaoe_thresholds'}
+    rows = [r' & & \multicolumn{2}{l}{Alarm rate} & \multicolumn{2}{l}{Located} & \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}',
+            r'Camera & Read with & Model & Best rule & Model & Best rule & Lead [95\% CI] \\']
+    for heading, thresholds in blocks.items():
+        rows += [r'\midrule', rf'\multicolumn{{7}}{{@{{}}l}}{{{heading}}} \\']
+        for camera, name in dict(IAC='IAC-TecMed', CINVESTAV='CINVESTAV').items():
+            for reading, feet in dict(two_foot='Both feet', one_foot='Other foot hidden').items():
+                lead = CAMERAS[camera][thresholds][reading]
+                rows.append(latex(' & '.join([rf'\quad {name}' if reading == 'two_foot' else '', feet,
+                                              *(f'{lead[column]:.2f}' for column in ('method_alarm', 'best_alarm', 'method', 'best')),
+                                              f"{signed(lead['gap'])} [{bound(lead['low'])}, {bound(lead['high'])}]"])) + r' \\')
+    iac, cinvestav = CAMERAS['IAC'], CAMERAS['CINVESTAV']
+    note = latex(
+        f"Lesions as on INAOE's feet, two per zone on one foot of each thermogram, {iac['lesions']:,} on the {iac['captures']} of IAC-TecMed's "
+        f"{iac['people']} people and {cinvestav['lesions']:,} on one thermogram of each of CINVESTAV's {cinvestav['captures']} sessions. The alarm rate is of "
+        'lesion-free thermograms, and the best rule is the one that locates the most of the lesions. Intervals (CI, confidence interval) are over 2000 resamples of people '
+        "or sessions, which choose the best rule again and, in the upper block, set the thresholds again.")
+    return table(f'Located Sensitivity to {RISE:g} °C Lesions on Two Other Cameras.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrrrl@{}}', rows, [note],
+                 environment='table', placement='[!t]')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, default=Path('figures'))
     out = parser.parse_args().out
     out.mkdir(parents=True, exist_ok=True)
-    for name, text in dict(table1=sources(), table2=procedure(), table3=detectors()).items():
+    for name, text in dict(table1=sources(), table2=procedure(), table3=detectors(), table4=other_cameras()).items():
         (out / f'{name}.tex').write_text(text)

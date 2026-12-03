@@ -151,9 +151,9 @@ def case_pixels(lesion):
     trimmed outlines and fitted cells, and the planted center."""
     target, other = (load_foot(lesion.unit, side)[0] for side in (lesion.side, 'L' if lesion.side == 'R' else 'R'))
     frame = foot_frame(target, target > 0, MM_PER_CSV_PIXEL)
-    planted, warming, cooling = planted_lesion(LAWS['focal'], lesion.foot, lesion.zone, int(lesion.k), target, target > 0, frame)
+    planted, warming, cooling = planted_lesion(LAWS['focal'], lesion.foot, lesion.zone, int(lesion.k), target, target > 0, MM_PER_CSV_PIXEL, frame)
     outlines = dict(target=trimmed_outline(target, target > 0, MM_PER_CSV_PIXEL), other=trimmed_outline(other, other > 0, MM_PER_CSV_PIXEL))
-    return dict(images=dict(target=lesioned_image(target, target > 0, warming, cooling, lesion.amplitude), other=other), outlines=outlines,
+    return dict(images=dict(target=lesioned_image(target, warming, cooling, lesion.amplitude), other=other), outlines=outlines,
                 cells={foot: cell_points(outline, INAOE_FIT_PIXEL_MM) for foot, outline in outlines.items()},
                 center=(planted['center_row'], planted['center_col']), side=lesion.side)
 

@@ -170,9 +170,9 @@ def free_units(table, dataset, outline=None):
     return part.groupby('unit' if dataset == 'INAOE' else 'name').agg({c: 'max' for c in readouts} | {'person': 'first'}).reset_index()
 
 
-def lesion_reads(table, rise=RISE):
-    """INAOE's lesion reads at one peak rise."""
-    return table[(table.read == 'lesion') & (table.dataset == 'INAOE') & (table.amplitude == rise)].reset_index(drop=True)
+def lesion_reads(table, rise=RISE, dataset='INAOE'):
+    """A dataset's lesion reads at one peak rise."""
+    return table[(table.read == 'lesion') & (table.dataset == dataset) & (table.amplitude == rise)].reset_index(drop=True)
 
 
 def plain(value):

@@ -12,7 +12,7 @@ from lesions.build import stored_cells, stored_reads
 
 
 def test_outlines_give_the_reported_cells_and_captures_left_out(reported, other_cameras):
-    target_reads = stored_reads(reported / 'lesions').query("outline == 'consensus' and target == 'target'").set_index('name')
+    target_reads = stored_reads(reported / 'lesions').query("read == 'free' and outline == 'consensus' and target == 'target'").set_index('name')
     left_out = []
     for capture in captures():
         if not capture['kept']:

@@ -98,15 +98,16 @@
    }
   }
  },
- "spared_cm": 3.5543446561098087,
  "alarms": {
   "two_foot": {
    "uncooled": {
     "people": 0.319672131147541,
     "feet": 46,
-    "in_lateral_heel": 5,
     "added": 0,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 0
+    },
     "added_peaks": [],
     "other_peaks": [
      1131,
@@ -157,12 +158,136 @@
      1551
     ]
    },
+   "plantar arteries, one_foot": {
+    "people": 0.36885245901639346,
+    "feet": 50,
+    "added": 9,
+    "added_in_heel": {
+     "lateral": 6,
+     "medial": 2
+    },
+    "added_peaks": [
+     4161,
+     4449,
+     4116,
+     5018,
+     4912,
+     4426,
+     448,
+     5494,
+     5068
+    ],
+    "other_peaks": [
+     1131,
+     3102,
+     1562,
+     537,
+     4832,
+     1306,
+     1994,
+     4858,
+     1817,
+     2283,
+     4154,
+     1651,
+     1318,
+     875,
+     4811,
+     2201,
+     1560,
+     4165,
+     5581,
+     5492,
+     1543,
+     2375,
+     5397,
+     4303,
+     5244,
+     5645,
+     2120,
+     1938,
+     2261,
+     1286,
+     1419,
+     1833,
+     1717,
+     2294,
+     1808,
+     684,
+     1555,
+     206,
+     3304,
+     1736,
+     1551
+    ]
+   },
+   "plantar arteries, both_feet": {
+    "people": 0.32786885245901637,
+    "feet": 46,
+    "added": 8,
+    "added_in_heel": {
+     "lateral": 4,
+     "medial": 2
+    },
+    "added_peaks": [
+     3907,
+     5251,
+     4678,
+     4162,
+     4401,
+     5018,
+     448,
+     5494
+    ],
+    "other_peaks": [
+     1562,
+     2394,
+     4831,
+     1306,
+     1994,
+     4906,
+     1817,
+     4154,
+     1651,
+     1318,
+     876,
+     4812,
+     2201,
+     1560,
+     491,
+     5533,
+     5491,
+     1686,
+     1544,
+     2375,
+     5397,
+     4402,
+     5340,
+     5645,
+     2120,
+     1986,
+     2213,
+     1286,
+     1564,
+     1833,
+     1765,
+     1903,
+     684,
+     1894,
+     206,
+     3304,
+     1736,
+     1551
+    ]
+   },
    "PT, one_foot": {
     "people": 0.5655737704918032,
     "feet": 78,
-    "in_lateral_heel": 47,
     "added": 37,
-    "added_in_lateral_heel": 34,
+    "added_in_heel": {
+     "lateral": 34,
+     "medial": 1
+    },
     "added_peaks": [
      4205,
      4690,
@@ -249,9 +374,11 @@
    "PT, both_feet": {
     "people": 0.5163934426229508,
     "feet": 76,
-    "in_lateral_heel": 54,
     "added": 46,
-    "added_in_lateral_heel": 45,
+    "added_in_heel": {
+     "lateral": 45,
+     "medial": 0
+    },
     "added_peaks": [
      5261,
      4356,
@@ -333,12 +460,14 @@
      1551
     ]
    },
-   "peroneal, one_foot": {
+   "lateral heel, one_foot": {
     "people": 0.4262295081967213,
     "feet": 63,
-    "in_lateral_heel": 6,
     "added": 24,
-    "added_in_lateral_heel": 2,
+    "added_in_heel": {
+     "lateral": 2,
+     "medial": 11
+    },
     "added_peaks": [
      5531,
      2863,
@@ -407,12 +536,14 @@
      1313
     ]
    },
-   "peroneal, both_feet": {
+   "lateral heel, both_feet": {
     "people": 0.45901639344262296,
     "feet": 69,
-    "in_lateral_heel": 1,
     "added": 29,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 12
+    },
     "added_peaks": [
      5531,
      4713,
@@ -490,9 +621,11 @@
    "front, one_foot": {
     "people": 0.38524590163934425,
     "feet": 52,
-    "in_lateral_heel": 6,
     "added": 12,
-    "added_in_lateral_heel": 1,
+    "added_in_heel": {
+     "lateral": 1,
+     "medial": 0
+    },
     "added_peaks": [
      2814,
      3618,
@@ -553,9 +686,11 @@
    "front, both_feet": {
     "people": 0.319672131147541,
     "feet": 44,
-    "in_lateral_heel": 5,
     "added": 10,
-    "added_in_lateral_heel": 1,
+    "added_in_heel": {
+     "lateral": 1,
+     "medial": 1
+    },
     "added_peaks": [
      2814,
      3907,
@@ -608,9 +743,11 @@
    "toward the toes, one_foot": {
     "people": 0.36065573770491804,
     "feet": 52,
-    "in_lateral_heel": 10,
     "added": 11,
-    "added_in_lateral_heel": 5,
+    "added_in_heel": {
+     "lateral": 5,
+     "medial": 1
+    },
     "added_peaks": [
      5724,
      2812,
@@ -671,9 +808,11 @@
    "toward the toes, both_feet": {
     "people": 0.32786885245901637,
     "feet": 45,
-    "in_lateral_heel": 7,
     "added": 9,
-    "added_in_lateral_heel": 3,
+    "added_in_heel": {
+     "lateral": 3,
+     "medial": 2
+    },
     "added_peaks": [
      5487,
      5251,
@@ -729,9 +868,11 @@
    "uncooled": {
     "people": 0.319672131147541,
     "feet": 46,
-    "in_lateral_heel": 4,
     "added": 0,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 0
+    },
     "added_peaks": [],
     "other_peaks": [
      3055,
@@ -782,12 +923,133 @@
      1550
     ]
    },
+   "plantar arteries, one_foot": {
+    "people": 0.3360655737704918,
+    "feet": 47,
+    "added": 7,
+    "added_in_heel": {
+     "lateral": 3,
+     "medial": 1
+    },
+    "added_peaks": [
+     1306,
+     5248,
+     3715,
+     4258,
+     4117,
+     4970,
+     1575
+    ],
+    "other_peaks": [
+     3055,
+     1562,
+     4784,
+     3810,
+     4906,
+     2442,
+     1817,
+     2283,
+     4003,
+     4054,
+     1650,
+     1318,
+     778,
+     4860,
+     2202,
+     492,
+     5581,
+     5491,
+     1642,
+     1545,
+     2327,
+     4304,
+     5644,
+     448,
+     2120,
+     5494,
+     1939,
+     1563,
+     1833,
+     1765,
+     1661,
+     2294,
+     4092,
+     1857,
+     1555,
+     207,
+     1541,
+     1736,
+     2216,
+     1550
+    ]
+   },
+   "plantar arteries, both_feet": {
+    "people": 0.30327868852459017,
+    "feet": 46,
+    "added": 12,
+    "added_in_heel": {
+     "lateral": 5,
+     "medial": 3
+    },
+    "added_peaks": [
+     1306,
+     5241,
+     5248,
+     3715,
+     5251,
+     4679,
+     4258,
+     4018,
+     4117,
+     4970,
+     2093,
+     1575
+    ],
+    "other_peaks": [
+     1562,
+     4784,
+     3859,
+     4906,
+     2442,
+     1817,
+     4148,
+     4054,
+     1650,
+     1318,
+     778,
+     4860,
+     2202,
+     492,
+     5533,
+     5490,
+     1545,
+     2327,
+     4305,
+     5692,
+     448,
+     2120,
+     1939,
+     592,
+     1833,
+     1765,
+     1661,
+     4140,
+     1904,
+     1894,
+     206,
+     1541,
+     1736,
+     1550
+    ]
+   },
    "PT, one_foot": {
     "people": 0.4918032786885246,
     "feet": 72,
-    "in_lateral_heel": 38,
     "added": 30,
-    "added_in_lateral_heel": 28,
+    "added_in_heel": {
+     "lateral": 28,
+     "medial": 0
+    },
     "added_peaks": [
      5261,
      4355,
@@ -868,9 +1130,11 @@
    "PT, both_feet": {
     "people": 0.639344262295082,
     "feet": 103,
-    "in_lateral_heel": 81,
     "added": 71,
-    "added_in_lateral_heel": 69,
+    "added_in_heel": {
+     "lateral": 69,
+     "medial": 0
+    },
     "added_peaks": [
      5025,
      5261,
@@ -979,12 +1243,14 @@
      1551
     ]
    },
-   "peroneal, one_foot": {
+   "lateral heel, one_foot": {
     "people": 0.4098360655737705,
     "feet": 63,
-    "in_lateral_heel": 3,
     "added": 19,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 12
+    },
     "added_peaks": [
      5434,
      3112,
@@ -1053,12 +1319,14 @@
      1551
     ]
    },
-   "peroneal, both_feet": {
+   "lateral heel, both_feet": {
     "people": 0.45901639344262296,
     "feet": 75,
-    "in_lateral_heel": 1,
     "added": 35,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 22
+    },
     "added_peaks": [
      5434,
      4713,
@@ -1142,9 +1410,11 @@
    "front, one_foot": {
     "people": 0.32786885245901637,
     "feet": 47,
-    "in_lateral_heel": 5,
     "added": 8,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 0
+    },
     "added_peaks": [
      3112,
      3301,
@@ -1200,9 +1470,11 @@
    "front, both_feet": {
     "people": 0.29508196721311475,
     "feet": 44,
-    "in_lateral_heel": 5,
     "added": 13,
-    "added_in_lateral_heel": 1,
+    "added_in_heel": {
+     "lateral": 1,
+     "medial": 1
+    },
     "added_peaks": [
      3112,
      3301,
@@ -1255,9 +1527,11 @@
    "toward the toes, one_foot": {
     "people": 0.319672131147541,
     "feet": 48,
-    "in_lateral_heel": 4,
     "added": 5,
-    "added_in_lateral_heel": 0,
+    "added_in_heel": {
+     "lateral": 0,
+     "medial": 1
+    },
     "added_peaks": [
      5487,
      1306,
@@ -1314,9 +1588,11 @@
    "toward the toes, both_feet": {
     "people": 0.29508196721311475,
     "feet": 47,
-    "in_lateral_heel": 5,
     "added": 9,
-    "added_in_lateral_heel": 1,
+    "added_in_heel": {
+     "lateral": 1,
+     "medial": 3
+    },
     "added_peaks": [
      5487,
      1306,

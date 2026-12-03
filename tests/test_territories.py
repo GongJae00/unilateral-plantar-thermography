@@ -12,13 +12,15 @@ def foot(planted_foot):
     _, mask, _, cm = planted_foot
     heel = mask.copy()
     heel[:80], heel[:, :20] = False, False
-    return dict(mask=mask, cm=cm, territories=dict(LCA=heel, PT=mask & ~heel))
+    medial, lateral = mask & (np.indices(T.GRID)[1] < 20), mask & ~heel & (np.indices(T.GRID)[1] >= 20)
+    return dict(mask=mask, cm=cm, territories=dict(LCA=heel, MPA=medial, LPA=lateral, PT=mask & ~heel))
 
 
 def test_each_part_is_two_degrees_colder_on_average(planted_foot):
     feet = foot(planted_foot)
     front = feet['mask'] & (np.indices(T.GRID)[0] < T.FRONT * T.GRID[0])
-    cooled = {'PT': feet['territories']['PT'], 'peroneal': feet['territories']['LCA'], 'front': front, 'toward the toes': feet['mask']}
+    cooled = {'plantar arteries': feet['mask'] & ~feet['territories']['LCA'], 'PT': feet['territories']['PT'],
+              'lateral heel': feet['territories']['LCA'], 'front': front, 'toward the toes': feet['mask']}
     for part, cells in cooled.items():
         change = T.cold_part(part, feet)
         assert change[cells].mean() == pytest.approx(-T.COOLING_DEGC, abs=1e-5) and change.max() <= 0 and not change[~feet['mask']].any()
