@@ -83,7 +83,7 @@ The three sets are public and are not redistributed here. Extract them under `ru
 | [IAC-TecMed](https://iac.es/en/science-and-technology/technology-transfer-iactec/forms) | 19 volunteers | `iac_tecmed/extracted/Processed` | CC BY 4.0 |
 | [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | not stated | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 
-The model is trained and tested on INAOE. The other two come from other cameras, and the same weights read their feet with the same lesions planted. Their feet are read where an outline from the visible image and one from the thermal image agree. Those outlines were drawn by SAM2 and by a U-Net trained on other sets' hand-drawn outlines, which are not part of this code.
+The model is trained and tested on INAOE. The other two come from other cameras, and the same weights read their feet with the same lesions planted. INAOE comes with each foot cut out. The other two sets come with a visible image beside each thermogram, and `data/outlines.py` outlines their feet from both, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, one of the visible image, by SAM2 and, for IAC-TecMed, its release too, and one of the thermogram, by a U-Net trained on other sets' manual outlines. The code that drew these two is not part of this repository.
 
 ## Running it
 
@@ -108,10 +108,11 @@ uv run pytest
 
 <br>
 
-Training takes a GPU. The outlines of the two other cameras, `runs/reported/outlines/`, have to be there first.
+Training takes a GPU. The rough outlines of the two other cameras, `visible_*` and `thermal_*` in `runs/reported/outlines/`, and `sessions_CINVESTAV.csv` beside them have to be there first.
 
 ```bash
 R=runs/reported
+uv run python -m data.outlines
 uv run python -m layer.cells --out $R/cells
 uv run python -m lesions.build --out $R/lesions
 for L in kinds second_generator mechanisms; do
@@ -146,6 +147,6 @@ uv run python -m detectors.lesion_free score denoising_one_foot \
 
 </details>
 
-Two statements of the paper rest on development runs whose weights this code does not rebuild: the lead of a recipe chosen without the lesion kind it is read on, and the loss when the model is trained on half of the people.
+One statement of the paper, the lead of a recipe chosen without the lesion kind it is read on, rests on development runs whose weights this code does not rebuild.
 
 The code is released under the [MIT License](LICENSE).

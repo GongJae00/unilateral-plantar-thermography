@@ -76,13 +76,13 @@ def by_rise(out):
 
 def by_region(out):
     """(a), (b): located by region with the paired lead, against the best rule of each region. (c), (d): each detector's
-    reading at the lesion beside lesion-free people's reading of the whole sole, as its margin over its threshold in
+    value at the lesion beside lesion-free people's largest on the whole sole, as its margin over its threshold in
     lesion-free IQRs, the rule being the best over the whole sole."""
     at_rise = LOCATED['by_rise'][f'{RISE:g}']
     leads = {'(a) Lesions located': (at_rise['two_foot'], 'strongest form of the rule in the region'),
              '(b) Lesions located': (at_rise['one_foot'], 'best one-foot rule in the region')}
-    margins = {'(c) Readings at the lesion': (MARGINS['two_foot'], MARGINS['tolerant'], 'tolerant form of the rule'),
-               '(d) Readings at the lesion': (MARGINS['one_foot'], MARGINS['one_hottest'], 'foot\u2019s maximum temperature')}
+    margins = {'(c) Values at the lesion': (MARGINS['two_foot'], MARGINS['tolerant'], 'tolerant form of the rule'),
+               '(d) Values at the lesion': (MARGINS['one_foot'], MARGINS['one_hottest'], 'foot\u2019s maximum temperature')}
     height_mm = 122
     fig = plt.figure(figsize=(TEXT_MM * MM, height_mm * MM))
     fig.get_layout_engine().set(hspace=0.09, rect=(0, 0, 1, 1 - 7 / height_mm))    # a line between the rows; the top 7 mm for the heads

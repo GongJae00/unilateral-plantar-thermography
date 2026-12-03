@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from scipy import ndimage
 
-from data.external import cinvestav_capture, iac_capture
+from data.external import cinvestav_capture, iac_capture, outlined_feet
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from layer.cells import inaoe_pairs, reliability
 from lesions import second_generator
@@ -63,7 +63,7 @@ def test_lesions_and_reads_equal_the_reported_build(law, reported, inaoe_thermog
 def test_other_cameras_reads_equal_the_reported_build(reported, other_cameras, tmp_path):
     stored = pd.read_csv(reported / 'lesions/rows.csv', low_memory=False).drop_duplicates('name').set_index('name')
     rows = built([(external_capture, (load(name) | dict(foot=int(stored.foot[name])), LAWS['focal'], tmp_path)) for name, load in EXTERNAL.items()], tmp_path)
-    assert len(rows) == 2 * (4 + len(ZONES) * LAWS['focal'].lesions_per_zone * len(LAWS['focal'].amplitudes_c))
+    assert len(rows) == 2 * (2 + len(ZONES) * LAWS['focal'].lesions_per_zone * len(LAWS['focal'].amplitudes_c))
     assert_equal_to_the_reported_build(rows, tmp_path, reported / 'lesions')
 
 
@@ -71,7 +71,7 @@ def test_warming_stays_on_tissue(other_cameras):
     """A toe lesion on an IAC capture, whose image holds background and toe gaps: warming and callus cooling are zero
     off the pixels the layer's gate keeps inside the outline, and the warming's peak on the foot is 1."""
     capture = iac_capture('ADM001_T0')
-    temp, mask, pixel_mm = capture['images']['target'], capture['outlines']['consensus']['target'], capture['pixel_mm']
+    (temp, mask), pixel_mm = outlined_feet(capture)['target'], capture['pixel_mm']
     frame, rng = foot_frame(temp, mask, pixel_mm), np.random.default_rng(1)
     center = draw(frame, 'toes2_5', rng)
     spec = lesion_spec('toes2_5', rng) | dict(callus_mm=1.0)

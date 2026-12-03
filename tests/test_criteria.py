@@ -56,7 +56,7 @@ def test_comparison_takes_the_best_rule_and_resamples_people():
 
 def test_units_of_the_reported_tables(lesion_table):
     """A person with both feet in INAOE, a capture in IAC, and in CINVESTAV the first capture of a session, its person."""
-    units = {'INAOE': C.free_units(lesion_table, 'INAOE')} | {camera: C.free_units(lesion_table, camera, 'consensus') for camera in ['IAC', 'CINVESTAV']}
+    units = {'INAOE': C.free_units(lesion_table, 'INAOE')} | {camera: C.free_units(lesion_table, camera) for camera in ['IAC', 'CINVESTAV']}
     assert {d: (len(free), free.person.nunique()) for d, free in units.items()} == {'INAOE': (122, 122), 'IAC': (72, 19), 'CINVESTAV': (29, 29)}
 
 

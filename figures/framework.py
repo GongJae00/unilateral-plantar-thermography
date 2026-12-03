@@ -16,11 +16,11 @@ from matplotlib.colors import LinearSegmentedColormap, to_hex
 from scipy import ndimage
 
 from comparison.criteria import LOCATED_CM
-from data.external import iac_capture
+from data.external import OUTLINES, iac_capture
 from data.inaoe import MM_PER_CSV_PIXEL
 from figures.example import (UPSAMPLE, case_outcome, case_pixels, case_readings, cell_xy, credit_circle, margin_map, outline_on_cells, smooth_map,
                              smooth_outline, temperature_range, typical_case)
-from figures.style import MM, MODEL, ZERO
+from figures.style import MM, ZERO
 from layer.atlas import GRID, cells_origin
 from layer.cells import EDGE_MM, TOE_ROWS, reliability
 from lesions.placement import lesion_center
@@ -28,13 +28,12 @@ from lesions.placement import lesion_center
 BUILD = Path('figures/.build')
 PANELS = BUILD / 'panels'
 WEIGHT = LinearSegmentedColormap.from_list('weight', ['#1f2d44', '#a9bdd8'])    # weight 0 dark, so the rim's ramp and the zeros between toes show on the sole
-OUTLINE_GIVEN = '#7fd4e8'    # Fig. 1(a): the dataset's outline, from the visible image
 INSET_DROP_MM = 3.0    # how far Fig. 1(b)'s inset starts below its panel's top
 GRID_LINE = '#8c8c8c'    # Fig. 1(c): the layer's cells outside the foot; white on it
 FOOT_MM_PER_CM = 1.7    # Fig. 1's print scale: millimeters on the page per centimeter of foot
 FOOT_CANVAS_CM = (8.8, 22.0)    # every foot panel of Fig. 1: the case's native image with a margin on every side
 ZOOM = 2.5    # Fig. 1(b)'s inset of the toes
-CAPTURE = 'ESP006_T15'    # Fig. 1(a)'s IAC-TecMed capture: of the 72 kept, the one whose two outlines agree at the median Dice
+CAPTURE = 'ESP006_T15'    # Fig. 1(a)'s IAC-TecMed capture: of the 72 kept, the one whose two rough outlines agree at the median Dice
 CAPTURE_MARGIN_CM = 1.4    # what Fig. 1(a) shows of that frame around its two feet
 PIXEL_CM = MM_PER_CSV_PIXEL / 10    # of the case's native images
 DEVIATION_LIMIT, SPREAD_LIMIT = 2.5, 1.6    # degC, the ends of Fig. 1(d)'s two color bars
@@ -86,11 +85,11 @@ def page(cm, origin, zoom=1):
 
 
 def capture_panel():
-    """Fig. 1(a)'s capture from another camera: the thermal frame around both feet, the outline its feet are read on and the
-    dataset's outline from the visible image, dashed."""
+    """Fig. 1(a)'s capture from another camera: the thermal frame around both feet and the outline that each is read on."""
     capture = iac_capture(CAPTURE)
-    frame, cm = capture['images']['target'], capture['pixel_mm'] / 10
-    read, given = (outline['target'] | outline['other'][:, ::-1] for outline in capture['outlines'].values())
+    frame, cm = capture['temp'], capture['pixel_mm'] / 10
+    outlines = np.load(OUTLINES / 'read_IAC' / f'{CAPTURE}.npz')
+    read = outlines['image_left'] | outlines['image_right']
     rows, cols = np.flatnonzero(read.any(1)), np.flatnonzero(read.any(0))
     left, top = cols[0] * cm - CAPTURE_MARGIN_CM, rows[0] * cm - CAPTURE_MARGIN_CM
     width, height = (cols[-1] + 1) * cm + CAPTURE_MARGIN_CM - left, (rows[-1] + 1) * cm + CAPTURE_MARGIN_CM - top
@@ -104,14 +103,15 @@ def capture_panel():
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_axis_off()
     ax.imshow(frame, extent=extent, cmap='inferno', vmin=low, vmax=high, interpolation='bilinear')
-    ax.contour(given, levels=[0.5], colors=MODEL, linewidths=1.5, extent=extent, origin='upper')    # a dark edge under the dashes
-    ax.contour(given, levels=[0.5], colors=OUTLINE_GIVEN, linewidths=0.8, linestyles=[(0, (2.5, 1.5))], extent=extent, origin='upper')
-    ax.contour(read, levels=[0.5], colors='white', linewidths=0.9, extent=extent, origin='upper')
+    for outline in outlines.values():
+        ax.contour(outline, levels=[0.5], colors='white', linewidths=0.9, extent=extent, origin='upper')
     ax.set_xlim(left, left + width)
     ax.set_ylim(top + height, top)
     fig.savefig(PANELS / 'a_capture.png', dpi=600)
     plt.close(fig)
-    return dict(capturew=width_mm, capturemin=low, capturemax=high)
+    centers = {f'capture{side}': (np.flatnonzero(outlines[image_side].any(0)).mean() * cm - left) / width * width_mm
+               for side, image_side in dict(right='image_left', left='image_right').items()}
+    return dict(capturew=width_mm, capturemin=low, capturemax=high) | centers
 
 
 def as_captured(image, side):

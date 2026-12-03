@@ -159,12 +159,10 @@ def tables(directory):
     return rows.reset_index(drop=True)
 
 
-def free_units(table, dataset, outline=None):
-    """Largest lesion-free readout of each unit, over both feet as targets: an INAOE person, or another camera's capture
-    on one outline."""
+def free_units(table, dataset):
+    """Largest lesion-free readout of each unit, over both feet as targets: an INAOE person, or another camera's
+    capture."""
     part = table[(table.dataset == dataset) & (table.read == 'free')]
-    if outline:
-        part = part[part.outline == outline]
     outputs = [f'{name}_{part}' for name in TOE_ALARM_RATE for part in ('toe', 'body')]
     readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *outputs] if c in table]
     return part.groupby('unit' if dataset == 'INAOE' else 'name').agg({c: 'max' for c in readouts} | {'person': 'first'}).reset_index()

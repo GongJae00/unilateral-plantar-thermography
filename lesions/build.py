@@ -8,9 +8,8 @@ and the image is read on the cells of the lesion-free foot, its outline trimmed 
 reads any image. The lesion's zone on the cells is where its warming reaches half its cell peak. An INAOE foot is the
 target against its other foot as layer/cells.py stored it.
 
-With the focal law the captures of the two other cameras whose outlines agree (data/external.py) are read too. Both feet are
-read without a lesion, each as the target against the other, on the consensus and on the visible-image ('given') outline,
-and the target foot with the lesions on its consensus outline, drawn from the camera's own seed.
+With the focal law the kept captures of the two other cameras (data/external.py) are read too. Both feet are read without a
+lesion, each as the target against the other, and the target foot with the lesions, drawn from the camera's own seed.
 
     OMP_NUM_THREADS=1 uv run python -m lesions.build --out <dir> [--law focal|kinds|second_generator|mechanisms] [--workers 16]
 Outputs in <dir>: rows.csv, one row per read (read 'free' or 'lesion'; cache_row its row in the foot's cache), with the
@@ -19,7 +18,6 @@ lesion's zone, k, parameters, measures, center, cell peak and zone size; cache/<
 out. detectors/rules.py and alarm/score.py read them.
 """
 import argparse
-import json
 from collections.abc import Callable
 from functools import partial
 from multiprocessing import Pool
@@ -30,7 +28,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.external import captures
+from data.external import captures, outlined_feet
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from layer.atlas import GRID, cell_points
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, cell_temperatures, foot_cells, inaoe_pairs, trimmed_outline
@@ -113,7 +111,7 @@ def inaoe_foot(foot, law, cache):
     mask = temp > 0
     cells = cell_points(trimmed_outline(temp, mask, MM_PER_CSV_PIXEL), INAOE_FIT_PIXEL_MM)
 
-    base = dict(dataset='INAOE', unit=subject, name=subject, foot=foot, side=side, outline='given', target='target')
+    base = dict(dataset='INAOE', unit=subject, name=subject, foot=foot, side=side, target='target')
     cell_temp, cell_valid, _ = read_on_cells(temp, mask, MM_PER_CSV_PIXEL, cells)
     rows, reads = [dict(base, read='free', cache_row=0)], [(cell_temp, cell_valid, np.ones(GRID, bool), cell_cm[foot], 0)]
     for lesion, read in lesion_reads(law, foot, temp, mask, MM_PER_CSV_PIXEL, cells, cell_cm[foot]):
@@ -124,27 +122,23 @@ def inaoe_foot(foot, law, cache):
 
 
 def external_capture(capture, law, cache):
-    """The lesion-free reads of both feet of one capture of another camera, on its two outlines, and every lesion read of its
-    target foot on the consensus outline."""
+    """The lesion-free reads of both feet of one capture of another camera and every lesion read of its target foot."""
     base = dict(dataset=capture['dataset'], unit=capture['person'], name=capture['name'], foot=capture['foot'],
                 agreement=capture['agreement'], toe_agreement=capture['toe_agreement'])
     if not capture['kept']:
         return [dict(base, read='excluded')]
-    feet = [(outline, target) for outline in capture['outlines'] for target in capture['images']]
-    free = [foot_cells(capture['images'][target], capture['outlines'][outline][target], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
-            for outline, target in feet]
-    against = [feet.index((outline, 'other' if target == 'target' else 'target')) for outline, target in feet]
-    rows = [dict(base, read='free', outline=outline, target=target, cache_row=row) for row, (outline, target) in enumerate(feet)]
-    reads = [(temp, valid, np.ones(GRID, bool), cm, other) for (temp, valid, cm), other in zip(free, against)]
+    images, pixel_mm = outlined_feet(capture), capture['pixel_mm']
+    free = {foot: foot_cells(temp, outline, pixel_mm, EXTERNAL_FIT_PIXEL_MM) for foot, (temp, outline) in images.items()}
+    rows = [dict(base, read='free', target=foot, cache_row=row) for row, foot in enumerate(free)]
+    reads = [(*free[foot][:2], np.ones(GRID, bool), free[foot][2], other) for foot, other in (('target', 1), ('other', 0))]
 
-    planted = feet.index(('consensus', 'target'))
-    temp, mask, pixel_mm = capture['images']['target'], capture['outlines']['consensus']['target'], capture['pixel_mm']
-    cells = cell_points(trimmed_outline(temp, mask, pixel_mm), EXTERNAL_FIT_PIXEL_MM)
+    temp, outline = images['target']
+    cells = cell_points(trimmed_outline(temp, outline, pixel_mm), EXTERNAL_FIT_PIXEL_MM)
     camera_law = law._replace(seed=field.CONFIG['camera_seeds'][capture['dataset']])
-    for lesion, read in lesion_reads(camera_law, capture['foot'], temp, mask, pixel_mm, cells, free[planted][2]):
-        rows.append(dict(base, outline='consensus', target='target', cache_row=len(reads), **lesion))
-        reads.append((*read, against[planted]))
-    save(cache / f"{capture['dataset']}_{capture['foot']:03d}.npz", reads, [read[:2] for read in free])
+    for lesion, read in lesion_reads(camera_law, capture['foot'], temp, outline, pixel_mm, cells, free['target'][2]):
+        rows.append(dict(base, target='target', cache_row=len(reads), **lesion))
+        reads.append((*read, 1))
+    save(cache / f"{capture['dataset']}_{capture['foot']:03d}.npz", reads, [read[:2] for read in free.values()])
     return rows
 
 
@@ -184,6 +178,7 @@ if __name__ == '__main__':
         if args.law == 'focal':
             rows += [row for capture in pool.imap(partial(external_capture, law=LAWS['focal'], cache=cache), captures()) for row in capture]
     table = pd.DataFrame(rows)
-    table[table.read == 'excluded'].to_csv(args.out / 'excluded.csv', index=False)
-    table[table.read != 'excluded'].to_csv(args.out / 'rows.csv', index=False)
+    excluded = table.read == 'excluded'
+    table[excluded].dropna(axis=1).to_csv(args.out / 'excluded.csv', index=False)
+    table[~excluded].astype(dict(cache_row=int)).to_csv(args.out / 'rows.csv', index=False)     # the captures left out have no row
     print('wrote', args.out)

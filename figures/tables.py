@@ -91,8 +91,9 @@ def procedure():
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
         f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and "
-        f"{toe_share['one_foot']:.1f} with one. On a lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, against "
-        f"{residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
+        f"{toe_share['one_foot']:.1f} with one. Other people's feet recover about half of what the other foot does: on a lesion-free foot the mean in $p$ leaves a median "
+        f"root-mean-square residual of {residual['population']:.2f} °C, against {residual['no reference']:.2f} °C with no reference and "
+        f"{residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
         'the valid cells and give the cell size.')
     return table('Procedure of the Model with Both Feet and with One.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
@@ -142,16 +143,17 @@ def detectors():
         f"rule is the best of {COUNTS[len(criteria.RULES['two_foot'])]} forms. Four read the six sites, the midfoot one lateral, at fixed "
         f"cells or on each foot's landmarks, each at {RULE_DEGC} °C or at the alarm rate. Two remove the mean difference between the feet at "
         "the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot's maximum within "
-        f"{TOLERANCE_CM} cm. With the other foot hidden it is the best of {COUNTS[len(criteria.RULES['one_foot'])]} one-foot rules. Each "
-        'other detector is within 0.01 of its best configuration on '
-        'these lesions, which favors it. A dash marks one read with one foot only.')
+        f"{TOLERANCE_CM} cm. With the other foot hidden it is the best of {COUNTS[len(criteria.RULES['one_foot'])]} one-foot rules. The "
+        "angiosome estimator reads an arterial territory's left-right difference less the feet's own or, with the other foot hidden, its hottest cell above "
+        'its mean. Each other detector is within 0.01 of its best configuration on these lesions, which favors it. A dash marks one read with '
+        'one foot only.')
     return table(f'Located Sensitivity to {RISE:g} °C Lesions by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lllll@{}}', rows, [note],
-                 environment='table', placement='[p]')
+                 environment='table', placement='[!t]')
 
 
 def other_cameras():
     """The model against its best rule on each camera and reading, at the two sets of thresholds."""
-    blocks = {"Thresholds set on the camera's own lesion-free thermograms": 'own_thresholds', "INAOE's thresholds, unchanged": 'inaoe_thresholds'}
+    blocks = {"INAOE's thresholds, unchanged": 'inaoe_thresholds', "Thresholds set on the camera's own lesion-free thermograms": 'own_thresholds'}
     rows = [r' & & \multicolumn{2}{l}{Alarm rate} & \multicolumn{2}{l}{Located} & \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}',
             r'Camera & Read with & Model & Best rule & Model & Best rule & Lead [95\% CI] \\']
     for heading, thresholds in blocks.items():
@@ -167,7 +169,7 @@ def other_cameras():
         f"Lesions as on INAOE's feet, two per zone on one foot of each thermogram, {iac['lesions']:,} on the {iac['captures']} of IAC-TecMed's "
         f"{iac['people']} people and {cinvestav['lesions']:,} on one thermogram of each of CINVESTAV's {cinvestav['captures']} sessions. The alarm rate is of "
         'lesion-free thermograms, and the best rule is the one that locates the most of the lesions. Intervals (CI, confidence interval) are over 2000 resamples of people '
-        "or sessions, which choose the best rule again and, in the upper block, set the thresholds again.")
+        "or sessions, which choose the best rule again and, in the lower block, set the thresholds again.")
     return table(f'Located Sensitivity to {RISE:g} °C Lesions on Two Other Cameras.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrrrl@{}}', rows, [note],
                  environment='table', placement='[!t]')
 

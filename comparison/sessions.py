@@ -35,8 +35,8 @@ def sessions(maps):
 
 
 def capture_maps(directory):
-    """{capture: its feet's lesion-free layer maps on the consensus outline} of CINVESTAV in a lesions build."""
-    reads = stored_reads(directory).query("dataset == 'CINVESTAV' and read == 'free' and outline == 'consensus'")
+    """{capture: its feet's lesion-free layer maps} of CINVESTAV in a lesions build."""
+    reads = stored_reads(directory).query("dataset == 'CINVESTAV' and read == 'free'")
     maps = {}
     for (name, foot), capture in reads.groupby(['name', 'foot']):
         cells = stored_cells(directory, foot, 'CINVESTAV')

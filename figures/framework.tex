@@ -8,8 +8,6 @@
 \definecolor{ink}{HTML}{1B1B1B}
 \definecolor{flow}{HTML}{404040}
 \definecolor{block}{HTML}{C9D3E0}
-\definecolor{given}{HTML}{7FD4E8}
-\definecolor{thermal}{HTML}{7A2A5E}
 \newcommand{\foot}[2]{\node[anchor=north west, inner sep=0] at (#1) {\includegraphics[width=\footw mm]{panels/#2.png}};}
 \newcommand{\heading}[2]{\node[anchor=north west, inner sep=0, font=\fontsize{8}{9.6}\selectfont\bfseries] at (#1) {#2};}
 \newcommand{\under}[2]{\node[anchor=north, inner sep=0, align=center] at (#1) {\vphantom{Ap}#2};}    % one first-line height, so labels share a baseline
@@ -59,12 +57,6 @@
 \foot{\xb, \ytop}{b_toes} \foot{\xb + \fw + \g, \ytop}{b_target}
 \foot{\xc, \ytop}{c_other} \foot{\xc + \fw + \g, \ytop}{c_target}
 
-% (a): the two outlines drawn on the frame
-\foreach \x/\style/\name in {0/{white, line width=0.9pt}/outline read, 18.6/{given, line width=0.8pt, dash pattern=on 2pt off 1.2pt}/visible image} {
-  \fill[thermal] (\xa + \x, \ylabel - 2.3) rectangle ++(4.2, 2.2);
-  \expandafter\draw\expandafter[\style] (\xa + \x + 0.5, \ylabel - 1.2) -- ++(3.2, 0);
-  \node[anchor=base west, inner sep=0] at (\xa + \x + 5.2, \ylabel - 2.1) {\name};}
-
 % (b): the box on the whole foot and the inset that enlarges it
 \pgfmathsetmacro{\xw}{\xb + \fw + \g}
 \draw[ink, line width=0.4pt] (\xw + \zbl, \ytop - \zbt) rectangle (\xw + \zbr, \ytop - \zbb);
@@ -72,6 +64,7 @@
 \draw[ink!60, line width=0.3pt] (\xw + \zbl, \ytop - \zbt) -- (\xb + \zfr, \ytop - \zft);
 \draw[ink!60, line width=0.3pt] (\xw + \zbl, \ytop - \zbb) -- (\xb + \zfr, \ytop - \zfb);
 
+\under{\xa + \captureright, \ylabel}{right} \under{\xa + \captureleft, \ylabel}{left}
 \under{\xi + \fw/2, \ylabel}{left} \node[anchor=north east, inner sep=0] at (\xi + \pair + 1.5, \ylabel) {\vphantom{Ap}right, planted lesion};
 \under{\xb + \fw/2, \ylabel}{toes, $\times$\zoom} \under{\xb + 1.5*\fw + \g, \ylabel}{right}
 \under{\xc + \fw/2, \ylabel}{left} \under{\xc + 1.5*\fw + \g, \ylabel}{right, mirrored}

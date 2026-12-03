@@ -38,7 +38,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.external import captures
+from data.external import captures, outlined_feet
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from layer.atlas import GRID, cell_points, cells_origin
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, person_folds, reading_region, trimmed_outline
@@ -198,29 +198,28 @@ def site_range(temp, mask, sites, zone, cm):
 
 
 def foot_statistics(directory, reads, sites, atlas):
-    """Every statistic of the reads of one foot (rows of a lesions build); sites: {(outline, target): site cells}."""
+    """Every statistic of the reads of one foot (rows of a lesions build); sites: {target: site cells}."""
     foot, dataset = reads.foot.iloc[0], reads.dataset.iloc[0]
     cells = stored_cells(directory, foot, dataset)
     out = []
-    for row, outline, target in zip(reads.cache_row, reads.outline, reads.target):
+    for row, target in zip(reads.cache_row, reads.target):
         temp, mask, zone, cm, ref = (cells[name][row] for name in ('temp', 'mask', 'zone', 'cm', 'ref'))
-        ref_temp, ref_mask, at = cells['ref_temp'][ref], cells['ref_mask'][ref], sites[outline, target]
+        ref_temp, ref_mask, at = cells['ref_temp'][ref], cells['ref_mask'][ref], sites[target]
         out.append(dict(dataset=dataset, foot=foot, cache_row=row) | readouts(temp, mask, ref_temp, ref_mask, cm, zone)
                    | anatomic(temp, mask, ref_temp, ref_mask, at, zone, cm) | one_foot(temp, mask, atlas, zone, cm) | site_range(temp, mask, at, zone, cm))
     return pd.DataFrame(out)
 
 
 def inaoe_statistics(directory, reads, atlas):
-    """foot_statistics of an INAOE foot, read on its given outline as the target."""
+    """foot_statistics of an INAOE foot."""
     temp, _ = load_foot(reads['name'].iloc[0], reads.side.iloc[0])
-    sites = {('given', 'target'): foot_sites(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM)}
+    sites = dict(target=foot_sites(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM))
     return foot_statistics(directory, reads, sites, atlas)
 
 
 def capture_statistics(directory, reads, atlas, capture):
-    """foot_statistics of another camera's capture (data.external.captures): each foot as the target, on each outline."""
-    sites = {(outline, target): foot_sites(image, masks[target], capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM)
-             for outline, masks in capture['outlines'].items() for target, image in capture['images'].items()}
+    """foot_statistics of another camera's capture (data.external.captures): each foot as the target."""
+    sites = {foot: foot_sites(temp, outline, capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM) for foot, (temp, outline) in outlined_feet(capture).items()}
     return foot_statistics(directory, reads, sites, atlas)
 
 
