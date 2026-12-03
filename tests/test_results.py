@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from comparison import alarm_rate, cameras, conditions, extent, located, mechanisms, references, rivals
+from comparison import alarm_rate, cameras, conditions, extent, located, mechanisms, references, rivals, territories
 from comparison import criteria as C
 from data.inaoe import REPORTED
 
@@ -17,6 +17,7 @@ RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
            'references': lambda: references.reference_residuals(LESIONS),
            'extent': lambda: extent.extent_readouts(LESIONS),
            'conditions': lambda: conditions.condition_readouts(LESIONS, REPORTED / 'conditions'),
+           'territories': lambda: territories.territory_readouts(LESIONS),
            'mechanisms': lambda: mechanisms.mechanism_readouts(REPORTED / 'mechanisms'),
            'rivals': lambda: rivals.rival_readouts(LESIONS, REPORTED / 'scores', REPORTED / 'second_generator')}
 

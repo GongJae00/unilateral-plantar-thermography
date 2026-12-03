@@ -17,12 +17,12 @@ from scipy import ndimage
 
 from comparison.criteria import LOCATED_CM
 from data.external import iac_capture
-from data.inaoe import MM_PER_CSV_PIXEL
+from data.inaoe import ANGIOSOMES, MM_PER_CSV_PIXEL
 from figures.example import (UPSAMPLE, case_outcome, case_pixels, case_readings, cell_xy, credit_circle, margin_map, outline_on_cells, smooth_map,
                              smooth_outline, temperature_range, typical_case)
 from figures.style import MM, MODEL, ZERO
 from layer.atlas import GRID, cells_origin
-from layer.cells import EDGE_MM, TOE_ROWS, reliability
+from layer.cells import EDGE_MM, TOE_ROWS, inaoe_pairs, reliability
 from lesions.placement import lesion_center
 
 BUILD = Path('figures/.build')
@@ -33,6 +33,7 @@ INSET_DROP_MM = 3.0    # how far Fig. 1(b)'s inset starts below its panel's top
 GRID_LINE = '#8c8c8c'    # Fig. 1(c): the layer's cells outside the foot; white on it
 FOOT_MM_PER_CM = 1.7    # Fig. 1's print scale: millimeters on the page per centimeter of foot
 FOOT_CANVAS_CM = (8.8, 22.0)    # every foot panel of Fig. 1: the case's native image with a margin on every side
+ARTERIES = dict(LCA='lateral calcaneal', LPA='lateral plantar', MCA='medial calcaneal', MPA='medial plantar')    # of data.inaoe.ANGIOSOMES
 ZOOM = 2.5    # Fig. 1(b)'s inset of the toes
 CAPTURE = 'ESP006_T15'    # Fig. 1(a)'s IAC-TecMed capture: of the 72 kept, the one whose two outlines agree at the median Dice
 CAPTURE_MARGIN_CM = 1.4    # what Fig. 1(a) shows of that frame around its two feet
@@ -205,14 +206,16 @@ def input_panels(cells, planes, feet):
         foot_panel(f'd_{name}', input_map, *centered(GRID, cm))
 
 
-def output_panel(cells, outcome, foot):
-    """Fig. 1(f): the output of the two-foot reading as margin over the threshold, and where its labels point."""
+def output_panel(cells, outcome, foot, angiosomes):
+    """Fig. 1(f): the output of the two-foot reading as margin over the threshold, where its labels point, and the artery of
+    the territory its peak lies in."""
     cm = cells['cm']
     left, top = centered(GRID, cm)
     foot_panel('f_two_foot', lambda ax: margin_map(ax, outcome, cells, foot, toe_edge=True), left, top)
     (lesion_x, lesion_y), (peak_x, peak_y) = (cell_xy(cell, cm) for cell in (lesion_center(cells['zone']), outcome['peak']))
+    artery = ARTERIES[ANGIOSOMES[[cells[outcome['peak']] for cells in angiosomes].index(True)]]
     return dict(lesionx=page(lesion_x, left), lesiony=page(lesion_y, top), peakx=page(peak_x, left), peaky=page(peak_y, top),
-                toeline=page(TOE_ROWS * cm[0], top))
+                toeline=page(TOE_ROWS * cm[0], top)), artery
 
 
 def framework(out):
@@ -226,9 +229,10 @@ def framework(out):
     lengths = dict(footw=width_cm * FOOT_MM_PER_CM, footh=height_cm * FOOT_MM_PER_CM, creditradius=LOCATED_CM * FOOT_MM_PER_CM)
     lengths |= capture_panel() | foot_panels(pixels) | weight_panels(pixels)
     input_panels(cells, planes['two_foot'], feet)
-    lengths |= output_panel(cells, case_outcome('two_foot', readings['two_foot'], cells), feet['target'])
+    marks, artery = output_panel(cells, case_outcome('two_foot', readings['two_foot'], cells), feet['target'], inaoe_pairs()[0]['angio'][lesion.foot])
+    lengths |= marks
     values = {name: f'{value:.2f}' for name, value in lengths.items()}
-    values |= dict(deviationlimit=f'{DEVIATION_LIMIT:g}', sdmax=f'{SPREAD_LIMIT:g}', zoom=f'{ZOOM:g}')
+    values |= dict(deviationlimit=f'{DEVIATION_LIMIT:g}', sdmax=f'{SPREAD_LIMIT:g}', zoom=f'{ZOOM:g}', peakartery=artery)
     bars = dict(temperature='inferno', weight=WEIGHT, deviation='RdBu_r', sd='Purples', margin='cividis')
     bar_ends = [color_strip(f'bar_{name}', cmap) for name, cmap in bars.items()]
     (PANELS / 'values.tex').write_text(''.join([*bar_ends, *(f'\\def\\{name}{{{value}}}\n' for name, value in values.items())]))

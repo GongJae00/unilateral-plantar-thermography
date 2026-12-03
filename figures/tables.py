@@ -85,14 +85,14 @@ def procedure():
         ('', r"\quad $t_\mathrm{toe}, t_\mathrm{sole} \leftarrow$ the one-foot thresholds"),
         ('5', r"$m \leftarrow M(d, p, r)$, the rise attributed to a lesion at each cell"),
         ('6', r"alarm $\leftarrow$ $\max m$ over the toe rows $> t_\mathrm{toe}$ \textbf{or} $\max m$ over the rest of the sole $> t_\mathrm{sole}$"),
-        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more")]
+        ('7', r"location $\leftarrow$ the cell of the maximum that exceeds its threshold more, and its arterial territory")]
     toe_share = {reading: rate / criteria.ALARM_RATE for reading, rate in ALARM['toe_alarm_rate'].items()}
     residual, captures = REFERENCES['median_rms'], COUNTS[cameras.FIRST_CAPTURES]
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
         f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and "
         f"{toe_share['one_foot']:.1f} with one. The shift for another camera adds the median reading of {captures} of its lesion-free "
-        f"thermograms minus INAOE's median to each threshold, and was read in {cameras.SHIFT_DRAWS} draws of the {captures}. On a "
+        f"thermograms minus INAOE's median to each threshold, and was read in {cameras.SHIFT_DRAWS} draws of the {captures}, with intervals over resamples of IAC-TecMed's people and CINVESTAV's sessions. On a "
         f"lesion-free foot the mean in $p$ leaves a median root-mean-square residual of {residual['population']:.2f} °C, against "
         f"{residual['no reference']:.2f} °C with no reference and {residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
         'the valid cells and give the cell size.')

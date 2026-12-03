@@ -1,4 +1,4 @@
-# Finding and Locating Pre-Ulcerative Warmth in a Single Plantar Thermogram, With Both Feet and With the Other Foot Hidden
+# Locating Simulated Pre-Ulcerative Warming in a Single Plantar Thermogram, With Both Feet and With the Other Foot Hidden
 
 Code and results of a feasibility study. The manuscript is in preparation.
 
@@ -56,6 +56,7 @@ Each module of `comparison/` writes one record into `results/`, and `figures/` d
 | Other detectors, second generator (Table 3) | `comparison/rivals.py` | `rivals.json` |
 | Alarms on two other cameras | `comparison/cameras.py` | `cameras.json` |
 | Warm other foot, lost toes, cooled territory | `comparison/conditions.py` | `conditions.json` |
+| Arterial territories, where a colder foot alarms (Figure 6) | `comparison/territories.py` | `territories.json` |
 | The widest warming the model reads | `comparison/extent.py` | `extent.json` |
 | Framework (Figure 1) | `figures/framework.py` | |
 | One lesion read by each detector (Figure 4) | `figures/example.py` | |
@@ -92,10 +93,11 @@ The run behind the paper is the folder `runs/reported/`, which is not in this re
 uv sync
 export OMP_NUM_THREADS=1
 for M in alarm_rate criteria located references rivals \
-         cameras conditions extent internals mechanisms; do
+         cameras conditions territories extent \
+         internals mechanisms; do
   uv run python -m comparison.$M
 done
-for M in framework leads example tables; do
+for M in framework leads example territories tables; do
   uv run python -m figures.$M
 done
 uv run pytest
