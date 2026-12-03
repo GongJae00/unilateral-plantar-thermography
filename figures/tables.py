@@ -96,9 +96,9 @@ def procedure():
     note = latex(
         'The thresholds $t_\\mathrm{toe}$ and $t_\\mathrm{sole}$ are set for each reading on lesion-free thermograms so that the alarm rate is met and the '
         f"toe share, the part of the alarms that the toe rows raise, is about {toe_share['two_foot']:.1f} with both feet and "
-        f"{toe_share['one_foot']:.1f} with one. Other people's feet recover about half of what the other foot does: on a lesion-free foot the mean in $p$ leaves a median "
+        f"{toe_share['one_foot']:.1f} with one. On a lesion-free foot the mean in $p$ leaves a median "
         f"root-mean-square residual of {residual['population']:.2f} °C, against {residual['no reference']:.2f} °C with no reference and "
-        f"{residual['other foot']:.2f} °C with the other foot. The inputs of $M$ also mark "
+        rf"{residual['other foot']:.2f} °C with the other foot, but $M$ retrained without $p$ located about as many lesions (Table~\ref{{tab:detectors}}). The inputs of $M$ also mark "
         f"the valid cells and give the cell size. $M$ is a U-Net of {sum(weight.numel() for weight in UNet(IN_PLANES, WIDTH, 1).parameters()):,} parameters. It "
         f"learned the planted rise by squared error, a hotspot's cells weighing {train.SIGNAL_WEIGHT:g} times the others, over {CONFIG['model']['steps']:,} batches of "
         f"{train.BATCH} feet, half of them without a hotspot. The hotspots' sources were {min(train.TRAIN_SOURCES)} to {max(train.TRAIN_SOURCES)} cm across and "
@@ -148,6 +148,7 @@ def detectors():
             row(r'\quad Denoising autoencoder', ['denoising_two_foot'], ['denoising_one_foot']),
             *block('Trained on planted lesions'),
             row(r'\quad The model made linear', ['linear_two_foot'], ['linear_one_foot']),
+            row(r'\quad The model without step 3', ['no_people_two_foot'], ['no_people_one_foot']),
             rf"\quad The model & {model['two_foot']:.2f} & Reference & {model['one_foot']:.2f} & Reference \\"]
     single, attainable = LOCATED['one_threshold'], PERFUSION['by_rise'][f'{RISE:g}']
     peak_error = math.ceil(100 * max(abs(ratio - 1) for ratio in PERFUSION['first_order']['peak_ratio']))
@@ -158,7 +159,7 @@ def detectors():
         "the alarm rate, one at the fixed cells and the tolerant form at every cell against the other foot's maximum within "
         f"{TOLERANCE_CM} cm. With the other foot hidden it is the best of {COUNTS[len(criteria.RULES['one_foot'])]} one-foot rules. The "
         "angiosome estimator reads an arterial territory's left-right difference less the feet's own or, with the other foot hidden, its hottest cell above "
-        'its mean. Each other detector is within 0.01 of its best configuration on these lesions, which favors it. Like the model, the filters and the '
+        'its mean. Each detector of another kind is within 0.01 of its best configuration on these lesions, which favors it, and the two retrained forms of the model take its recipe. Like the model, the filters and the '
         'learned detectors have one threshold for the toe rows and one for the rest of the sole. With a single threshold, as the rules and the angiosome estimator have, the '
         f"model's leads over the strongest rule were {signed(single['two_foot']['gap'])} with both feet and {signed(single['one_foot']['gap'])} with one. "
         f"The simulation is first order in the perfusion rise, and a separate finite-volume solution in the same layers gave its peaks within {peak_error}% for "

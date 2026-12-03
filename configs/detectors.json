@@ -22,6 +22,8 @@
     "denoising_two_foot": {"kind": "denoising", "reading": "two_foot", "noise_grid": [64, 24], "noise_sd": 1.0, "width": 16, "steps": 3000,
                            "batch": 32, "learning_rate": 0.002, "seed": 0, "fwhm_cm": 2.0},
     "linear_two_foot": {"kind": "linear", "reading": "two_foot"},
-    "linear_one_foot": {"kind": "linear", "reading": "one_foot"}
+    "linear_one_foot": {"kind": "linear", "reading": "one_foot"},
+    "no_people_two_foot": {"kind": "no_people", "reading": "two_foot"},
+    "no_people_one_foot": {"kind": "no_people", "reading": "one_foot"}
   }
 }
