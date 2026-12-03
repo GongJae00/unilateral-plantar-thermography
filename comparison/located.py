@@ -13,6 +13,8 @@ the model with both feet against the strongest two-foot rule, and the model with
   symmetric      both leads without the ASYMMETRIC_TENTH of people whose feet differ most at the six sites on their
                  lesion-free thermogram, who may hold an unrecorded inflammation: neither their reading nor the lesions
                  planted into their feet
+  one_threshold  both leads of the model with one threshold over the whole sole, as the rules have, instead of one for the toe
+                 rows and one for the rest
   second_foot    the model with both feet minus the model with one
   one_foot_against_two_foot_rules   the model with one foot against the strongest rule that reads both
   by_kind        both leads on each lesion kind, and on the diffuse kind by diameter
@@ -237,7 +239,9 @@ def located_readouts(directory, kinds_directory):
     return C.plain(dict(by_rise=by_rise(focal, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
                         credit_radius={f'{cm:g} cm': C.leads(free, lesions, C.everyone(lesions), radius_cm=cm) for cm in RADII_CM},
                         on_the_foot=C.leads(free, lesions, C.everyone(lesions), radius_cm=np.inf),
-                        symmetric=symmetric(free, lesions), second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
+                        symmetric=symmetric(free, lesions),
+                        one_threshold={reading: C.lead(free, lesions, name, C.RULES[reading]) for name, reading in C.ONE_THRESHOLD.items()},
+                        second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
                         one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot']),
                         by_kind=by_kind(C.free_units(kinds, 'INAOE'), C.lesion_reads(kinds)),
                         margins=margins(free, lesions), territory=territory(free),

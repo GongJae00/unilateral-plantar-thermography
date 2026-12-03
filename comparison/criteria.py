@@ -54,6 +54,7 @@ DETECTORS = [*READINGS, *RULES['one_foot'], *RULES['two_foot']]     # the model'
 OTHER_DETECTORS = {name: spec['reading'] for name, spec in json.loads(Path('configs/detectors.json').read_text())['detectors'].items()}
 READ_AS = dict(two_foot='two_foot', one_foot='one_foot', flat='two_foot') | OTHER_DETECTORS
 TOE_ALARM_RATE = {name: READINGS[reading]['toe_alarm_rate'] for name, reading in READ_AS.items()}
+ONE_THRESHOLD = {f'{reading}_one_threshold': reading for reading in READINGS}       # the model with one threshold over the whole sole
 
 KEY = ['dataset', 'foot', 'cache_row']
 DATASETS = ['INAOE', 'IAC', 'CINVESTAV']
@@ -64,7 +65,11 @@ SEED = 20261111
 
 def detector_thresholds(free, name, rate=ALARM_RATE):
     """{column: threshold} of one detector set on the lesion-free units at an alarm rate: a detector with two outputs gives
-    the toe output the part its TOE_ALARM_RATE is of ALARM_RATE, and a literal rule keeps 2.2 degC."""
+    the toe output the part its TOE_ALARM_RATE is of ALARM_RATE, the model of ONE_THRESHOLD sets both outputs at one, and a
+    literal rule keeps 2.2 degC."""
+    if name in ONE_THRESHOLD:
+        toe, body = f'{ONE_THRESHOLD[name]}_toe', f'{ONE_THRESHOLD[name]}_body'
+        return dict.fromkeys([toe, body], threshold(np.maximum(free[toe], free[body]).to_numpy(), rate))
     if name in TOE_ALARM_RATE:
         toe, body = f'{name}_toe', f'{name}_body'
         return dict(zip([toe, body], split_thresholds(free[toe].to_numpy(), free[body].to_numpy(), rate, TOE_ALARM_RATE[name] / ALARM_RATE)))
@@ -96,14 +101,15 @@ def located_by(free, lesions, detectors, rate=ALARM_RATE, radius_cm=LOCATED_CM):
     return {d: located(lesions, detector_thresholds(free, d, rate), radius_cm) for d in detectors}
 
 
-def resamples(free, lesions):
-    """DRAWS resamples of people with replacement: the lesion-free units of the people drawn, and how often each lesion's
-    person was drawn."""
+def resamples(free, lesions, size=None):
+    """DRAWS resamples of people with replacement, as many as there are or `size`: the lesion-free units of the people drawn,
+    and how often each lesion's person was drawn."""
     persons = free.person.unique()
+    size = size or len(persons)
     units = {person: np.flatnonzero(free.person == person) for person in persons}
     rng = np.random.default_rng(SEED)
     for _ in range(DRAWS):
-        drawn = rng.choice(persons, len(persons))
+        drawn = rng.choice(persons, size)
         yield free.iloc[np.concatenate([units[person] for person in drawn])], lesions.person.map(pd.Series(drawn).value_counts()).fillna(0).to_numpy()
 
 

@@ -24,12 +24,12 @@ WEIGHTS = REPORTED / 'weights'     # a folder of the fifteen seed nets per readi
 COLUMNS = ['toe', 'body', 'toe_foot', 'body_foot', 'toe_peak_cm', 'body_peak_cm']
 
 
-def fold_nets(folder, device, reader=UNet):
+def fold_nets(folder, device, reader=UNet, reference=population_reference):
     """(seed nets per held-out fold, population reference per fold from its training feet) of a weights folder."""
     nets = {fold: load_nets(folder, fold, device, reader) for fold in range(N_FOLDS)}
     pairs, _ = inaoe_pairs()
     training = {fold: person_folds() != fold for fold in nets}
-    return nets, {fold: population_reference(pairs['temp'][feet], pairs['mask'][feet], device) for fold, feet in training.items()}
+    return nets, {fold: reference(pairs['temp'][feet], pairs['mask'][feet], device) for fold, feet in training.items()}
 
 
 def foot_scores(cells, folds, nets, populations, recipe, device):

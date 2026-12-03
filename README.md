@@ -19,7 +19,7 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 1. **The sole as a grid of cells (`data/`, `layer/`).** Feet differ in size, pose and outline, so one grid of 128 × 48 cells is fitted to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin. Detectors read only the cells clear of the rim and of toe-gap folds.
 2. **Planted lesions (`lesions/`).** A lesion is inflamed tissue with raised perfusion in a layered sole under steady bioheat transfer, seen through the camera's blur. Two are planted in each of nine plantar zones of every foot of the 122 people with diabetes, at peak rises of 1 to 4 °C. Other shapes, a second generator and changed feet, such as feet with the toes cut off or a cooled arterial territory, test what the result depends on.
 3. **One model, two readings (`alarm/`).** A U-Net learns to return the rise of hotspots planted into lesion-free feet. It reads the foot's deviation from its own mean beside the mirrored other foot and the mean and spread of other people's lesion-free feet. The other foot is hidden from half of its training thermograms, so the same weights read a foot with its pair (`two_foot`) or without it (`one_foot`). A person is always read by weights that never saw that person.
-4. **The detectors it is compared with (`detectors/`).** Six forms of the 2.2 °C rule need both feet, and four rules read one foot. Filters without training, detectors that learn from lesion-free feet alone, and the model made linear show what each part of the model adds.
+4. **The detectors it is compared with (`detectors/`).** Six forms of the 2.2 °C rule need both feet, and four rules read one foot. Filters without training, detectors that learn from lesion-free feet alone, and the model with its nonlinearity or other people's feet taken away show what each part of the model adds.
 5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 0.32 of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the detector's peak lies within 2 cm of the lesion's center.
 
 ## Result
@@ -81,9 +81,9 @@ The three sets are public and are not redistributed here. Extract them under `ru
 |---|---|---|---|
 | [INAOE](https://doi.org/10.21227/tm4t-9n15) | 122 with diabetes, 45 without | `inaoe/extracted/ThermoDataBase` | CC BY 4.0 |
 | [IAC-TecMed](https://iac.es/en/science-and-technology/technology-transfer-iactec/forms) | 19 volunteers | `iac_tecmed/extracted/Processed` | CC BY 4.0 |
-| [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | not stated | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
+| [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | 17 in the whole set, as a [review](https://doi.org/10.1177/19322968261432639) counts them | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 
-The model is trained and tested on INAOE. The other two come from other cameras, and the same weights read their feet with the same lesions planted. INAOE comes with each foot cut out. The other two sets come with a visible image beside each thermogram, and `data/outlines.py` outlines their feet from both, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, one of the visible image, by SAM2 and, for IAC-TecMed, its release too, and one of the thermogram, by a U-Net trained on other sets' manual outlines. The code that drew these two is not part of this repository.
+The model is trained and tested on INAOE. The other two come from other cameras, and the same weights read their feet with the same lesions planted. INAOE comes with each foot cut out. The other two sets come with a visible image beside each thermogram, and `data/outlines.py` outlines their feet from both, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, one of the visible image, by SAM2 and, for IAC-TecMed, its release too, and one of the thermogram, by a U-Net trained on the outlines of [PT-3](https://doi.org/10.1016/j.ipm.2026.105271) and on outlines drawn for this study on [STANDUP](https://doi.org/10.12688/openreseurope.14706.1). The code that drew these two is not part of this repository.
 
 ## Running it
 
@@ -129,15 +129,19 @@ mirror_1,cut_hallux,cut_toes,flat_other_foot,cooled_one_foot,cooled_both_feet}; 
   uv run python -m alarm.score --reading one_foot --tables $R/$B
 done
 
-uv run python -m detectors.linear train \
-    --weights $R/weights/linear --device cuda
+for A in linear no_people; do
+  uv run python -m detectors.ablations train $A \
+      --weights $R/weights/$A --device cuda
+done
 for D in inpainting denoising_one_foot denoising_two_foot; do
   uv run python -m detectors.lesion_free train $D \
       --weights $R/weights/$D --device cuda
 done
 uv run python -m detectors.angiosomes --out $R/scores
 uv run python -m detectors.filters --out $R/scores
-uv run python -m detectors.linear score --out $R/scores
+for A in linear no_people; do
+  uv run python -m detectors.ablations score $A --out $R/scores
+done
 for D in padim patchcore inpainting denoising_one_foot denoising_two_foot; do
   uv run python -m detectors.lesion_free score $D --out $R/scores
 done

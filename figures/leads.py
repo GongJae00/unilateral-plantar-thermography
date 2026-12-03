@@ -13,12 +13,14 @@ from matplotlib.colors import to_rgb
 
 from comparison.criteria import ALARM_RATE, RULES
 from comparison.located import RESULTS
+from detectors.rules import RULE_DEGC
 from figures.style import GUIDE_TEXT, MM, MODEL, OTHER, RULE, SEPARATOR, TEXT_MM, ZERO, difference_marks, group_heading, save
 from lesions.build import RISE
 
 LOCATED = json.loads(RESULTS.read_text())
 MARGINS = LOCATED['margins']
 REGIONS = {'toes': 'Toes', 'heads': 'Metatarsal heads', 'midfoot': 'Midfoot', 'heel': 'Heel', 'ulcer sites': 'Ulcer-weighted'}
+GUIDELINE = '0.35'     # the six-site rule as the guideline reads it, between the other forms' gray and the strongest rule
 LEGEND = dict(frameon=True, framealpha=1, facecolor='white', edgecolor='none', handlelength=2.8, borderaxespad=0.2)    # opaque over a guide line
 
 
@@ -27,13 +29,18 @@ def curves(leads):
     return {k: np.array([lead['all'][k] for lead in leads]) for k in ('method', 'best', 'gap', 'low', 'high')}
 
 
-def comparison_panels(fig, grid, column, x, lead, forms, title, rule_label, xlabel, tick_format, guide, guide_label, form_label=None):
+def comparison_panels(fig, grid, column, x, lead, forms, title, rule_label, xlabel, tick_format, guide, guide_label, form_label=None, guideline=None):
     """One comparison in a column of two axes: above, the located sensitivity of the model, of the strongest rule (the
     point estimate's rule at each x, dashed) and of every rule of the reading (thin gray, the strongest under the dashed
-    line), keyed by marker and line style so that it reads in grayscale; below, the paired difference with its 95 %
-    interval; on both, a guide at the comparison the paper states."""
+    line), keyed by marker and line style so that it reads in grayscale, with the guideline's own rule (guideline: its values
+    and label) labeled under its end; below, the paired difference with its 95 % interval; on both, a guide at the
+    comparison the paper states."""
     sensitivity, difference = fig.add_subplot(grid[0, column]), fig.add_subplot(grid[1, column])
     form_lines = [sensitivity.plot(x, form, color=OTHER, lw=0.6, zorder=1, label=form_label)[0] for form in forms]
+    if guideline is not None:
+        sensitivity.plot(x, guideline[0], '-^', color=GUIDELINE, mfc='white', ms=3, lw=0.8, zorder=2)
+        sensitivity.annotate(guideline[1], (x[-1], guideline[0][-1]), xytext=(0, -20), textcoords='offset points', color=GUIDELINE,
+                             fontsize=plt.rcParams['legend.fontsize'], ha='right', va='top')
     rule_line, = sensitivity.plot(x, lead['best'], '--s', color=RULE, mfc='white', ms=3.2, lw=1.0, zorder=2, label=rule_label)
     model_line, = sensitivity.plot(x, lead['method'], '-o', color=MODEL, ms=3.2, lw=1.2, zorder=3, label='model')
     key = sensitivity.legend(handles=[*form_lines[:1], rule_line, model_line], loc='upper left', **LEGEND)    # the top right holds the curves' ends
@@ -69,8 +76,9 @@ def by_rise(out):
     for column, (reading, title, rule_label, form_label) in enumerate([('two_foot', '(a) Both feet', 'strongest form of the rule', 'each form of the rule'),
                                                                        ('one_foot', '(b) Other foot hidden', 'best one-foot rule', 'each one-foot rule')]):
         forms = [np.array([rises[rise]['located'][rule] for rise in rises]) for rule in RULES[reading]]
+        guideline = ([rises[rise]['located']['literal'] for rise in rises], f'six sites at {RULE_DEGC} °C') if reading == 'two_foot' else None
         comparison_panels(fig, grid, column, x, curves([rises[rise][reading] for rise in rises]), forms, title, rule_label,
-                          'Peak rise of the lesion (°C)', '{:g}', RISE, 'main comparison', form_label)
+                          'Peak rise of the lesion (°C)', '{:g}', RISE, 'main comparison', form_label, guideline)
     save(fig, out, 'fig2_by_rise')
 
 

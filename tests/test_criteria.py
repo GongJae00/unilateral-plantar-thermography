@@ -71,6 +71,9 @@ def test_rules_and_model_read_the_same_cells(lesion_table):
 
 def test_thresholds_alarm_on_the_rate(lesion_table):
     free = C.free_units(lesion_table, 'INAOE')
-    for name in C.DETECTORS:
+    for name in [*C.DETECTORS, *C.ONE_THRESHOLD]:
         alarmed = C.fires(free, C.detector_thresholds(free, name)).sum()
         assert alarmed == (34 if name in C.LITERAL_RULES else 39), name
+    for name in C.ONE_THRESHOLD:
+        toe, body = C.detector_thresholds(free, name).values()
+        assert toe == body

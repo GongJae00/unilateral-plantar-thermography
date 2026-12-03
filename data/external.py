@@ -5,7 +5,7 @@ which the 88 whose outline on the visible image passed a check by eye are read.
 
 data/outlines.py draws the outlines from each capture's thermal and visible image and from two rougher outlines made for this
 study, which lie in OUTLINES: 'visible', each foot on the visible image, by SAM2 prompted with a box around it, and 'thermal',
-the foot pixels that a U-Net trained on other sets' manual outlines finds.
+the foot pixels that a U-Net finds, trained on PT-3's outlines and on outlines drawn for this study on STANDUP.
 
 A capture is left out when the outline at hand on the visible image, IAC-TecMed's own or CINVESTAV's SAM2 one, and the thermal
 one disagree about the foot itself rather than its rim: Dice below MIN_DICE over either foot, or below MIN_TOE_DICE within

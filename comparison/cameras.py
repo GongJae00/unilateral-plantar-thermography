@@ -7,6 +7,10 @@ intervals are comparison.criteria's, over people, or CINVESTAV's sessions.
                      that locates the most of the lesions locate, the lead's interval with the thresholds fixed and that rule
                      chosen again on each resample, and the share of the camera's lesion-free captures each alarms on
 
+  as_people          the intervals of CINVESTAV's leads at INAOE's thresholds with CINVESTAV_PEOPLE sessions drawn instead of all of
+                     them. Its release names no person, so a person can stand in more than one session, and a review counts
+                     CINVESTAV_PEOPLE people in the release's 108 captures, the most that the sessions read here can come from
+
 Writes results/cameras.json:
     uv run python -m comparison.cameras
 """
@@ -20,12 +24,13 @@ from data.inaoe import REPORTED
 
 RESULTS = Path('results/cameras.json')
 CAMERAS = ['IAC', 'CINVESTAV']
+CINVESTAV_PEOPLE = 17       # Teixeira et al. 2026, doi:10.1177/19322968261432639
 
 
-def leads_at(thresholds, free, lesions):
+def leads_at(thresholds, free, lesions, people=None):
     """{reading: the model against the best of its rules at fixed thresholds}, with the alarm rate of both on free."""
     found = {d: C.located(lesions, t) for d, t in thresholds.items()}
-    draws = [weights for _, weights in C.resamples(free, lesions)]
+    draws = [weights for _, weights in C.resamples(free, lesions, people)]
     out = {}
     for reading, rules in C.RULES.items():
         def against_best(weights):
@@ -52,6 +57,9 @@ def camera_leads(table):
             lead |= dict(method_alarm=C.fires(free, own_thresholds[reading]).mean(), best_alarm=C.fires(free, own_thresholds[lead['rule']]).mean())
         out[camera] = dict(captures=len(free), people=free.person.nunique(), lesions=len(lesions),
                            own_thresholds=own, inaoe_thresholds=leads_at(inaoe_thresholds, free, lesions))
+        if camera == 'CINVESTAV':
+            fewer = leads_at(inaoe_thresholds, free, lesions, CINVESTAV_PEOPLE)
+            out[camera]['as_people'] = dict(drawn=CINVESTAV_PEOPLE) | {reading: dict(low=lead['low'], high=lead['high']) for reading, lead in fewer.items()}
     return C.plain(out)
 
 

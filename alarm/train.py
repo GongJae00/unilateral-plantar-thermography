@@ -164,10 +164,10 @@ def scaling(net, tensors, scaling_feet, regions, recipe, population):
     return values.mean(), values.std()
 
 
-def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip_norm=None):
+def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip_norm=None, reference=population_reference):
     """The recipe's seed nets for one held-out fold, saved as net_fold{fold}_seed{seed}.pt in each folder of `saved`
     with the scaling of the reading it maps to ({folder: that reading's recipe}). reader builds the net; clip_norm bounds
-    the gradient's global norm."""
+    the gradient's global norm; reference gives the mean and SD of the training feet."""
     regions = np.array([alarm_region(m, r) for m, r in zip(pairs['mask'], pairs['ref_mask'])])
     tensors = [torch.tensor(np.asarray(v), device=device) for v in
                [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32), scale[:, 1].astype(np.float32)]]
@@ -177,7 +177,7 @@ def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip
     held_for_scaling = np.isin(pairs['subject'][training], scaling_subjects)
     fit_feet = training[~held_for_scaling]
     scaling_feet = [i for i in training[held_for_scaling] if pairs['group'][i] == 'DM']
-    population = population_reference(pairs['temp'][training], pairs['mask'][training], device)
+    population = reference(pairs['temp'][training], pairs['mask'][training], device)
     for seed in recipe['seeds']:
         rng = np.random.default_rng([SEED, seed, int(fold)])
         dropout_rng = np.random.default_rng([SEED, DROPOUT_STREAM, seed, int(fold)])

@@ -1,9 +1,9 @@
 """Each other detector against the reading of the model it shares the images with, on INAOE's planted lesions at RISE: the
 model's located share (method), the detector's (best), their difference (gap) and its interval, and the model against
-its best rule the same way.
+its best rule and, with both feet, against the six-site rule at 2.2 degC (literal) the same way.
 
 A detector's per-read scores do not depend on the model it is compared with. Its module (detectors/angiosomes.py, filters.py,
-lesion_free.py, linear.py) writes them, and this one reads every score file of a folder. The same readout on the second
+lesion_free.py, ablations.py) writes them, and this one reads every score file of a folder. The same readout on the second
 generator's lesions (lesions/second_generator.py) asks whether a lead holds on lesions the model was not trained to:
 there only the closest detector learned from lesion-free feet alone, the denoising autoencoder, is scored.
 
@@ -24,7 +24,7 @@ from detectors.angiosomes import ANGIOSOME_DETECTORS
 
 RESULTS = Path('results/rivals.json')
 BEST_RULE = 'best rule'
-COMPARED = ANGIOSOME_DETECTORS | C.OTHER_DETECTORS       # each with the model's reading it is compared with
+COMPARED = dict(literal='two_foot') | ANGIOSOME_DETECTORS | C.OTHER_DETECTORS       # each with the model's reading it is compared with
 
 
 def scored_reads(directory, scores_folder):
