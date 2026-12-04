@@ -94,10 +94,10 @@ def lesion_conditions():
     header = [r' & \multicolumn{2}{c}{Width, cm} & & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
               latex(rf'Condition & Simulated & Published & Depth, mm & Callus & Wound & Warm foot & Reaching {RISE:g} °C \\'), r'\midrule']
     note = latex(
-        f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
-        'The depth is that of the top of the inflamed tissue. In a warm foot the rest warms by at least half of the peak rise. '
-        f'The last column is the share that can reach {RISE:g} °C at the perfusion limit. '
-        'Depths, calluses, wounds, Charcot widths and sites of deep tissue injury and osteomyelitis are assumed.')
+        f"The width is that of the lesion's own warmth at half of its peak, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
+        'The depth is that of the top of the inflamed tissue. In a warm foot, at least half of the peak rise is warmth of the whole foot. '
+        f'The last column is the share able to reach {RISE:g} °C at the perfusion limit. '
+        'Depths, calluses, shares with a wound, Charcot widths and the sites of deep tissue injury and osteomyelitis are assumed.')
     return table('Conditions of the Simulated Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lccccccr@{}}', [*header, *(row(*named) for named in NAMES.items())], [note])
 
 
@@ -169,7 +169,7 @@ def by_dataset():
     note = latex(
         "The rule is the best one of each row. Differences are in percentage points, the model's lesions located minus the rule's, with 95% CIs. "
         'INAOE\'s thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. '
-        f"STANDUP's groups by risk share the thresholds set on all its people. The alarm rate is that of IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and of CINVESTAV's {CAMERAS['CINVESTAV']['people']} series.")
+        f"STANDUP's groups by risk share the thresholds set on all its people. Alarm rates count IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and CINVESTAV's {CAMERAS['CINVESTAV']['people']} series, which its CIs resample.")
     return table(f'Pre-Ulcerative Lesions of {RISE:g} °C Located on Each Dataset.', 'datasets', r'{\textwidth}{@{\extracolsep{\fill}}lcccccl@{\hspace{6pt}}ccccl@{}}', rows, [note], size=r'\small\setlength{\tabcolsep}{1.5pt}')
 
 

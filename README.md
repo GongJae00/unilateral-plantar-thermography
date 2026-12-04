@@ -1,4 +1,4 @@
-<h1 align="center">Unilateral Plantar Thermography<br>for Early Detection and Localization<br>of Diabetic Foot Lesions: A Feasibility Study</h1>
+<h1 align="center">Unilateral Plantar Thermography for<br>Early Detection of Diabetic Foot Lesions:<br>A Feasibility Study</h1>
 
 <p align="center">
 YoungJae Cho<sup>1</sup>, Su-yeong Oh<sup>2</sup>, Hwan Jun Choi<sup>3,&#42;</sup>, Dae-Yeol Kim<sup>1,&#42;</sup><br>
