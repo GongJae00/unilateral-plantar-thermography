@@ -226,7 +226,8 @@ def outside_training():
     note = latex(
         f"The second simulation places {second['lesions']:,} lesions on INAOE's feet, the warmth of point sources in uniform tissue, without a callus, blur or limit on perfusion. On the other cameras, which the models of all "
         f"five folds read together, pre-ulcerative lesions as on INAOE's feet were planted on one foot of each thermogram. Of these, {iac['lesions']:,} reached {RISE:g} °C on the {iac['captures']} of IAC-TecMed's "
-        f"{iac['people']} people, {cinvestav['lesions']:,} on one thermogram of each of CINVESTAV's {cinvestav['captures']} sessions and {at_risk['lesions']:,} on those of STANDUP's {at_risk['people']} people. The alarm rate is of "
+        f"{iac['people']} people, {cinvestav['lesions']:,} on one thermogram of each of CINVESTAV's {cinvestav['captures']} sessions and {at_risk['lesions']:,} on those of STANDUP's {at_risk['people']} people. INAOE's thresholds leave out the one-foot alarm of the whole foot, "
+        "because a camera and its room shift the level that it reads. The alarm rate is of "
         "thermograms without a planted lesion, and the best rule is the one that locates the most of the lesions. The difference is the model's located sensitivity minus that rule's, in percentage points and "
         f'before rounding, with its 95% confidence interval in brackets over {criteria.DRAWS} resamples of people or sessions, which choose the best rule again and, except for INAOE\'s thresholds on another camera, set the thresholds again. '
         f"With those thresholds and one foot, the model alarmed on {at_groups['R0']}% of STANDUP's people without neuropathy or ischemia, {at_groups['R1']}% of those with neuropathy alone and "

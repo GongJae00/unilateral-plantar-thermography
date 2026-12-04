@@ -22,3 +22,10 @@ def test_leads_at_fixed_thresholds():
     assert (lead['method'], lead['best'], lead['rule']) == (1.0, 0.5, 'tolerant')
     assert (lead['method_alarm'], lead['best_alarm']) == (0.0, 0.2)
     assert 0 < lead['low'] < lead['gap'] < lead['high'] < 1
+
+
+def test_inaoes_thresholds_leave_out_the_one_foot_alarm_of_the_whole_foot(lesion_table):
+    """Its output alone alarms on the rate, so the shift of a camera's level alarms on nobody; with both feet the shift cancels and the alarm stays."""
+    thresholds, free = K.inaoe_thresholds(lesion_table), C.free_units(lesion_table)
+    assert set(thresholds['one_foot']) == {'one_foot'} and set(thresholds['two_foot']) == {'two_foot', 'two_foot_whole_c'}
+    assert C.fires(free, thresholds['one_foot']).sum() == round(C.ALARM_RATE * len(free))

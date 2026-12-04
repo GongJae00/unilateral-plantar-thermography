@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from comparison import criteria as C
-from comparison.cameras import camera_lead
+from comparison.cameras import camera_lead, inaoe_thresholds
 from data.external import standup_listing
 from data.inaoe import REPORTED
 from lesions.build import RISES
@@ -21,7 +21,7 @@ RESULTS = Path('results/standup.json')
 
 
 def standup_readouts(inaoe_table, table):
-    thresholds, free = C.all_thresholds(C.free_units(inaoe_table)), C.free_units(table, 'STANDUP')
+    thresholds, free = inaoe_thresholds(inaoe_table), C.free_units(table, 'STANDUP')
     risk = free.person.map(standup_listing().risk)
     groups = C.everyone(free) | {group: risk == group for group in sorted(risk.dropna().unique())}
     return C.plain({f'{rise:g}': camera_lead(thresholds, free, C.lesion_reads(table, rise, 'STANDUP')) for rise in RISES}
