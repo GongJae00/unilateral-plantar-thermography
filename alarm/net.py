@@ -11,7 +11,7 @@ does not resolve single toes and a toe is compared with the other foot's toe whe
 One set of weights gives two readings (configs/alarm.json): the two-foot reading takes the other foot's planes, the
 one-foot reading sets them to zero. The model learns both because training zeroes them on a share of its items
 (alarm/train.py). It is read over the layer's reading region (layer.cells.reading_region) of the cells both feet cover,
-or with one foot of the target's own. With both feet it also alarms when the foot's mean is `whole_foot_c` above the other foot's.
+or with one foot of the target's own. Beside it, each reading has an alarm of the whole foot (alarm/whole_foot.py).
 """
 import json
 from pathlib import Path

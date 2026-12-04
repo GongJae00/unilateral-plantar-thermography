@@ -15,7 +15,9 @@ from scipy import ndimage
 import alarm.train as T
 from alarm import score as S
 from alarm.net import D, D_VALID, OTHER_FOOT, READINGS, pair_planes, pair_tensors
+from alarm.whole_foot import above_pattern
 from comparison.criteria import KEY, LOCATED_CM
+from layer.cells import inaoe_pairs, person_folds
 from lesions.law import CONFIG as LAW
 
 STEPS = 3
@@ -31,7 +33,7 @@ def test_outputs_equal_the_reported_tables(reported):
     models = {reading: S.fold_nets(reported / 'weights' / reading, 'cpu') for reading in READINGS}
     scored = pd.concat([S.read_scores(reported / 'test', dataset, foot, models, 'cpu') for dataset, foot in [('INAOE', 96), ('IAC', 0)]]).set_index(KEY)
     stored = pd.read_csv(reported / 'test/model.csv').set_index(KEY).loc[scored.index]
-    values, marks = [*READINGS, 'warmer_c'], [f'{reading}_cm' for reading in READINGS]
+    values, marks = [*READINGS, *(f'{reading}_whole_c' for reading in READINGS)], [f'{reading}_cm' for reading in READINGS]
     np.testing.assert_allclose(scored[values].to_numpy(float), stored[values].to_numpy(float), atol=1e-4, equal_nan=True)
     assert np.array_equal(scored[marks].to_numpy(float) <= LOCATED_CM, stored[marks].to_numpy(float) <= LOCATED_CM)
 
@@ -43,6 +45,18 @@ def test_planes_remove_the_mean_of_each_foot(planted_foot):
     planes, warmed = (pair_planes(*pair_tensors(t[None], mask[None], temp, mask, cm)) for t in (temp, temp + 2 * mask))
     assert abs((planes[0, D] * planes[0, D_VALID]).sum() / planes[0, D_VALID].sum()) < 1e-4
     assert (warmed - planes).abs().max() < 1e-4
+
+
+def test_a_foot_is_warmer_than_its_own_pattern_by_what_warms_all_of_it(reported):
+    """The rise of the whole foot follows a warming of all of it by as many degrees, and a foot's own pattern tells its level closer than the
+    level of other people's feet does."""
+    pairs, _ = inaoe_pairs()
+    temp, mask, held_out = pairs['temp'].astype(float), pairs['mask'], person_folds() == 0
+    reference = S.pattern_references()[0]
+    above = above_pattern(temp[held_out], mask[held_out], reference)
+    np.testing.assert_allclose(above_pattern(temp[held_out] + 3 * mask[held_out], mask[held_out], reference), above + 3)
+    means = (temp * mask).sum((1, 2)) / mask.sum((1, 2))
+    assert above.std() < 0.75 * means[held_out].std()
 
 
 @pytest.fixture(scope='module')

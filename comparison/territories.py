@@ -22,10 +22,10 @@ import torch
 from scipy import ndimage
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
-from alarm.score import WEIGHTS, fold_nets
+from alarm.score import WEIGHTS, fold_nets, whole_foot
 from comparison import criteria as C
 from data.inaoe import ANGIOSOMES, REPORTED
-from layer.cells import inaoe_pairs, mean_offset, person_folds
+from layer.cells import inaoe_pairs, person_folds
 from lesions.build import stored_cells, stored_reads
 
 RESULTS = Path('results/territories.json')
@@ -57,7 +57,7 @@ def cold_part(part, foot):
 
 
 def largest_outputs(feet, changes, reading, model):
-    """One row per foot, its temperatures and the other foot's changed: the person, how much warmer the foot is than the other, the
+    """One row per foot, its temperatures and the other foot's changed: the person, how much warmer the foot is as a whole, the
     largest output over the reading region, and its cell."""
     (nets, populations), rows = model, []
     for number, foot in feet.items():
@@ -66,7 +66,9 @@ def largest_outputs(feet, changes, reading, model):
         planes = foot_planes(temp[None].astype(np.float32), foot['mask'][None], other.astype(np.float32), foot['ref_mask'], foot['cm'], populations[fold], READINGS[reading])
         output, region = alarm_map(nets[fold], planes)[0], scored_region(foot['mask'], foot['ref_mask'], READINGS[reading]['reads_other_foot'])
         values = np.where(region, output, -np.inf)
-        rows.append({'person': foot['person'], 'warmer_c': mean_offset(temp, foot['mask'], other, foot['ref_mask']), reading: values.max(), 'cell': values.argmax()})
+        changed = dict(temp=temp[None], mask=foot['mask'][None], ref_temp=other[None], ref_mask=foot['ref_mask'][None], ref=[0])
+        warmth = {column: rise for column, (rise,) in whole_foot(changed, [fold]).items()}
+        rows.append({'person': foot['person'], reading: values.max(), 'cell': values.argmax()} | warmth)
     return pd.DataFrame(rows)
 
 
@@ -79,7 +81,7 @@ def territory_readouts(directory):
     for reading in READINGS:
         model = fold_nets(WEIGHTS / reading, 'cpu')
         outputs = {case: largest_outputs(feet, changes, reading, model) for case, changes in cases.items()}
-        thresholds = C.detector_thresholds(outputs['uncooled'].groupby('person')[[reading, 'warmer_c']].max(), reading)
+        thresholds = C.detector_thresholds(outputs['uncooled'].groupby('person')[[reading, 'one_foot_whole_c', 'two_foot_whole_c']].max(), reading)
         before, out[reading] = C.fires(outputs['uncooled'], thresholds), {}
         for case, of_feet in outputs.items():
             peaks, alarmed = of_feet.cell.to_numpy(), C.fires(of_feet, thresholds)

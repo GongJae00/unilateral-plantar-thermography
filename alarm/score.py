@@ -1,14 +1,15 @@
 """The model's output on the lesion reads: for every read in a lesions build's cache (lesions/build.py) and each of the two readings,
-the largest output over the reading region with the distance from its cell to the lesion, and how much warmer the foot is than the
-other foot on average.
+the largest output over the reading region with the distance from its cell to the lesion, and how much warmer the foot is as a whole
+(alarm/whole_foot.py): with one foot than its own pattern leads one to expect, with both than the other foot.
 
 An INAOE foot is read by the seed nets of its own held-out fold, so no net has seen its person; another camera's foot by
-every fold's nets (15). Each fold's nets are read against the lesion-free feet of that fold's training people. Writes model.csv
-beside rows.csv: dataset, foot, cache_row, warmer_c, and <reading> and <reading>_cm for each reading.
+every fold's nets (15). Each fold's nets are read against the lesion-free feet of that fold's training people, and so is the foot's
+pattern. Writes model.csv beside rows.csv: dataset, foot, cache_row, and <reading>, <reading>_cm and <reading>_whole_c for each reading.
     uv run python -m alarm.score --tables <lesions build> [--device cuda]
 """
 import argparse
 import os
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -16,8 +17,9 @@ import pandas as pd
 import torch
 
 from alarm.net import READINGS, UNet, fold_alarm_map, foot_planes, load_nets, population_reference, scored_region
+from alarm.whole_foot import above_other, above_pattern, pattern_reference
 from data.inaoe import N_FOLDS, REPORTED
-from layer.cells import inaoe_pairs, mean_offset, person_folds
+from layer.cells import inaoe_pairs, person_folds
 from lesions.build import stored_cells
 from lesions.placement import map_peak
 
@@ -48,16 +50,24 @@ def foot_scores(cells, folds, nets, populations, reading, device):
     return pd.DataFrame(scores, columns=[reading, f'{reading}_cm'])
 
 
-def warmer_c(cells):
-    """How much warmer the foot is than the other foot, on average over the cells both cover, in every read of one foot's cells."""
-    return [mean_offset(temp, mask, cells['ref_temp'][ref], cells['ref_mask'][ref]) for temp, mask, ref in zip(cells['temp'], cells['mask'], cells['ref'])]
+@cache
+def pattern_references():
+    """alarm.whole_foot's reference of each fold, from the lesion-free feet of its training people."""
+    pairs, _ = inaoe_pairs()
+    return {fold: pattern_reference(pairs['temp'][feet], pairs['mask'][feet]) for fold in range(N_FOLDS) for feet in [person_folds() != fold]}
+
+
+def whole_foot(cells, folds):
+    """How much warmer the foot is as a whole in every read of one foot's cells, for each reading, in the columns <reading>_whole_c."""
+    alone = np.mean([above_pattern(cells['temp'], cells['mask'], pattern_references()[fold]) for fold in folds], 0)
+    return dict(one_foot_whole_c=alone, two_foot_whole_c=above_other(cells))
 
 
 def read_scores(tables, dataset, foot, models, device):
     """One foot of a lesions build in every reading of `models`, {reading: fold_nets' nets and populations}."""
     cells = stored_cells(tables, foot, dataset)
     folds = [person_folds()[foot]] if dataset == 'INAOE' else range(N_FOLDS)
-    keys = pd.DataFrame(dict(dataset=dataset, foot=foot, cache_row=np.arange(len(cells['temp'])), warmer_c=warmer_c(cells)))
+    keys = pd.DataFrame(dict(dataset=dataset, foot=foot, cache_row=np.arange(len(cells['temp']))) | whole_foot(cells, folds))
     return keys.join([foot_scores(cells, folds, *model, reading, device) for reading, model in models.items()])
 
 

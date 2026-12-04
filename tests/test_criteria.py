@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from alarm.net import READINGS
 from comparison import criteria as C
 from detectors import rules as R
 from layer.atlas import GRID
@@ -15,12 +16,16 @@ def test_value_at_rank_leaves_that_many_at_or_above_it():
 
 
 def test_whole_foot_alarms_count_in_the_rate():
-    """With both feet the whole-foot check's alarms and the output's together are the budget; with one foot there is no check."""
+    """The alarms of the whole foot and the output's together are the budget, and with one foot as many are the whole foot's as with both."""
     rng = np.random.default_rng(0)
-    free = pd.DataFrame(dict(two_foot=rng.normal(size=100), one_foot=rng.normal(size=100), warmer_c=rng.normal(1.5, 0.5, size=100)))
-    for reading, columns in dict(two_foot={'two_foot', 'warmer_c'}, one_foot={'one_foot'}).items():
+    free = pd.DataFrame(dict(two_foot=rng.normal(size=100), one_foot=rng.normal(size=100), two_foot_whole_c=rng.normal(1.5, 0.5, size=100),
+                             one_foot_whole_c=rng.normal(0, 2, size=100)))
+    warm = []
+    for reading in READINGS:
         thresholds = C.detector_thresholds(free, reading, 0.32)
-        assert set(thresholds) == columns and C.fires(free, thresholds).sum() == 32
+        warm.append(C.fires(free, {column: t for column, t in thresholds.items() if column == f'{reading}_whole_c'}).sum())
+        assert set(thresholds) == {reading, f'{reading}_whole_c'} and C.fires(free, thresholds).sum() == 32
+    assert warm[0] == warm[1] == (free.two_foot_whole_c >= 2.2).sum() > 0
 
 
 def test_credit_of_a_planted_lesion(planted_foot):
@@ -33,9 +38,9 @@ def test_credit_of_a_planted_lesion(planted_foot):
     assert not C.located(lesions, {'one_hottest': 31.0}, np.inf).any()
 
 
-def test_the_whole_foot_check_alarms_without_moving_the_mark():
-    lesions = pd.DataFrame(dict(two_foot=[4.0, 4.0, 6.0], two_foot_cm=[0.5, 3.0, 0.5], warmer_c=[3.0, 3.0, 0.0]))
-    assert C.located(lesions, dict(warmer_c=2.2, two_foot=5.0)).tolist() == [True, False, True]
+def test_the_whole_foot_alarms_without_moving_the_mark():
+    lesions = pd.DataFrame(dict(two_foot=[4.0, 4.0, 6.0], two_foot_cm=[0.5, 3.0, 0.5], two_foot_whole_c=[3.0, 3.0, 0.0]))
+    assert C.located(lesions, dict(two_foot_whole_c=2.2, two_foot=5.0)).tolist() == [True, False, True]
     assert C.located(lesions, dict(two_foot=5.0)).tolist() == [False, False, True]
 
 

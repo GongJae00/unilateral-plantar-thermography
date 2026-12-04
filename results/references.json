@@ -1,8 +1,128 @@
 {
- "feet": 244,
- "median_rms": {
-  "population": 0.8015153408050537,
-  "no reference": 0.9680737257003784,
-  "other foot": 0.6219418048858643
+ "pre_ulcer": {
+  "lesions": 2729,
+  "change_c": {
+   "foot's mean": 1.0482630866790172,
+   "skin around": 1.0398551956827966,
+   "other foot": 1.2368366632558612,
+   "skin around, both": 1.0398387887871783
+  },
+  "sd_c": {
+   "foot's mean": 0.9609209656515187,
+   "skin around": 0.6134971669078169,
+   "other foot": 1.3453704076576094,
+   "skin around, both": 0.5423788628552787
+  },
+  "sds": {
+   "foot's mean": 1.207892983913313,
+   "skin around": 1.7744386817454094,
+   "other foot": 0.9290256611355273,
+   "skin around, both": 1.9849091379472317
+  }
+ },
+ "deep_injury": {
+  "lesions": 783,
+  "change_c": {
+   "foot's mean": 1.0746362887209193,
+   "skin around": 1.1092249432329684,
+   "other foot": 1.376745871757494,
+   "skin around, both": 1.1092557772424911
+  },
+  "sd_c": {
+   "foot's mean": 0.8018772677632651,
+   "skin around": 0.6587723422107711,
+   "other foot": 1.2982260535409693,
+   "skin around, both": 0.5803516266972144
+  },
+  "sds": {
+   "foot's mean": 1.3862142606962384,
+   "skin around": 1.7788206935568964,
+   "other foot": 1.064819450010214,
+   "skin around, both": 1.9819932556295456
+  }
+ },
+ "ulcer": {
+  "lesions": 1792,
+  "change_c": {
+   "foot's mean": 1.2127245525826225,
+   "skin around": 1.2541237941245802,
+   "other foot": 1.370629662609322,
+   "skin around, both": 1.2540528474383223
+  },
+  "sd_c": {
+   "foot's mean": 0.9735481718791718,
+   "skin around": 0.6223851733495458,
+   "other foot": 1.3473600765831142,
+   "skin around, both": 0.5479506229807319
+  },
+  "sds": {
+   "foot's mean": 1.3970914233155503,
+   "skin around": 2.140718932042056,
+   "other foot": 1.0270205135415313,
+   "skin around, both": 2.395774451316391
+  }
+ },
+ "infection": {
+  "lesions": 1957,
+  "change_c": {
+   "foot's mean": 0.35213974739313364,
+   "skin around": 0.45903574965442046,
+   "other foot": 1.516863640339483,
+   "skin around, both": 0.4578197410663903
+  },
+  "sd_c": {
+   "foot's mean": 0.9381441440648205,
+   "skin around": 0.657222380427391,
+   "other foot": 1.3255464854081962,
+   "skin around, both": 0.5661282041985061
+  },
+  "sds": {
+   "foot's mean": 0.49081589355894795,
+   "skin around": 0.7602396312804043,
+   "other foot": 1.1589418318490015,
+   "skin around, both": 0.863366230114092
+  }
+ },
+ "osteomyelitis": {
+  "lesions": 1297,
+  "change_c": {
+   "foot's mean": 0.19402476201658486,
+   "skin around": 0.2526784962177998,
+   "other foot": 1.6050381980773785,
+   "skin around, both": 0.24996030021854101
+  },
+  "sd_c": {
+   "foot's mean": 0.9799163093263604,
+   "skin around": 0.6740267957499876,
+   "other foot": 1.3545612538258613,
+   "skin around, both": 0.5903144515725393
+  },
+  "sds": {
+   "foot's mean": 0.25352027803773874,
+   "skin around": 0.4040064566216629,
+   "other foot": 1.1954131463288145,
+   "skin around, both": 0.44894326584492894
+  }
+ },
+ "charcot": {
+  "lesions": 1638,
+  "change_c": {
+   "foot's mean": 0.2958352549885618,
+   "skin around": 0.4152814313546116,
+   "other foot": 1.7272171672272678,
+   "skin around, both": 0.4147156572571767
+  },
+  "sd_c": {
+   "foot's mean": 0.5955994137344707,
+   "skin around": 0.7031104633927115,
+   "other foot": 1.0792266436238678,
+   "skin around, both": 0.513380036956892
+  },
+  "sds": {
+   "foot's mean": 0.49805732826459154,
+   "skin around": 0.643526762564508,
+   "other foot": 1.615561178900852,
+   "skin around, both": 0.8335132291623867
+  }
  }
 }

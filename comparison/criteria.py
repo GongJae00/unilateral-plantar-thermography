@@ -4,10 +4,12 @@ Operating point. The unit of a lesion-free alarm is a person, read on both feet,
 alarms when any of its lesion-free reads reaches the detector's threshold. Every detector is set on INAOE's lesion-free
 people with diabetes to alarm on ALARM_RATE of them, the share the clinical rule alarms on (comparison/alarm_rate.py), except
 the literal rules, which keep 2.2 degC. A detector then locates more lesions only by reading the images better, not by alarming
-more often. With both feet the model, and every detector put in its place (configs/detectors.json), also alarms on a foot that as
-a whole is whole_foot_c warmer than the other (configs/alarm.json), the criterion for an active Charcot foot, within the same
-rate. The rules do without this check. Those that keep the difference between the feet see a warm foot at their sites, and for
-those that remove it the check would spend alarms that they locate spots with.
+more often. The model, and every detector put in its place (configs/detectors.json), also alarms on a foot that is warm as a
+whole, within the same rate. With both feet that is a foot whole_foot_c warmer than the other (configs/alarm.json), the criterion
+for an active Charcot foot. With one foot it is a foot warmer than its own pattern leads one to expect (alarm/whole_foot.py), by as
+much as gives it the share of the alarms that the criterion takes with both feet at ALARM_RATE. The rules do without this alarm.
+Those that keep the difference between the feet see a warm foot at their sites, and for those that remove it the alarm would take
+from those that locate spots.
 
 Credit. A lesion is located when the detector alarms on its foot and marks it: the cell or site of its largest value lies on the
 lesion, where its own warmth is at least half of its peak, or within LOCATED_CM of the lesion's center.
@@ -17,7 +19,7 @@ the condition occurs.
 
 Comparison. The model with one foot is set against the best of RULES['one_foot'] and the model with both feet against the
 best of RULES['two_foot'], the rule that locates the most of the lesions compared:
-  one_range, one_atlas, one_hottest, one_itr   the one-foot rules (detectors/rules.py)
+  one_range, one_atlas, one_hottest, one_itr, one_level   the one-foot rules (detectors/rules.py)
   literal, matched             the six-site difference at 2.2 degC and at the alarm rate
   anatomic_literal, anatomic   the same at the foot's own landmarks
   offset                       the six-site difference without the pair's mean offset
@@ -49,13 +51,13 @@ RESULTS = Path('results/alarm.json')
 ALARM_RATE = round(json.loads(Path('results/alarm_rate.json').read_text())['alarm_rate'], 4)
 
 # The rules by the model's reading each is set against.
-RULES = dict(one_foot=['one_range', 'one_atlas', 'one_hottest', 'one_itr'],
+RULES = dict(one_foot=['one_range', 'one_atlas', 'one_hottest', 'one_itr', 'one_level'],
              two_foot=['literal', 'matched', 'offset', 'tolerant', 'anatomic', 'anatomic_literal'])
 LITERAL_RULES = {'literal', 'anatomic_literal'}
 STATISTIC = dict(literal='six_site', matched='six_site', offset='six_offset', anatomic_literal='anatomic')      # of detectors/rules.py, where its name is another
 DETECTORS = [*READINGS, *RULES['one_foot'], *RULES['two_foot']]     # the model's two readings are two detectors
 OTHER_DETECTORS = {name: spec['reading'] for name, spec in json.loads(Path('configs/detectors.json').read_text())['detectors'].items()}
-# The model and the detectors put in its place, by the reading whose operating point they take. The rules have their own: no whole-foot check.
+# The model and the detectors put in its place, by the reading whose operating point they take. The rules have their own, without the alarm of the whole foot.
 READ_AS = {reading: reading for reading in READINGS} | OTHER_DETECTORS
 
 KEY = ['dataset', 'foot', 'cache_row']
@@ -71,17 +73,24 @@ def value_at_rank(values, k):
 
 
 def fires(reads, thresholds):
-    """Whether a detector's output or its whole-foot check reaches its threshold, per read or unit."""
+    """Whether a detector's output or the rise of the whole foot reaches its threshold, per read or unit."""
     return np.logical_or.reduce([np.zeros(len(reads), bool), *(reads[c].to_numpy() >= t for c, t in thresholds.items())])
 
 
+def whole_foot_threshold(free, reading, rate):
+    """{column: threshold} of a reading's alarm of the whole foot: the criterion with both feet, and with one foot the rise above the foot's own
+    pattern that as many lesion-free units reach, in proportion to the alarm rate."""
+    both = {'two_foot_whole_c': READINGS['two_foot']['whole_foot_c']}
+    return both if reading == 'two_foot' else {'one_foot_whole_c': value_at_rank(free.one_foot_whole_c, round(fires(free, both).sum() * rate / ALARM_RATE))}
+
+
 def detector_thresholds(free, name, rate=ALARM_RATE):
-    """{column: threshold} of one detector set on the lesion-free units at an alarm rate, its whole-foot check's alarms counted in
+    """{column: threshold} of one detector set on the lesion-free units at an alarm rate, the alarms of the whole foot counted in
     it; a literal rule keeps 2.2 degC."""
     column = STATISTIC.get(name, name)
     if name in LITERAL_RULES:
         return {column: RULE_DEGC}
-    whole_foot = {'warmer_c': READINGS['two_foot']['whole_foot_c']} if READ_AS.get(name) == 'two_foot' else {}
+    whole_foot = whole_foot_threshold(free, READ_AS[name], rate) if name in READ_AS else {}
     alarmed = fires(free, whole_foot)
     return whole_foot | {column: value_at_rank(free[column].to_numpy()[~alarmed], max(round(rate * len(free)) - alarmed.sum(), 0))}
 
@@ -93,7 +102,9 @@ def all_thresholds(free):
 def located(lesions, thresholds, radius_cm=LOCATED_CM):
     """Whether a detector alarms on each lesion's foot with its mark on the lesion or within radius_cm of the lesion's center; an
     infinite radius credits an alarm anywhere on the foot."""
-    output, = [column for column in thresholds if f'{column}_cm' in lesions]      # the whole-foot check has no place
+    if np.isinf(radius_cm):
+        return fires(lesions, thresholds)
+    output, = [column for column in thresholds if f'{column}_cm' in lesions]      # the alarm of the whole foot has no place
     return fires(lesions, thresholds) & (np.nan_to_num(lesions[f'{output}_cm'].to_numpy(float), nan=np.inf) <= radius_cm)
 
 
@@ -176,7 +187,7 @@ def free_units(table, dataset='INAOE'):
     """Largest lesion-free readout of each unit, over both feet as targets: an INAOE person, or another camera's
     capture."""
     part = table[(table.dataset == dataset) & (table.read == 'free')]
-    readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *READ_AS, 'warmer_c'] if c in table]
+    readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *READ_AS, *(f'{reading}_whole_c' for reading in READINGS)] if c in table]
     return part.groupby('unit' if dataset == 'INAOE' else 'name').agg({c: 'max' for c in readouts} | {'person': 'first'}).reset_index()
 
 

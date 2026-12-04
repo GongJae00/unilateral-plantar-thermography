@@ -60,7 +60,7 @@ def test_rules_mark_the_hot_cell(planted_foot):
 
 def test_site_rules_read_nothing_without_a_site(planted_foot):
     out = read_rules(planted_foot, 'on', dict(hallux=(0, 0)))
-    assert out['anatomic'] == out['one_itr'] == -np.inf and np.isnan(out['anatomic_cm']) and np.isnan(out['one_itr_cm'])
+    assert out['anatomic'] == out['one_itr'] == out['one_level'] == -np.inf and np.isnan(out['anatomic_cm']) and np.isnan(out['one_itr_cm'])
     assert read_rules(planted_foot, 'on', dict(MTH1=(60, 24)))['one_itr'] == -np.inf       # one site has no range
 
 
@@ -69,4 +69,4 @@ def test_site_range_is_marked_at_the_warmest_site(planted_foot):
     temp = np.where(mask, 28.0, 0.0)
     temp[20, 24], temp[100, 24] = 31.0, 27.0
     out = read_rules(planted_foot, 'on', SITES, temp=temp)
-    assert (out['one_itr'], out['one_itr_cm']) == (4.0, pytest.approx(10.0))
+    assert (out['one_itr'], out['one_itr_cm']) == (4.0, pytest.approx(10.0)) and (out['one_level'], out['one_level_cm']) == (28.0, pytest.approx(10.0))

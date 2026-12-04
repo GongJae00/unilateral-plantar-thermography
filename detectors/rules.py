@@ -20,6 +20,9 @@ there and, as <statistic>_cm, the distance from the cell or site of that value t
   one_hottest one foot: the maximum of its cells
   one_itr     one foot: Lavery 2019's ipsilateral temperature range, the warmest minus the coolest of anatomic's six sites
               inside the foot's own reading region, none with fewer than two, marked at the warmest; the paper gives no threshold
+  one_level   one foot: the median of those sites, marked at the warmest, which Lavery 2019 reads against the room for a foot that is
+              warm as a whole; INAOE's room is held at 20 degC and the rooms of the other captures are not all known, so it is
+              read without it
 
 Run as a stage, it reads every lesion-free and lesion read of a lesions build (lesions/build.py: rows.csv and cache/)
 and writes rules.csv beside them, the statistics keyed by dataset, foot and cache_row; rows.csv is left as built.
@@ -51,7 +54,7 @@ CLINICAL_SITES = {'hallux': (0.07, 0.25), 'MTH1': (0.27, 0.22), 'MTH3': (0.29, 0
 # rounded to 0.05 cm.
 TOLERANCE_CM = 0.55
 ATLAS_MIN_FEET = 10
-STATISTICS = ['six_site', 'six_offset', 'tolerant', 'one_range', 'anatomic', 'one_atlas', 'one_hottest', 'one_itr']
+STATISTICS = ['six_site', 'six_offset', 'tolerant', 'one_range', 'anatomic', 'one_atlas', 'one_hottest', 'one_itr', 'one_level']
 
 
 def clinical_sites(region):
@@ -150,15 +153,16 @@ def population_atlases(deviations, folds):
 
 
 def one_foot(temp, mask, cm, zone, sites, atlas):
-    """{one_range, one_atlas, one_hottest, one_itr} of one read: the largest deviation from the foot's own median, as it is and as a z
-    against the population atlas (mean, SD per cell), the foot's maximum, and the range of its anatomic sites."""
+    """{one_range, one_atlas, one_hottest, one_itr, one_level} of one read: the largest deviation from the foot's own median, as it is and
+    as a z against the population atlas (mean, SD per cell), the foot's maximum, and the range and the median of its anatomic sites."""
     above, (mean, sd) = deviation(temp, mask), atlas
     z = (above - mean) / sd
     read = [cell for cell in sites.values() if np.isfinite(above[cell])]
     temps = [temp[cell] for cell in read]
+    level = at_sites('one_level', temp, read, zone, cm) | (dict(one_level=np.median(temps)) if read else {})
     return (on_map('one_range', np.where(np.isnan(above), -np.inf, above), zone, cm) | on_map('one_atlas', np.where(np.isfinite(z), z, -np.inf), zone, cm)
             | on_map('one_hottest', np.where(np.isnan(above), -np.inf, temp), zone, cm)
-            | at_sites('one_itr', temp - min(temps, default=np.nan), read if len(read) > 1 else [], zone, cm))
+            | at_sites('one_itr', temp - min(temps, default=np.nan), read if len(read) > 1 else [], zone, cm) | level)
 
 
 def foot_statistics(directory, reads, sites, atlas):
