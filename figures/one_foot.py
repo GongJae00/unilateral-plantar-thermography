@@ -13,12 +13,12 @@ import numpy as np
 from comparison import criteria as C
 from comparison.located import RESULTS, RULES_AT_A_RATE
 from data.inaoe import REPORTED
-from figures.style import MARKS, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, with_ends
+from figures.style import READS, SIDES, TEXT_MM, axes_at, canvas, key_row, letter_at, percent, save, with_ends
 from lesions.build import RISE
 
-REGIONS = dict(hallux='Hallux', lesser_toes='Lesser\ntoes', heads='Metatarsal\nheads', midfoot='Midfoot', heel='Heel')
+REGIONS = dict(hallux='Hallux\n', lesser_toes='Lesser\ntoes', heads='Metatarsal\nheads', midfoot='Midfoot\n', heel='Heel\n')
 WIDTHS = {'under 2 cm': '< 2', '2 to 3 cm': '2–3', '3 to 4 cm': '3–4', 'over 4 cm': '> 4'}
-TOP_MM, PANEL_MM = 5, 37
+TOP_MM, PANEL_MM = 8, 32.3
 BESIDE = dict(one_foot=-0.013, two_foot=0.013)      # of the main comparison's alarm rate, so that its intervals stand apart
 PLACES_MM = (12.5, 45.5), (63, 68), (136, 37.5)      # the left edge and the width of each panel
 
@@ -59,7 +59,7 @@ def one_foot(out):
     groups_panel(regions, located, REGIONS)
     groups_panel(widths, located, WIDTHS)
     widths.set_xlabel('Width (cm)')
-    key(regions, MARKS, loc='upper center', ncols=2, columnspacing=1.5)
+    key_row(regions)
     for ax, (left, _), letter in zip((curves, regions, widths), PLACES_MM, 'abc'):
         ax.set(ylim=(0, 1), yticks=np.linspace(0, 1, 6))
         percent(ax.yaxis)

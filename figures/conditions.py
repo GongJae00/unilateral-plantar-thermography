@@ -11,17 +11,17 @@ import numpy as np
 
 from comparison.conditions import RESULTS
 from comparison.criteria import RESULTS as ALARM
-from figures.style import MARKS, MM, NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, text_at
+from figures.style import NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key_row, letter_at, percent, save, text_at
 from lesions.build import RISES
 
 MEASURES = dict(by_condition='Lesions located (%)', on_the_foot='Feet alarmed (%)')
-LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10.5, 40)
+LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10, 39)
 
 
 def conditions(out):
     record, lesion_free = json.loads(RESULTS.read_text()), json.loads(ALARM.read_text())['lesion_free_foot_alarm']
     width, height = PANEL_MM
-    fig, panels = canvas(TEXT_MM, TOPS_MM[1] + height + 8.5), {}
+    fig, panels = canvas(TEXT_MM, TOPS_MM[1] + height + 7.8), {}
     for column, (condition, name) in enumerate(NAMES.items()):
         text_at(fig, LEFT_MM + column * PITCH_MM + width / 2, TOPS_MM[0] - 1.6, name, ha='center')
         for top, (measure, label) in zip(TOPS_MM, MEASURES.items()):
@@ -39,8 +39,8 @@ def conditions(out):
                 ax.set_yticklabels([])
             else:
                 ax.set_ylabel(label)
-    key(panels['by_condition', 'pre_ulcer'], MARKS, loc='center', bbox_to_anchor=(0.5, 1 - 1.8 / fig.get_figheight() * MM), bbox_transform=fig.transFigure, ncols=4, columnspacing=2.5, borderaxespad=0)
-    text_at(fig, LEFT_MM + (5 * PITCH_MM + width) / 2, TOPS_MM[1] + height + 7.6, 'Peak rise (°C)', ha='center')
+    key_row(panels['by_condition', 'pre_ulcer'])
+    text_at(fig, LEFT_MM + (5 * PITCH_MM + width) / 2, TOPS_MM[1] + height + 7, 'Peak rise (°C)', ha='center')
     for top, letter in zip(TOPS_MM, 'ab'):
         letter_at(fig, 0, top - 1.6, letter)
     save(fig, out, 'fig4_conditions')

@@ -64,6 +64,11 @@ def key(ax, entries, **place):
     ax.legend([ax.plot([], [], **style)[0] for style in entries.values()], entries, **place)
 
 
+def key_row(ax):
+    """The key of the model and the best rule with one foot and with both, in one row over the whole figure."""
+    key(ax, MARKS, loc='center', bbox_to_anchor=(0.5, 1 - 1.8 / ax.figure.get_figheight() * MM), bbox_transform=ax.figure.transFigure, ncols=4, columnspacing=2.5, borderaxespad=0)
+
+
 def percent(*axes):
     """Label axes of fractions in percent, the unit in the axis label."""
     for axis in axes:

@@ -100,8 +100,8 @@ for M in alarm_rate criteria references located conditions cameras \
          standup rivals mirrored_warmth internals territories; do
   uv run python -m comparison.$M
 done
-for M in question framework lesions one_foot example internals \
-         territories supplement tables; do
+for M in question framework lesions conditions one_foot example \
+         internals territories supplement tables; do
   uv run python -m figures.$M
 done
 uv run pytest

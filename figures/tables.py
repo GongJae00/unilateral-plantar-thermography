@@ -96,8 +96,8 @@ def lesion_conditions():
     note = latex(
         f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
         'The depth is that of the top of the inflamed tissue. In a warm foot the rest warms by at least half of the peak rise. '
-        f'The last column is the share that can reach {RISE:g} °C within the perfusion limit. '
-        'Depths, calluses, wounds, Charcot widths and the sites of deep tissue injury and osteomyelitis were assumed.')
+        f'The last column is the share that can reach {RISE:g} °C at the perfusion limit. '
+        'Depths, calluses, wounds, Charcot widths and sites of deep tissue injury and osteomyelitis are assumed.')
     return table('Conditions of the Simulated Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lccccccr@{}}', [*header, *(row(*named) for named in NAMES.items())], [note])
 
 
