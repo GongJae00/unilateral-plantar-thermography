@@ -6,7 +6,7 @@ from scipy.sparse.linalg import LinearOperator, cg
 
 from lesions import heat, law
 
-DEPTHS_MM = np.arange(0, 26, 0.5)
+DEPTHS_MM = np.arange(0, 28, 0.5)
 ACROSS_MM = law.ACROSS[0, ::heat.COARSE] * 10
 
 

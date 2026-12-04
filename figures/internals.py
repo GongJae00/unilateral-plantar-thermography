@@ -1,6 +1,6 @@
-"""Figure 6: inside the model, with one foot: how the skin around a point changes the output there, what each level holds for the lesion of the
-framework's kind on one foot, and how well each level tells the lesions of every condition from lesion-free feet. From results/internals.json,
-and the maps from the reported run's weights and lesions.
+"""Figure 6: inside the model, with one foot: what each level holds for a lesion on one foot, how well each level tells the lesions of every condition from
+lesion-free feet, and how the output at a point answers to warmer skin around it. From results/internals.json, and the maps from the reported
+run's weights and lesions.
 
     uv run python -m figures.internals [--out <dir>]
 """
@@ -9,105 +9,81 @@ import json
 from pathlib import Path
 
 import numpy as np
-import torch
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.legend import Legend
-from scipy import ndimage
+from matplotlib.lines import Line2D
 
 from alarm.net import alarm_map
-from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C
-from comparison.internals import LEVELS, MAP_CM, RESULTS, level_maps
-from figures.example import ALARMED, BUILD, case_outcome, case_pixels, case_readings, operating_points, typical_case
-from figures.feet import cell_xy, close_to_foot, credit_circle, outline_on_cells, smooth_map
-from figures.style import GUIDE, NAMES, SPOT_COLOR, TEXT_MM, WHOLE_COLOR, axes_at, canvas, color_bar, named, save, text_at, under
-from layer.cells import person_folds
-from lesions.placement import lesion_center
+from comparison.internals import LEVELS, RESULTS, level_maps
+from figures.example import BUILD, case_cells, case_planes, example_lesion, thermogram_tile
+from figures.feet import close_to_foot, computed
+from figures.style import MM, NAMES, TEXT_MM, axes_at, canvas, color_bar, letter_at, save, text_at, tile_at
 
-HELD = dict(cmap=LinearSegmentedColormap.from_list('held', [(0, '#2f6ea8'), (1 / 3, '#f7f5f1'), (2 / 3, '#d9532c'), (1, '#6d1420')]), vmin=-2, vmax=4)      # zero at a third
-STAGES = ['place', '16', '32', '64', '128', '64', '32', '16', 'output']      # the place alone, the channels of each level, the output
-SPOT, WHOLE = ['pre_ulcer', 'deep_injury', 'ulcer'], ['infection', 'osteomyelitis', 'charcot']
-STYLES = dict(zip([*SPOT, *WHOLE], [('-', 'o'), ('--', '^'), (':', 's')] * 2))
-HEIGHT_MM = 91
-AROUND_MM = (12, 6, 29)                     # the map's left edge, top and side
-FEET_MM, FOOT_MM = (60, 6, 29), 12.9        # the first foot's left edge, the top and the height of the row of feet, and from one foot to the next
-CURVES_MM = (12, 53, 110, 27)               # the left edge, top, width and height of the curves
+CHANNELS = ['16', '32', '64', '128', '64', '32', '16']      # of LEVELS
+HALVES = {'Encoder channels': (0, 4), 'Decoder channels': (4, 7)}      # the first level and the one after the last
+STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('black', 'white') for marker, ls in (('o', '-'), ('^', (0, (4, 2))), ('s', ':'))]))
+SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
+LIMITS = dict(low=-3, high=3.5)                             # degC over the foot's mean, the thermogram's
+TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 31), 0.3
+CURVES_MM = dict(top=48, height=34, separation=(12, 74), response=(134, 35))      # the left edge and the width of each panel
 
 
-def around_panel(fig, record):
-    """The change of the output at a point when 1 cm2 of the skin at a place around it is 1 degC warmer."""
-    change = np.array([[float(value) for value in row.split()] for row in record['response']['change_per_cm2']])
-    change, limit = ndimage.gaussian_filter(change, 0.7), 0.1
-    left, top, side = AROUND_MM
-    ax = axes_at(fig, left, top, side, side)
-    shown = ax.imshow(change, extent=(MAP_CM[0], MAP_CM[-1], MAP_CM[-1], MAP_CM[0]), cmap='RdBu_r', vmin=-limit, vmax=limit, interpolation='bicubic')
-    ax.plot(0, 0, '+', color='white', ms=7, mew=1.4)
-    credit_circle(ax, (0, 0))
-    ax.xaxis.labelpad, ax.yaxis.labelpad = 1, 0
-    ax.set(xticks=[-5, 0, 5], xlabel='Toward little toe (cm)', ylabel='Toward toes (cm)')
-    ax.set_yticks([-5, 0, 5], ['5', '0', '\N{MINUS SIGN}5'])
-    for edge in ('top', 'right'):
-        ax.spines[edge].set_visible(True)
-    color_bar(fig, shown, left + side + 2, top + 6, side - 10, [-0.1, 0, 0.1], 'SD')
+def halves(fig, left, pitch, top, below, indent=1):
+    """The encoder and the decoder named over or under their levels, the first level's left edge and their pitch given, and how far the first line starts from there."""
+    width_mm, height_mm = fig.get_size_inches() / MM
+    for name, (first, after) in HALVES.items():
+        start, end = left + first * pitch + (1 if first else indent), left + after * pitch - 1
+        fig.add_artist(Line2D([start / width_mm, end / width_mm], [1 - top / height_mm] * 2, color='black', lw=0.5))
+        text_at(fig, (start + end) / 2, top + (3.2 if below else -0.8), name, ha='center')
 
 
-def feet_panels(fig):
-    """What each level holds for a lesion at every cell of the case's foot, and the output with its mark."""
-    table = C.tables(BUILD)
-    points = operating_points(table)
-    lesion = typical_case(table, points)
-    cells, planes, readings = case_readings(lesion)
-    mark = case_outcome(readings['one_foot'], points['one_foot'], cells)['mark']
-    planes, pixels = torch.tensor(planes['one_foot'])[None], case_pixels(lesion)
-    output = alarm_map(fold_nets(WEIGHTS / 'one_foot', 'cpu')[0][person_folds()[lesion.foot]], planes)[0]
+def level_tiles(fig):
+    """What each level holds for a lesion at every cell of one foot, by the classifier of separation_panel, and the output, in SDs over the foot."""
+    lesion = example_lesion(C.tables(BUILD))
+    cells = case_cells(lesion)
+    planes, nets = case_planes(lesion, cells)
+    output = alarm_map(nets, planes)[0]
     maps = [*level_maps(BUILD, 'one_foot', lesion.foot, planes).values(), (output - output[cells['mask']].mean()) / output[cells['mask']].std()]
-    cm, (rows, cols) = cells['cm'], cells['mask'].shape
-    extent, foot = (0, cols * cm[1], rows * cm[0], 0), outline_on_cells(pixels['outlines']['target'], pixels['cells']['target'])
-    left, top, height = FEET_MM
-    for k, values in enumerate(maps, 1):
-        ax = axes_at(fig, left + (k - 1) * FOOT_MM, top, FOOT_MM, height, frame=False)
-        shown, _ = smooth_map(ax, values, cells['mask'], extent, foot, **HELD)
-        credit_circle(ax, cell_xy(lesion_center(cells['zone']), cm))
+    tiles = [tile_at(fig, k * (TILE_MM[0] + GAP_MM), TOP_MM, *TILE_MM) for k in range(len(maps) + 1)]
+    _, foot, extent = thermogram_tile(tiles[0], lesion, cells, LIMITS)
+    for ax, values in zip(tiles[1:], maps):
+        shown = computed(ax, np.where(cells['mask'], values, np.nan), foot, extent, SIMILARITY['high'], low=SIMILARITY['low'])
         close_to_foot(ax, foot, extent)
-        text_at(fig, left + (k - 0.5) * FOOT_MM, top + height + 3.9, STAGES[k], ha='center')
-    halves(fig, left - FOOT_MM, FOOT_MM, top + height + 5.4)
-    ax.plot(*cell_xy(mark, cm), **ALARMED)
-    color_bar(fig, shown, left + len(maps) * FOOT_MM + 0.5, top + 6, height - 10, [-2, 0, 2, 4], 'SD')
+    for k, name in enumerate(['Thermogram', *CHANNELS, 'Output']):
+        text_at(fig, k * (TILE_MM[0] + GAP_MM) + TILE_MM[0] / 2, TOP_MM - 1.2, name, ha='center')
+    halves(fig, TILE_MM[0] + GAP_MM, TILE_MM[0] + GAP_MM, TOP_MM - 4.2, below=False)
+    color_bar(fig, shown, len(tiles) * (TILE_MM[0] + GAP_MM) + 1, TOP_MM, TILE_MM[1], [0, 2, 4], 'SD')
 
 
-def halves(fig, left, pitch, top):
-    """The encoder and the decoder named under their levels, the stages a pitch apart from a left edge."""
-    for name, first, last in (('encoder channels', 1, 4), ('decoder channels', 5, 7)):
-        under(fig, name, left + first * pitch + 1.5, left + (last + 1) * pitch - 1.5, top)
+def response_panel(fig, record):
+    """The change of the output at a point when all the skin at a distance from it is 1 degC warmer."""
+    rings = [[float(end) for end in ring.split('-')] for ring in record['response']['change_by_distance_cm']]
+    ax = axes_at(fig, CURVES_MM['response'][0], CURVES_MM['top'], CURVES_MM['response'][1], CURVES_MM['height'])
+    ax.axhline(0, color='black', lw=0.5)
+    ax.plot(np.mean(rings, 1), list(record['response']['change_by_distance_cm'].values()), color='black', marker='o')
+    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.2, 0.35), yticks=[-0.2, -0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance of the warmer skin (cm)', ylabel='Change of the output (SD)')
 
 
 def separation_panel(fig, record):
-    """The AUC by stage of the model and condition, and beside it the conditions in two groups."""
-    (left, top, width, height), at = CURVES_MM, np.arange(len(STAGES)) + 0.5
-    ax = axes_at(fig, left, top, width, height)
-    for k, (name, group, color) in enumerate((('Warm a spot', SPOT, SPOT_COLOR), ('Warm the whole foot', WHOLE, WHOLE_COLOR))):
-        lines = []
-        for condition in group:
-            line, marker = STYLES[condition]
-            lines += ax.plot(at, [record['separation'][condition][stage] for stage in ('place', *LEVELS, 'output')], color=color, ls=line, marker=marker, lw=1.6, ms=4.2,
-                             mfc='white' if marker == 's' else color, label=NAMES[condition])
-        text_at(fig, left + width + 4, top + 1 + 18 * k, name, color=color, fontweight='bold')
-        fig.add_artist(Legend(fig, lines, [NAMES[condition] for condition in group], loc='upper left', bbox_to_anchor=((left + width + 4) / TEXT_MM, 1 - (top + 2.8 + 18 * k) / HEIGHT_MM),
-                              bbox_transform=fig.transFigure, borderaxespad=0, borderpad=0, handlelength=2.4, labelspacing=0.3))
-    ax.axhline(0.5, color=GUIDE, lw=0.9, zorder=0)
-    ax.set(xlim=(0, len(STAGES)), ylim=(0.36, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
-    ax.set_xticks(at, STAGES)
-    halves(fig, left, width / len(STAGES), top + height + 5.5)
+    """The AUC by stage of the model and condition."""
+    (left, width), top, height = CURVES_MM['separation'], CURVES_MM['top'], CURVES_MM['height']
+    ax, stages = axes_at(fig, left, top, width, height), ['place', *LEVELS, 'output']
+    for condition, style in STYLES.items():
+        ax.plot(np.arange(len(stages)) + 0.5, [record['separation'][condition][stage] for stage in stages], color='black', label=NAMES[condition].replace('tive inf', 'tive\ninf'), **style)
+    ax.axhline(0.5, color='black', lw=0.5, zorder=0)
+    ax.set(xlim=(0, len(stages)), ylim=(0.4, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
+    ax.set_xticks(np.arange(len(stages)) + 0.5, ['Place', *CHANNELS, 'Output'])
+    ax.legend(loc='center left', bbox_to_anchor=(1.02, 0.5), borderaxespad=0, labelspacing=0.6, handlelength=2.6)
+    halves(fig, left + width / len(stages), width / len(stages), top + height + 4.8, below=True)
 
 
 def internals(out):
     record = json.loads(RESULTS.read_text())['one_foot']
-    fig = canvas(TEXT_MM, HEIGHT_MM)
-    around_panel(fig, record)
-    feet_panels(fig)
+    fig = canvas(TEXT_MM, CURVES_MM['top'] + CURVES_MM['height'] + 9)
+    level_tiles(fig)
     separation_panel(fig, record)
-    for left, top, letter, name in ((0.5, 3.5, 'a', 'Effect of warmer skin'), (FEET_MM[0] - 4, 3.5, 'b', 'Similarity to a lesion'), (0.5, CURVES_MM[1] - 3, 'c', 'Separation from lesion-free feet')):
-        named(fig, left, top, letter, name)
+    response_panel(fig, record)
+    for left, top, letter in ((0, TOP_MM - 4.6, 'a'), (0, CURVES_MM['top'] - 1.5, 'b'), (CURVES_MM['response'][0] - 12.5, CURVES_MM['top'] - 1.5, 'c')):
+        letter_at(fig, left, top, letter)
     save(fig, out, 'fig6_internals')
 
 

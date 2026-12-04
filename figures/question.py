@@ -1,5 +1,6 @@
-"""Figure 1: why one foot has to be read at every point: the six sites that the 2.2 °C rule compares between the feet, the same sites on the foot that
-is left after an amputation, and the model's output on that foot, on the case of Figure 6.
+"""Figure 1: one person's feet with the six sites that the clinical rule compares, the foot with the planted lesion alone, as after an amputation of the other
+leg, and what the model computes from it. The lesion is example.py's example_lesion, which Figures 6 and S4 show too, so the figure needs the reported run
+and INAOE's thermograms.
 
     uv run python -m figures.question [--out <dir>]
 """
@@ -7,64 +8,69 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from matplotlib.patches import ConnectionPatch
-from matplotlib.patheffects import withStroke
 
 from comparison import criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from detectors.rules import foot_sites
-from figures.example import ALARMED, BUILD, MARGINS, case_outcome, case_pixels, case_readings, operating_points, temperature_range, typical_case
-from figures.feet import cell_xy, close_to_foot, outline_on_cells, padded, smooth_map, thermogram_on_cells
-from figures.style import COLUMN_MM, INK, axes_at, canvas, named, save
-from layer.cells import INAOE_FIT_PIXEL_MM
+from figures.example import BUILD, case_cells, detector_tile, example_lesion, model_map, planted_thermogram
+from figures.feet import cell_xy, cells_grid, close_to_foot, point_at, thermogram
+from figures.style import COLUMN_MM, canvas, color_bar, letter_at, save, text_at, tile_at
+from layer.cells import INAOE_FIT_PIXEL_MM, trimmed_outline
+from layer.atlas import cell_points
+from lesions.placement import lesion_center
 
-HEIGHT_MM, TOP_MM, FOOT_MM = 38, 5, (12.6, 32)
-LEFT_MM = (0, 34.9, 70)             # the scenes' left edges: two feet, two feet, one foot
-NAMES_MM = (0.5, 34.9, 70)
-SITES = dict(marker='o', ls='none', mfc='none', mec=INK, mew=0.9, ms=5.4, zorder=4, path_effects=[withStroke(linewidth=2.1, foreground='white')])
+TOP_MM, HEIGHT_MM, FOOT_MM = 4.5, 32, 15
+LEFTS_MM, BAR_MM = (0, 15, 31.2, 46.2, 69), 62.2      # of the tiles, and of the color bar of the first four
+SITES = dict(marker='o', ls='none', mfc='none', mec='white', mew=0.8, ms=4.6)
 
 
 def question(out):
     table = C.tables(BUILD)
-    points = operating_points(table)
-    lesion = typical_case(table, points)
-    cells, _, readings = case_readings(lesion)
-    pixels, outcome, cm = case_pixels(lesion), case_outcome(readings['one_foot'], points['one_foot'], cells), cells['cm']
-    extent = (0, cells['mask'].shape[1] * cm[1], cells['mask'].shape[0] * cm[0], 0)      # cm, the toe tip at the top
-    (low, high), outlines = temperature_range(pixels), {foot: outline_on_cells(pixels['outlines'][foot], pixels['cells'][foot]) for foot in pixels['outlines']}
-    sites = {}
-    for foot, side in dict(target=lesion.side, other='L' if lesion.side == 'R' else 'R').items():
-        temp, _ = load_foot(lesion.unit, side)
-        sites[foot] = {name: cell_xy(cell, cm) for name, cell in foot_sites(temp, temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).items()}
+    lesion = example_lesion(table)
+    cells = case_cells(lesion)
+    thresholds = {'one_foot': C.detector_thresholds(C.free_units(table), 'one_foot')['one_foot']}
+    other_side = 'L' if lesion.side == 'R' else 'R'
+    other, _ = load_foot(lesion.unit, other_side)
+    image, _, outline, _ = planted_thermogram(lesion)
+    feet = {lesion.side: (image, outline), other_side: (other, trimmed_outline(other, other > 0, MM_PER_CSV_PIXEL))}
+    low, high = np.percentile(np.concatenate([values[inside] for values, inside in feet.values()]), [0.5, 99.8])
+    low, high = low - 0.15 * (high - low), high + 0.1 * (high - low)      # the coolest skin is not the black around the feet, nor the warmest the white of the marks
 
-    def panel(left, foot):
-        ax = axes_at(fig, left, TOP_MM, *FOOT_MM, frame=False)
-        close_to_foot(ax, outlines['target'] | outlines['other'], extent, margin_cm=0.15)
-        ax.set_aspect('equal')
-        if (foot == 'target') != (lesion.side == 'L'):
-            ax.invert_xaxis()
-        return ax
+    fig = canvas(COLUMN_MM, TOP_MM + HEIGHT_MM)
+    tiles = [tile_at(fig, left, TOP_MM, FOOT_MM, HEIGHT_MM) for left in LEFTS_MM]
 
-    def thermogram(ax, foot):
-        thermogram_on_cells(ax, *(pixels[part][foot] for part in ('images', 'outlines', 'cells')), extent, cmap='inferno', vmin=low, vmax=high)
-        ax.plot(*zip(*sites[foot].values()), **SITES)
+    def foot_tile(ax, side):
+        values, inside = feet[side]
+        points, extent = cells_grid(cell_points(inside, INAOE_FIT_PIXEL_MM), cells['cm'])
+        shown, foot = thermogram(ax, values, inside, points, extent, low, high)
+        close_to_foot(ax, foot, extent)
+        return shown, foot, extent
 
-    fig = canvas(COLUMN_MM, HEIGHT_MM)
-    second = FOOT_MM[0] + 1.2
-    rule = {foot: panel(LEFT_MM[0] + k * second, foot) for k, foot in enumerate(('other', 'target'))}
-    for foot, ax in rule.items():
-        thermogram(ax, foot)
-    for name in sites['target']:
-        fig.add_artist(ConnectionPatch(sites['other'][name], sites['target'][name], 'data', 'data', axesA=rule['other'], axesB=rule['target'],
-                                       color=INK, lw=0.8, shrinkA=3.2, shrinkB=3.2, path_effects=[withStroke(linewidth=1.5, foreground='white')]))
-    panel(LEFT_MM[1], 'other').contour(outlines['other'], levels=[0.5], colors=INK, linewidths=0.8, linestyles=[(0, (3, 2.2))], extent=padded(extent), origin='upper')
-    thermogram(panel(LEFT_MM[1] + second, 'target'), 'target')
-    ax = panel(LEFT_MM[2], 'target')
-    shown, fine = smooth_map(ax, outcome['margins'], ~np.isnan(outcome['margins']), extent, outlines['target'], **MARGINS)
-    ax.contour(np.where(np.isnan(fine), -9, fine), levels=[0], colors=INK, linewidths=0.8, extent=shown.get_extent(), origin='upper')
-    ax.plot(*cell_xy(outcome['mark'], cm), **ALARMED)
-    for left, letter, name in zip(NAMES_MM, 'abc', ('2.2 °C rule', 'After amputation', 'Model')):
-        named(fig, left, 3.2, letter, name)
+    def as_seen(ax, side):
+        if side == 'R':
+            ax.invert_xaxis()      # the sole map mirrors a right foot
+
+    lesion_at = np.array(cell_xy(lesion_center(cells['zone']), cells['cm']))
+    for first, seen in ((0, 'RL'), (2, lesion.side)):
+        for k, side in enumerate('RL'):
+            ax = tiles[first + k]
+            if side in seen:
+                foot_tile(ax, side)
+                lesion_free_temp, _ = load_foot(lesion.unit, side)
+                if side == lesion.side:
+                    point_at(ax, lesion_at)
+                if len(seen) == 2:
+                    ax.plot(*np.transpose([cell_xy(cell, cells['cm']) for cell in foot_sites(lesion_free_temp, lesion_free_temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values()]), **SITES)
+                as_seen(ax, side)
+    shown, foot, extent = foot_tile(tiles[4], lesion.side)
+    color_bar(fig, shown, BAR_MM, TOP_MM, HEIGHT_MM, range(int(np.ceil(low)), int(high) + 1, 2), '')
+    text_at(fig, BAR_MM, TOP_MM - 1.4, '°C')
+    tiles[4].clear()
+    tiles[4].set(xticks=[], yticks=[], facecolor='black')
+    detector_tile(tiles[4], 'one_foot', model_map(lesion, cells), thresholds, cells, foot, extent)
+    as_seen(tiles[4], lesion.side)
+    for k, letter in zip((0, 2, 4), 'abc'):
+        letter_at(fig, LEFTS_MM[k], TOP_MM - 1.4, letter)
     save(fig, out, 'fig1_question')
 
 

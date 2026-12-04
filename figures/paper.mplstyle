@@ -1,24 +1,31 @@
-# The paper's figures: one sans-serif size, 8.5 pt, with bold panel names, drawn at the printed width and never rescaled.
+# The paper's figures: one sans-serif size, 8 pt, boxed axes with thin lines and ticks inside, drawn at the printed width and never rescaled.
 
 font.family: sans-serif
 font.sans-serif: Arial, Liberation Sans, Helvetica
 mathtext.fontset: stixsans
-font.size: 8.5
-axes.titlesize: 8.5
-axes.labelsize: 8.5
-xtick.labelsize: 8.5
-ytick.labelsize: 8.5
-legend.fontsize: 8.5
+font.size: 8
+axes.titlesize: 8
+axes.labelsize: 8
+xtick.labelsize: 8
+ytick.labelsize: 8
+legend.fontsize: 8
 
-lines.linewidth: 1.6
-lines.markersize: 5
-axes.linewidth: 0.8
-xtick.major.width: 0.8
-ytick.major.width: 0.8
-xtick.major.size: 3
-ytick.major.size: 3
-axes.spines.top: False
-axes.spines.right: False
+lines.linewidth: 1.0
+lines.markersize: 3.4
+lines.markeredgewidth: 0.8
+errorbar.capsize: 1.6
+axes.linewidth: 0.6
+axes.labelpad: 2.5
+xtick.direction: in
+ytick.direction: in
+xtick.top: True
+ytick.right: True
+xtick.major.width: 0.6
+ytick.major.width: 0.6
+xtick.major.size: 2.4
+ytick.major.size: 2.4
+xtick.major.pad: 3
+ytick.major.pad: 3
 
 text.color: black
 axes.edgecolor: black
@@ -26,8 +33,13 @@ axes.labelcolor: black
 xtick.color: black
 ytick.color: black
 legend.frameon: False
+legend.borderaxespad: 0.4
+legend.borderpad: 0
+legend.labelspacing: 0.25
+legend.handlelength: 2.2
+legend.handletextpad: 0.6
 
 pdf.fonttype: 42
 savefig.dpi: 600
 savefig.bbox: standard
-figure.constrained_layout.use: True
+figure.constrained_layout.use: False

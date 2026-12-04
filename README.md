@@ -15,7 +15,7 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
   <img src="figures/fig2_framework.png" alt="The framework in six panels: the outlined feet, a planted lesion, the sole map, the model's inputs, the U-Net, and its output with the alarm and its mark." width="100%">
 </p>
 
-<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added inside the dashed circle, and dashed frames hold the other foot, which is read where it is imaged. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
+<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added to one foot, at the arrow. The other foot is read where it is imaged. The numbers are the channels of each level of the U-Net. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
 
 <br>
 
@@ -23,25 +23,39 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 
 1. **One map for every sole (`data/`, `layer/`).** Feet differ in size, pose and outline, so one grid of 128 × 48 cells is fitted to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin.
 2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report (`configs/lesions.json` gives each condition's ranges with their sources). A second simulation with other physics is never trained on.
-3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet; it never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A condition that warms the whole foot leaves no spot, so each reading also alarms on how warm the foot is: with both feet than the other foot, and with one foot than its own pattern leads one to expect, since a foot that is naturally warm has warm toes as well. A person is always read by weights that never saw that person.
+3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet and never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A condition that warms the whole foot leaves no spot, so each reading also alarms on how warm the foot is: with both feet than the other foot, and with one foot than its own pattern leads one to expect, since a foot that is naturally warm has warm toes as well. A person is always read by weights that never saw that person.
 4. **The detectors it is compared with (`detectors/`).** Five rules read one foot, and six forms of the 2.2 °C rule read both. Filters without training, detectors that learn from lesion-free feet alone, and the model with one part taken away show what each part adds.
 5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 32% of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the mark lies on the lesion or within 2 cm of its center.
 
+## What it finds
+
+The table gives the percentage of simulated 2 °C pre-ulcerative lesions that the model and the best rule locate when each alarms on 32% of the lesion-free people of the same set.
+
+| Set | People | Rule, one foot | Model, one foot | Rule, both feet | Model, both feet |
+|---|---:|---:|---:|---:|---:|
+| INAOE | 122 | 16 | **54** | 26 | **60** |
+| INAOE, second simulation | 122 | 30 | **66** | 38 | **71** |
+| IAC-TecMed | 19 | 16 | **45** | 36 | **56** |
+| CINVESTAV | 17 | 32 | **44** | 32 | **55** |
+| STANDUP | 145 | 60 | **86** | 72 | **87** |
+
+On INAOE the model is 37 percentage points ahead of the best one-foot rule (95% CI 28 to 44), and on STANDUP 25 (18 to 31). On CINVESTAV, the smallest set, the interval runs from −11 to 31. A lesion shows on one foot because its spot stands out from the skin around it. An infection, osteomyelitis or a Charcot foot warms the whole foot, and with one foot the model locates at most 17% of them. The lesions are simulated, and how many real ones the model locates has still to be measured.
+
 ## Where each result comes from
 
-`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet they show, the counts of people and the settings come from the run, the data sets and the code.
+`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records, except the curves of Figure 4a, which are read from the run at every alarm rate. The feet they show, the counts of people and the settings come from the run, the data sets and the code.
 
 | In the paper | Drawn by | Records |
 |---|---|---|
-| Figure 1, the question | `figures/question.py` | `located` |
+| Figure 1, the question | `figures/question.py` | |
 | Figure 2, the framework | `figures/framework.py` | |
 | Figure 3, the planted lesions | `figures/lesions.py` | |
-| Figure 4, one foot by rise, alarm rate and region | `figures/one_foot.py` | `located` |
-| Figure 5, six lesions as the rule and the model read them | `figures/example.py` | `located` |
-| Figure 6, inside the model | `figures/internals.py` | `located`, `internals` |
+| Figure 4, the lesions located by alarm rate, peak rise, region and width | `figures/one_foot.py` | `located` |
+| Figure 5, twelve lesions as the best rule, a denoising autoencoder and the model read them | `figures/example.py` | |
+| Figure 6, inside the model | `figures/internals.py` | `internals` |
 | Figure 7, the six conditions and a foot that is warm as a whole | `figures/whole_foot.py` | `conditions` |
 | Figure 8, cold arterial territories | `figures/territories.py` | `territories` |
-| Figures S1 to S4, the supplement | `figures/supplement.py` | `located`, `internals` |
+| Figures S1 to S4, the supplement | `figures/supplement.py` | `internals` |
 | Table 1, the data | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
 | Table 3, the procedure | `figures/tables.py` | `alarm` |
@@ -73,7 +87,7 @@ The four sets are public and are not redistributed here. Extract them under `run
 | [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | 17, as a [review](https://doi.org/10.1177/19322968261432639) counts them | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 | [STANDUP](https://www.standupproject.eu/manager/?conf=default&route=/STANDUP_Database) | 145 with diabetes | `standup` | CC BY 4.0 |
 
-The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions planted. STANDUP was read once, after the model and every setting were fixed. INAOE comes with each foot cut out. `data/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn automatically and corrected by hand.
+The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions planted. STANDUP was tested only after the model and every setting were fixed. INAOE comes with each foot cut out. `data/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn automatically and corrected by hand.
 
 ## Running it
 

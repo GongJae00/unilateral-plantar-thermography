@@ -40,6 +40,7 @@ def table(caption, label, columns, rows, note, tabular='tabular*', size=r'\small
 
 
 STANDUP_WOMEN_AND_AGE = 91, 63     # by Bouallal et al. 2022, doi:10.12688/openreseurope.14706.1
+CHILD_AGE = 10                     # years, below which an age that IAC-TecMed enters for its adult volunteers is an error
 
 def sources():
     captures = ALARM['captures']
@@ -50,18 +51,20 @@ def sources():
         return [len(group), (group.sex == 'F').sum(), f'{age.mean():.1f} ({age.std():.1f})']
     iac = [iac_metadata(person) for person in iac_people()]
     [iac_diabetes] = {fields['Diabetic'] for fields in iac}
+    iac_ages = np.array([float(fields['Age']) for fields in iac])
+    iac_ages = iac_ages[iac_ages > CHILD_AGE]
     risk, none = standup_listing().risk.value_counts(), '---'
     groups = [
         [r'\multirow{2}{*}{INAOE}', r'\multirow{2}{*}{FLIR E60 or E6}', 'Yes', *people(with_diabetes), captures['INAOE']],
         ['', '', 'No', *people(without_diabetes), len(without_diabetes)],
-        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', iac_diabetes, len(iac), sum(fields['Sex'] == 'Woman' for fields in iac), none, captures['IAC']],
+        ['IAC-TecMed', 'Thermal Expert TE-Q1 Plus', iac_diabetes, len(iac), sum(fields['Sex'] == 'Woman' for fields in iac), f'{iac_ages.mean():.1f} ({iac_ages.std(ddof=1):.1f})', captures['IAC']],
         ['CINVESTAV', 'Fluke Ti32', 'Both', CINVESTAV_PEOPLE, none, none, captures['CINVESTAV']],
         ['STANDUP', 'FLIR ONE Pro', 'Yes', risk.sum(), *STANDUP_WOMEN_AND_AGE, risk.sum()]]
     rows = [r' & & & \multicolumn{3}{c}{People} & \\', r'\cmidrule(lr){4-6}',
             r'Source & Camera & Diabetes & Number & Women & Age, y & Thermograms \\', r'\midrule',
             *(' & '.join(map(str, group)) + r' \\' for group in groups)]
     note = latex(
-        f"Ages are means (SD), and a dash is a value not reported. CINVESTAV names no person, so one thermogram from each of {ALARM['cinvestav_sessions']} runs of the same feet counted as a person. "
+        f"Ages are means (SD), and a dash is a value not reported. IAC-TecMed's age is that of {len(iac_ages)} people, since one is entered as {min(float(fields['Age']) for fields in iac):.0f} years. CINVESTAV names no person, so one thermogram from each of {ALARM['cinvestav_sessions']} runs of the same feet counted as a person. "
         f"STANDUP's people have type 2 diabetes, {risk['R0']} without neuropathy or ischemia, {risk['R1']} with neuropathy alone and {risk['R2']} at high risk.")
     return table('Data Sources.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}lllrrlr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'],
                  size=r'\small\setlength{\tabcolsep}{4pt}')
@@ -96,9 +99,9 @@ def lesion_conditions():
     header = [r' & \multicolumn{2}{c}{Width, cm} & & \multicolumn{4}{c}{Lesions, \%} & \\', r'\cmidrule(lr){2-3}\cmidrule(lr){5-8}',
               latex(rf'Condition & Planted & Published & Depth, mm & Callus & Wound & Warm foot & Reach {RISE:g} °C & Sources \\'), r'\midrule']
     note = latex(
-        f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the planted lesions of {RISE:g} °C and in one to four published thermograms of a condition \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
+        f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the planted lesions of {RISE:g} °C and in one to four published thermograms of a condition \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. A dash marks a condition without one. "
         f"The depth is that of the top of the inflamed tissue. In a warm foot the rest of the foot warms by at least half of the peak rise. "
-        'Depths, calluses, wounds, the sites of deep tissue injury and osteomyelitis and Charcot widths were assumed.')
+        'Depths, the shares with a callus or a wound, the sites of deep tissue injury and osteomyelitis and Charcot widths were assumed.')
     return table('Conditions of the Planted Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}llllrrrr@{\hspace{10pt}}l@{}}', [*header, *(row(*named) for named in NAMES.items())], [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')
 
@@ -203,9 +206,10 @@ def outside_training():
         rows += [latex(' & '.join([rf'\multirow{{2}}{{*}}{{{names[camera]}}}' if reading == 'one_foot' else '', feet, *at('own_thresholds', record, reading), *at('inaoe_thresholds', record, reading)])) + r' \\'
                  for reading, feet in FEET.items()]
     iac, cinvestav, at_risk = (records[camera] for camera in ('IAC', 'CINVESTAV', 'STANDUP'))
+    own_rates = sorted({percent(round(criteria.ALARM_RATE * of['captures']) / of['captures']) for of in (iac, cinvestav, at_risk)})      # the rate nearest to INAOE's among so many captures
     note = latex(
         "The rule is the best one of each test. Differences are in percentage points, the model's percentage minus the rule's, with 95% CIs. "
-        f"Alarm rates are of the same thermograms without planted lesions, and own thresholds set them to {percent(criteria.ALARM_RATE)}%. INAOE's thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. A dash marks INAOE's own feet. "
+        f"Alarm rates are of the same thermograms without planted lesions, and own thresholds set them to {' or '.join(own_rates)}%. INAOE's thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. A dash marks INAOE's own feet. "
         f"The lesions are {CONDITIONS['second_simulation'][f'{RISE:g}']['lesions']:,} of the second simulation on INAOE's feet, {iac['lesions']:,} on IAC-TecMed, {cinvestav['lesions']:,} on CINVESTAV and {at_risk['lesions']:,} on STANDUP.")
     return table(f'Lesions of {RISE:g} °C Located Outside the Model\u2019s Training.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrlrrlrr@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')

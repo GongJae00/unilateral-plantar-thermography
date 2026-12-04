@@ -7,7 +7,8 @@ spot (where its warmth is at least half of its peak) is compared with a referenc
 
 A lesion of RISE changes that difference (change), and between the lesion-free feet of other people the same difference varies at the
 same place (sd). The change over the SD is how far the lesion stands out at a place that is known, in SDs of lesion-free feet. Each is
-the mean over a condition's lesions by their weights.
+the mean over a condition's lesions by their weights. Beside the conditions, sole_sd_c holds how much the temperature of a lesion-free sole
+varies in every data set: the SD over the reading region, the median over its feet.
 
 Writes results/references.json:
     uv run python -m comparison.references
@@ -16,10 +17,12 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy import ndimage
 
 from comparison import criteria as C
 from data.inaoe import REPORTED
+from layer.cells import reading_region
 from lesions.build import CONDITIONS, RISE, stored_cells, stored_reads
 
 RESULTS = Path('results/references.json')
@@ -69,16 +72,25 @@ def standing_out(directory):
     return lesions[['condition', 'weight']], change, sd
 
 
-def reference_readouts(directory):
+def sole_sds(table):
+    """{data set: the median over its lesion-free feet of the SD over the reading region}."""
+    out = {}
+    for dataset, free in table[table.read == 'free'].groupby('dataset'):
+        feet = [stored_cells(directory, foot, dataset, reads=[row]) for directory, foot, row in zip(free.directory, free.foot, free.cache_row)]
+        out[dataset] = np.median([of['temp'][0][reading_region(of['mask'][0])].std() for of in feet])
+    return out
+
+
+def reference_readouts(directory, standup):
     lesions, change, sd = standing_out(directory)
     out = {}
     for condition in CONDITIONS:
         of_condition = (lesions.condition == condition).to_numpy() & np.isfinite(change / sd).all(1)
         mean = lambda values: dict(zip(REFERENCES, np.average(values[of_condition], axis=0, weights=lesions.weight[of_condition])))
         out[condition] = dict(lesions=of_condition.sum(), change_c=mean(change), sd_c=mean(sd), sds=mean(change / sd))
-    return C.plain(out)
+    return C.plain(out | dict(sole_sd_c=sole_sds(pd.concat([C.tables(build).assign(directory=build) for build in (directory, standup)]))))
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(reference_readouts(REPORTED / 'test'), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(reference_readouts(REPORTED / 'test', REPORTED / 'standup'), indent=1) + '\n')
     print('wrote', RESULTS)
