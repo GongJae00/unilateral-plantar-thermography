@@ -24,7 +24,7 @@ def test_outlines_give_the_reported_cells(reported, other_cameras):
 def test_sessions_are_the_reported_ones(reported):
     stored = pd.read_csv(reported / 'test/cinvestav_sessions.csv', index_col='name').session
     assert sessions(capture_maps(reported / 'test')) == stored.to_dict()
-    assert (len(stored), stored.nunique()) == (103, 38)
+    assert (len(stored), stored.nunique()) == (103, 36)
 
 
 def test_a_session_ends_where_consecutive_captures_differ():

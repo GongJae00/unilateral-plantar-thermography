@@ -1,4 +1,4 @@
-"""The sessions of CINVESTAV's captures. The set names no person, and consecutive captures repeat a foot: 103 captures hold 38
+"""The sessions of CINVESTAV's captures. The set names no person, and consecutive captures repeat a foot: 103 captures hold 36
 sessions. Two consecutive captures (by file name) belong to one session when the temperatures of either foot on the cells
 correlate at SAME or more over the cells both captures cover. comparison/criteria.py reads one capture of each session and
 resamples sessions as CINVESTAV's persons.
@@ -12,7 +12,8 @@ import pandas as pd
 
 from lesions.build import stored_cells, stored_reads
 
-SAME = 0.9          # correlation of two captures' layer maps from which they are one session
+SAME = 0.87         # correlation of two captures' maps from which they are one session, in the gap between the pairs whose skin creases agree
+                    # (0.89 and more) and those whose feet differ (0.84 and less)
 MIN_CELLS = 500     # cells both captures must cover for the correlation to be read
 
 

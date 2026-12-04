@@ -18,9 +18,9 @@ from lesions.build import main_reads, stored_reads
 
 STEPS = 3
 AFTER_STEPS = {      # sha256 of the weights after STEPS steps of the first fold, on the path that trained the reported nets
-    'inpainting': '900eebc0eaf649281fcd325178f9749f970f2e4f4df21fd02a7a6c2aaa62c78b',
-    'denoising_one_foot': '5e3bcafb818e94b8d73ce13ebdd4aa8254b6993279a1e4769a305566ca9c3453',
-    'denoising_two_foot': '450648c1c9752f5f0319e46de339010940f972e6f61f09e5405850d56984f553',
+    'inpainting': '1118f71131d8c905eaed0e8aec85bb711456649660efbb2aa694a7bb1219ea03',
+    'denoising_one_foot': '47beda9e1b228a765bb35ced936ee97f5d8703c2385d9f09354fda9c1b332106',
+    'denoising_two_foot': 'b20d18a2dc23081feb647a0700b849117cc7899e314f613c5b1526ead9477552',
 }
 pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')    # statistics over cells no foot covers
 
