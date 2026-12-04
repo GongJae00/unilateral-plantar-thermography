@@ -124,8 +124,8 @@ def sole_tile(fig, left, top, height, values, cm, low, high):
 def atlas(out, table):
     """Figure S2."""
     maps, cm = lesion_free_maps(table), np.median(inaoe_pairs()[1], 0)
-    height, tops, pitch, right = 31, (8, 45), TILE_MM + 0.3, 95
-    fig = canvas(TEXT_MM, 78)
+    height, tops, pitch, right = 28, (8, 39.5), TILE_MM + 0.3, 95
+    fig = canvas(TEXT_MM, 69)
     for row, (reduce, style, ticks) in enumerate(((np.nanmean, dict(low=-3, high=3), [-2, 0, 2]), (np.nanstd, dict(low=0, high=SPREAD_C), [0, 0.5, 1, 1.5]))):
         for k, (name, group) in enumerate(GROUPS.items()):
             shown = sole_tile(fig, 4 + k * pitch, tops[row], height, np.where(np.isfinite(maps[group]).mean(0) > 0.5, reduce(maps[group], 0), np.nan), cm, **style)
@@ -138,7 +138,7 @@ def atlas(out, table):
         shown = sole_tile(fig, right + k * pitch, tops[0], height, components[k], cm, -2, 2)
         text_at(fig, right + k * pitch + TILE_MM / 2, tops[0] - 1.4, f'{100 * shares[k]:.0f}%', ha='center')
     color_bar(fig, shown, right + SHOWN_PATTERNS * pitch + 1, tops[0], height, [-2, 0, 2], '°C')
-    ax = axes_at(fig, right + 7, tops[1], 59, height - 6)
+    ax = axes_at(fig, right + 10, tops[1], 56, height - 6)
     ax.plot(np.arange(1, PATTERNS + 1), np.cumsum(shares[:PATTERNS]), color='black', marker='o')
     ax.set(xlim=(0, PATTERNS + 1), ylim=(0, 1), yticks=np.linspace(0, 1, 6), xticks=range(2, PATTERNS + 1, 2), xlabel='Number of patterns', ylabel='Variance (%)')
     percent(ax.yaxis)
@@ -168,7 +168,7 @@ def drawn_lesions(table, rng):
 
 def planted(out, table):
     """Figure S3."""
-    rng, left, top, width, height, apart = np.random.default_rng(SEED), 21, 4.5, 13.5, 17.6, 0.9
+    rng, left, top, width, height, apart = np.random.default_rng(SEED), 21, 4.5, 13.5, 16.9, 0.9
     fig = canvas(TEXT_MM, top + len(NAMES) * (height + 0.3))
     for row, (condition, drawn) in enumerate(drawn_lesions(table, rng).items()):
         text_at(fig, left - 1.5, top + (row + 0.5) * (height + 0.3), NAMES[condition].replace('ive i', 'ive\ni').replace('sue i', 'sue\ni'), ha='right', va='center', linespacing=1.1)

@@ -1,6 +1,7 @@
 """Each other detector against the reading of the model it shares the images with, on INAOE's pre-ulcerative lesions at RISE: the
 model's located share (method), the detector's (best), their difference (gap) and its interval, and the model against
-its best rule and, with both feet, against the six-site rule at 2.2 degC (literal) the same way.
+its best rule and, with both feet, against the six-site rule at 2.2 degC (literal) the same way. on_the_foot counts an alarm
+anywhere on the lesion's foot, the model's and the detector's, and lesion_free_foot the alarms on the feet without a lesion.
 
 A detector's per-read scores do not depend on the model it is compared with. Its module (detectors/angiosomes.py, filters.py,
 lesion_free.py, ablations.py) writes them, and this one reads every score file of a folder. The same readout on the second
@@ -34,9 +35,12 @@ def scored_reads(directory, scores_folder):
     return reduce(lambda reads, scored: reads.merge(scored, on=C.KEY, how='left'), scores, table[table.dataset == 'INAOE'])
 
 
-def against(free, lesions, task):
+def against(free, free_feet, lesions, task):
     reading, rival = task
-    return C.lead(free, lesions, reading, C.RULES[reading] if rival == BEST_RULE else [rival])
+    lead = C.lead(free, lesions, reading, C.RULES[reading] if rival == BEST_RULE else [rival])
+    thresholds = dict(method=C.detector_thresholds(free, reading), best=C.detector_thresholds(free, lead['rule']))
+    return lead | dict(on_the_foot={side: C.located_share(C.fires(lesions, of), lesions) for side, of in thresholds.items()},
+                       lesion_free_foot={side: C.fires(free_feet, of).mean() for side, of in thresholds.items()})
 
 
 def rivals(directory, workers):
@@ -45,7 +49,7 @@ def rivals(directory, workers):
     table = scored_reads(directory, directory / 'scores')
     tasks = [(reading, BEST_RULE) for reading in C.RULES] + [(reading, name) for name, reading in COMPARED.items()]
     with Pool(workers) as pool:
-        results = pool.map(partial(against, C.free_units(table), C.lesion_reads(table)), tasks, chunksize=1)
+        results = pool.map(partial(against, C.free_units(table), table[table.read == 'free'], C.lesion_reads(table)), tasks, chunksize=1)
     out = {reading: {} for reading in C.RULES}
     for (reading, rival), result in zip(tasks, results):
         out[reading][rival] = result

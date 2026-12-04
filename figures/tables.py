@@ -148,21 +148,22 @@ def difference(lead):
 
 
 def against(reading, names):
-    """The detector among names that located the most lesions, which favors it, and the model's difference from it."""
+    """The detector among names that located the most lesions, which favors it: the feet it alarmed on, the lesions it located, and the model's difference from it."""
     if not names:
-        return ['---', '---']
+        return ['---'] * 3
     lead = max((RIVALS['test'][reading][name] for name in names), key=lambda lead: lead['best'])
-    return [percent(lead['best']), difference(lead)]
+    return [percent(lead['on_the_foot']['best']), percent(lead['best']), difference(lead)]
 
 
 def detectors():
     def row(name, one_foot, two_foot):
         return latex(' & '.join([name, *against('one_foot', one_foot), *against('two_foot', two_foot)])) + r' \\'
     def block(name):
-        return [r'\midrule', rf'\multicolumn{{5}}{{@{{}}l}}{{{name}}} \\']
-    model = {reading: RIVALS['test'][reading]['best rule']['method'] for reading in ('one_foot', 'two_foot')}
-    rows = [r' & \multicolumn{2}{c}{One foot} & \multicolumn{2}{c}{Both feet} \\', r'\cmidrule(lr){2-3}\cmidrule(l){4-5}',
-            r'Detector & Located, \% & Difference, points & Located, \% & Difference, points \\',
+        return [r'\midrule', rf'\multicolumn{{7}}{{@{{}}l}}{{{name}}} \\']
+    model = [RIVALS['test'][reading]['best rule'] for reading in FEET]
+    free = [side for of in RIVALS['test'].values() for name, lead in of.items() if name != 'literal' for side in lead['lesion_free_foot'].values()]
+    rows = [r' & \multicolumn{3}{c}{One foot} & \multicolumn{3}{c}{Both feet} \\', r'\cmidrule(lr){2-4}\cmidrule(l){5-7}',
+            r'Detector & Alarmed, \% & Located, \% & Difference & Alarmed, \% & Located, \% & Difference \\',
             *block('Temperature rules'),
             row(rf'\quad Six sites at {RULE_DEGC} °C', [], ['literal']),
             row(r'\quad Best rule', ['best rule'], ['best rule']),
@@ -178,11 +179,14 @@ def detectors():
             *block('Trained on planted lesions'),
             row(r'\quad Linear model', ['linear_one_foot'], ['linear_two_foot']),
             row(r'\quad Model retrained without mean and SD', ['no_people_one_foot'], ['no_people_two_foot']),
-            rf"\quad Model & {percent(model['one_foot'])} & Reference & {percent(model['two_foot'])} & Reference \\"]
+            r'\quad Model & ' + ' & '.join(f"{percent(lead['on_the_foot']['method'])} & {percent(lead['method'])} & Reference" for lead in model) + r' \\']
     note = latex(
-        f"Differences are the model's percentage minus the detector's, with 95% CIs. All alarm on {percent(criteria.ALARM_RATE)}% of lesion-free people, but the sole map's six sites at {RULE_DEGC} °C on {percent(ALARM['lesion_free_alarm']['literal'])}%. "
-        'PaDiM reads features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that does not read this way.')
-    return table(f'Pre-Ulcerative Lesions of {RISE:g} °C Located by Each Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrl@{\hspace{14pt}}rl@{}}', rows, [note],
+        "Alarmed counts an alarm anywhere on the foot with the lesion, and located one at the lesion. "
+        "Differences are in percentage points, the model's located percentage minus the detector's, with 95% CIs. "
+        f"All alarm on {percent(criteria.ALARM_RATE)}% of lesion-free people and {percent(min(free))}% to {percent(max(free))}% of lesion-free feet, "
+        f"but the sole map's six sites at {RULE_DEGC} °C on {percent(ALARM['lesion_free_alarm']['literal'])}% and {percent(ALARM['lesion_free_foot_alarm']['literal'])}%. "
+        'PaDiM reads features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a reading the detector lacks.')
+    return table(f'Alarms on Feet with Pre-Ulcerative Lesions of {RISE:g} °C and Lesions Located, by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrr@{\hspace{20pt}}l@{\hspace{14pt}}rr@{\hspace{20pt}}l@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')
 
 

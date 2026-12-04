@@ -84,15 +84,19 @@ def whole_foot_threshold(free, reading, rate):
     return both if reading == 'two_foot' else {'one_foot_whole_c': value_at_rank(free.one_foot_whole_c, round(fires(free, both).sum() * rate / ALARM_RATE))}
 
 
+def beside_whole_foot(free, column, whole_foot, rate=ALARM_RATE):
+    """The thresholds of the whole foot's alarm with that of a detector's output, which has the alarms that the first leaves of the alarm rate."""
+    alarmed = fires(free, whole_foot)
+    return whole_foot | {column: value_at_rank(free[column].to_numpy()[~alarmed], max(round(rate * len(free)) - alarmed.sum(), 0))}
+
+
 def detector_thresholds(free, name, rate=ALARM_RATE):
     """{column: threshold} of one detector set on the lesion-free units at an alarm rate, the alarms of the whole foot counted in
     it; a literal rule keeps 2.2 degC."""
     column = STATISTIC.get(name, name)
     if name in LITERAL_RULES:
         return {column: RULE_DEGC}
-    whole_foot = whole_foot_threshold(free, READ_AS[name], rate) if name in READ_AS else {}
-    alarmed = fires(free, whole_foot)
-    return whole_foot | {column: value_at_rank(free[column].to_numpy()[~alarmed], max(round(rate * len(free)) - alarmed.sum(), 0))}
+    return beside_whole_foot(free, column, whole_foot_threshold(free, READ_AS[name], rate) if name in READ_AS else {}, rate)
 
 
 def all_thresholds(free):

@@ -1,6 +1,6 @@
 """Figure 7: the lesions of every condition that the model and the best rule locate with one foot and with both, a lesion-free foot and another person's
-Charcot foot with the same mean temperature (typical_pair), and the share of the Charcot feet on which each reading of the whole foot alarms by
-itself. From results/conditions.json and the reported run's lesions.
+Charcot foot with the same mean temperature (typical_pair), and what the model finds with one foot as the whole foot's alarm is given more of its
+alarms. From results/conditions.json and the reported run's lesions.
 
     uv run python -m figures.whole_foot [--out <dir>]
 """
@@ -14,17 +14,15 @@ from comparison import conditions, criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.example import BUILD, planted_thermogram
 from figures.feet import close_to_foot, pixel_grid, thermogram
-from figures.style import FEET, NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, color_bar, key, letter_at, percent, save, text_at, tile_at, with_ends
+from figures.internals import STYLES
+from figures.style import FEET, NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, color_bar, key, letter_at, percent, save, text_at, tile_at
 from layer.cells import trimmed_outline
-from lesions.build import RISE, stored_cells
+from lesions.build import RISE, WHOLE_FOOT_CONDITIONS, stored_cells
 
 SHOWN_C = 3.0      # the Charcot feet's peak rise
 PAIR = (('DM055_F', 'L'), ('DM098_M', 'L'))      # of the pairs of typical_pair, one whose outlines show every toe
 TOP_MM, PANEL_MM = 4.5, 42
-LEFT_MM = dict(conditions=(37, 40), pair=(85, 16.5), alarms=(141.5, 31.5))      # the left edge and the width of a panel, or of a foot of the pair
-# Each reading of the whole foot, whose it is in the record, and its name and line.
-READINGS_OF_THE_WHOLE = (('two_foot', 'method', 'Other foot', dict(marker='^', ls='-')), ('one_foot', 'method', 'Own pattern', dict(marker='D', ls='-', ms=3)),
-                         ('one_foot', 'best', 'Site median', dict(marker='v', ls='-', mfc='white')))
+LEFT_MM = dict(conditions=(37, 38), pair=(83, 16), shared=(136, 35))      # the left edge and the width of a panel, or of a foot of the pair
 
 
 def foot_means(reads):
@@ -76,28 +74,32 @@ def pair_tiles(fig, pair):
     color_bar(fig, shown, left + 2 * width + 1.5, TOP_MM, PANEL_MM - 5, [30, 32], '°C')
 
 
-def alarms_panel(fig):
-    """The share of the Charcot feet of every peak rise that each reading of the whole foot alarms on by itself."""
-    record, (left, width) = json.loads(conditions.RESULTS.read_text())['whole_foot']['charcot'], LEFT_MM['alarms']
-    ax, at = axes_at(fig, left, TOP_MM, width, PANEL_MM), [float(rise) for rise in record]
-    for reading, side, name, line in READINGS_OF_THE_WHOLE:
-        with_ends(ax, at, [lead[reading][side] for lead in record.values()], [lead[reading][f'{side}_ends'] for lead in record.values()], color='black', **line)
-    ax.set(xlim=(0.8, 4.2), xticks=range(1, 5), xlabel='Peak rise (°C)', ylim=(0, 1), yticks=np.linspace(0, 1, 6), ylabel='Charcot feet alarmed (%)')
-    key(ax, {name: dict(color='black') | line for *_, name, line in READINGS_OF_THE_WHOLE}, loc='lower right')
-    percent(ax.yaxis)
+def shared_panel(fig, used):
+    """With one foot, the lesions located and the feet alarmed on as the whole foot's alarm takes none to all of the people alarmed, and where the model's has `used`."""
+    record, (left, width) = json.loads(conditions.RESULTS.read_text())['alarms_shared'], LEFT_MM['shared']
+    ax, given = axes_at(fig, left, TOP_MM, width, PANEL_MM), [split['given'] for split in record]
+    lines = {'Pre-ulcerative': ([split['located'] for split in record], SIDES['method'])}
+    for condition in WHOLE_FOOT_CONDITIONS:
+        lines[NAMES[condition]] = [split['alarmed'][condition] for split in record], dict(color='black') | STYLES[condition]
+    for values, look in lines.values():
+        ax.plot(given, values, markevery=6, **look)
+    ax.axvline(given[used], ymax=0.6, color='#808080', lw=0.6)
+    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarms for the whole foot (%)', ylim=(0, 1), yticks=np.linspace(0, 1, 6), ylabel='Located or alarmed (%)')
+    key(ax, {name: look for name, (_, look) in lines.items()}, loc='upper right')
+    percent(ax.xaxis, ax.yaxis)
 
 
 def whole_foot(out):
     table = C.tables(BUILD)
     table = table[table.dataset == 'INAOE']
-    free, charcot = table[table.read == 'free'].reset_index(drop=True), C.lesion_reads(table, SHOWN_C, condition='charcot')
+    free_units, free, charcot = C.free_units(table), table[table.read == 'free'].reset_index(drop=True), C.lesion_reads(table, SHOWN_C, condition='charcot')
     charcot = charcot.sort_values('weight', ascending=False, kind='stable').drop_duplicates('foot').reset_index(drop=True)      # the site where most Charcot feet are affected
     free, charcot = (reads.assign(mean=foot_means(reads)) for reads in (free, charcot))
     fig = canvas(TEXT_MM, TOP_MM + PANEL_MM + 8)
     conditions_panel(fig)
     pair_tiles(fig, typical_pair(free, charcot))
-    alarms_panel(fig)
-    for left, letter in ((0, 'a'), (LEFT_MM['pair'][0] - 5, 'b'), (LEFT_MM['alarms'][0] - 12, 'c')):
+    shared_panel(fig, (free_units.one_foot_whole_c >= C.detector_thresholds(free_units, 'one_foot')['one_foot_whole_c']).sum())
+    for left, letter in ((0, 'a'), (LEFT_MM['pair'][0] - 5, 'b'), (LEFT_MM['shared'][0] - 11.5, 'c')):
         letter_at(fig, left, TOP_MM - 1.4, letter)
     save(fig, out, 'fig7_whole_foot')
 
