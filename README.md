@@ -18,13 +18,13 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 
 1. **One map for every sole (`data/`, `layer/`).** Feet differ in size, pose and outline, so one grid of 128 × 48 cells is fitted to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin.
 2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report (`configs/lesions.json` gives each condition's ranges with their sources). A second simulation with other physics is never trained on.
-3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet; it never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A person is always read by weights that never saw that person.
-4. **The detectors it is compared with (`detectors/`).** Four rules read one foot, and six forms of the 2.2 °C rule read both. Filters without training, detectors that learn from lesion-free feet alone, and the model with one part taken away show what each part adds.
+3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet; it never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A condition that warms the whole foot leaves no spot, so each reading also alarms on how warm the foot is: with both feet than the other foot, and with one foot than its own pattern leads one to expect, since a foot that is naturally warm has warm toes as well. A person is always read by weights that never saw that person.
+4. **The detectors it is compared with (`detectors/`).** Five rules read one foot, and six forms of the 2.2 °C rule read both. Filters without training, detectors that learn from lesion-free feet alone, and the model with one part taken away show what each part adds.
 5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 32 % of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the mark lies on the lesion or within 2 cm of its center.
 
 ## Where each result comes from
 
-`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet that Figures 1, 2, 4, 5 and 7 show, the counts of people and the settings come from the run, the data sets and the code.
+`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet that Figures 1, 2, 4, 5, 7 and 8 show, the counts of people and the settings come from the run, the data sets and the code.
 
 | In the paper | Drawn by | Records |
 |---|---|---|
@@ -34,7 +34,8 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 | Figure 4, one lesion as each detector reads it | `figures/example.py` | `located` |
 | Figure 5, what the model reads and where it holds a lesion | `figures/internals.py` | `references`, `internals` |
 | Figure 6, the other foot and the six conditions | `figures/other_foot.py` | `located`, `mirrored_warmth`, `conditions` |
-| Figure 7, cold arterial territories | `figures/territories.py` | `territories` |
+| Figure 7, a foot that is warm as a whole | `figures/whole_foot.py` | `conditions` |
+| Figure 8, cold arterial territories | `figures/territories.py` | `territories` |
 | Table 1, the data | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
 | Table 3, the procedure | `figures/tables.py` | |
@@ -50,7 +51,8 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 | The layered sole and the bioheat equation | `lesions/heat.py` |
 | The inputs *d*, *p* and *r*, and the model *M* | `alarm/net.py`: `alarm_planes`, `UNet` |
 | The other foot | `ref_temp` and `ref_mask` beside a foot's `temp` and `mask` |
-| The two readings and the check of the whole foot | `configs/alarm.json`: `one_foot`, `two_foot`, `whole_foot_c` |
+| The two readings | `configs/alarm.json`: `one_foot`, `two_foot` |
+| How much warmer the whole foot is, *w* | `alarm/whole_foot.py`: `above_pattern`, `above_other` |
 | Threshold at the rule's alarm rate | `comparison/criteria.py`: `detector_thresholds` |
 | Located lesion, difference from the best rule | `comparison/criteria.py`: `located`, `lead` |
 
@@ -79,7 +81,7 @@ for M in alarm_rate criteria references located conditions cameras \
   uv run python -m comparison.$M
 done
 for M in framework lesions one_foot example internals \
-         other_foot territories tables; do
+         other_foot whole_foot territories tables; do
   uv run python -m figures.$M
 done
 uv run pytest

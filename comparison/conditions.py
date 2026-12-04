@@ -27,6 +27,7 @@ from lesions.build import CONDITIONS, RISES
 from lesions.law import CONDITIONS as LAWS
 
 RESULTS = Path('results/conditions.json')
+WHOLE_FOOT = ['one_level', *(f'{reading}_whole_c' for reading in READINGS)]      # how warm a foot is: its level, above its own pattern, above the other foot
 
 
 def by_rise(table, condition='pre_ulcer', **operating_point):
@@ -49,7 +50,7 @@ def condition_readouts(directory, second_simulation, workers=6):
         over = lambda conditions, readout: dict(zip(conditions, pool.map(readout, conditions, chunksize=1)))
         return C.plain(dict(by_condition=over(CONDITIONS, partial(by_rise, table)), on_the_foot=over(CONDITIONS, partial(by_rise, table, radius_cm=np.inf)),
                             whole_foot=over([name for name, law in LAWS.items() if 'whole_foot' in law], partial(whole_foot, table)),
-                            second_simulation=by_rise(C.tables(second_simulation))))
+                            whole_foot_sd_c=table[table.read == 'free'][WHOLE_FOOT].std().to_dict(), second_simulation=by_rise(C.tables(second_simulation))))
 
 
 if __name__ == '__main__':

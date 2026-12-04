@@ -13,7 +13,8 @@ from pathlib import Path
 import numpy as np
 
 from alarm import train
-from alarm.net import CONFIG, IN_PLANES, READINGS, UNet
+from alarm.net import CONFIG, IN_PLANES, UNet
+from alarm.whole_foot import BLOCK, SHRINKAGE
 from comparison import cameras, conditions, criteria, rivals, standup
 from comparison.located import REGIONS
 from data.external import CINVESTAV_PEOPLE, ONE_FOOT, STANDUP_FOOT_CM, iac_metadata, iac_people, standup_listing
@@ -108,22 +109,25 @@ def lesion_conditions():
 
 
 def procedure():
-    whole_foot = READINGS['two_foot']['whole_foot_c']
+    whole_foot = {reading: ALARM['thresholds'][reading][f'{reading}_whole_c'] for reading in FEET}
     steps = [
         ('1', r"$f \leftarrow$ weighted mean of the pixels in each cell of the sole map"),
         ('2', r"$d \leftarrow f$ minus the foot's mean"),
         ('3', r"$p \leftarrow$ mean and SD of $d$ in each cell over other people's lesion-free feet"),
-        ('4', r"$r \leftarrow 0$; $t \leftarrow$ the one-foot threshold"),
+        ('4', r"$r \leftarrow 0$; $t, t_w \leftarrow$ the one-foot thresholds"),
+        ('', r"$w \leftarrow$ how much warmer the foot is than its own pattern leads one to expect"),
         ('5', r"\textbf{if} the other foot is imaged:"),
         ('', r"\quad $r \leftarrow$ the other foot's $d$, mirrored, its toe rows the highest $d$ nearby"),
-        ('', r"\quad $t \leftarrow$ the two-foot threshold"),
+        ('', r"\quad $w \leftarrow$ the foot's mean minus the other foot's; $t, t_w \leftarrow$ the two-foot thresholds"),
         ('6', r"$m \leftarrow M(d, p, r)$, the lesion's rise in each cell, standardized over lesion-free feet"),
-        ('7', rf"alarm $\leftarrow$ $\max m \geq t$, \textbf{{or}} the foot's mean is at least {whole_foot:g}\,°C above the other foot's"),
+        ('7', r"alarm $\leftarrow$ $\max m \geq t$ \textbf{or} $w \geq t_w$"),
         ('8', r"mark $\leftarrow$ the cell of $\max m$")]
     training = law.CONFIG['training']
     note = latex(
         f'In $f$, the weight of a pixel rises from 0 at the outline to 1 at {EDGE_MM:g} mm inside it and is 0 on a steep edge more than {GATE_DROP_C} °C colder than the skin around, as between toes. '
-        'The threshold is set for each reading on lesion-free thermograms so that the alarm rate is met. The inputs of $M$ also mark '
+        'With one foot, $w$ is $\\mathbf{1}^{\\top}\\Sigma^{-1}(f - \\mu)/\\mathbf{1}^{\\top}\\Sigma^{-1}\\mathbf{1}$, the generalized least squares estimate of a rise that all places of the foot share, '
+        f"over blocks of {BLOCK} × {BLOCK} cells, with the mean $\\mu$ and the covariance $\\Sigma$, shrunk by {percent(SHRINKAGE)}% to its diagonal, of other people's lesion-free feet. The threshold $t_w$ is {whole_foot['two_foot']:g} °C with both feet and, with one foot, "
+        f"the {whole_foot['one_foot']:.1f} °C that as many lesion-free people reach. The threshold $t$ is then set for each reading on lesion-free thermograms so that the alarm rate is met. The inputs of $M$ also mark "
         "the valid cells and give the cell size. The output of each training of $M$ is centered and divided by its SD over the lesion-free feet of the people with diabetes on whom the model was chosen, and the trainings are then averaged. "
         f"$M$ is a U-Net of {sum(weight.numel() for weight in UNet(IN_PLANES, CONFIG['model']['width'], 1).parameters()):,} parameters. It "
         f"learned the planted rise by squared error, in which the cells where a lesion exceeds a tenth of its peak share the weight of {train.LESION_WEIGHT:,.0f} cells whatever its area, over {CONFIG['model']['steps']:,} batches of "
@@ -187,12 +191,12 @@ def detectors():
     literal = ' and '.join(sorted({percent(ALARM['lesion_free_alarm'][rule]) for rule in criteria.LITERAL_RULES}))
     note = latex(
         f"The difference is the model's located sensitivity minus the detector's, as in Table~\\ref{{tab:cameras}}. The best rule is chosen from {COUNTS[len(criteria.RULES['one_foot'])]} one-foot rules and, with both feet, from "
-        f"{COUNTS[len(criteria.RULES['two_foot'])]} forms of the {RULE_DEGC} °C rule. Four of these forms read the six sites, at fixed "
+        f"{COUNTS[len(criteria.RULES['two_foot'])]} forms of the {RULE_DEGC} °C rule. The median of the six sites is read without the room temperature that Lavery et al. subtract from it, since the sets do not all record it. Four of the forms read the six sites, at fixed "
         f"cells or on each foot's landmarks, each at the alarm rate or at {RULE_DEGC} °C, where they alarm on {literal}% of people. The other two "
         "remove the mean difference between the feet, one at the six sites and the tolerant form at every cell against the other foot's maximum within "
         f"{TOLERANCE_CM} cm. The angiosome estimator takes the hottest cell of an arterial territory minus the territory's mean or, with both feet, the left-right difference of a territory minus that of the "
-        'whole feet. The center-surround row holds the better of two ways to standardize the filter. With both feet, every detector but the rules and the angiosome estimator also has the alarm of the '
-        'whole foot. PaDiM reads the features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that uses one foot only or, for the six-site rule, needs both. Abbreviation: SD, standard deviation.')
+        'whole feet. The center-surround row holds the better of two ways to standardize the filter. Every detector but the rules and the angiosome estimator also has the alarm of the whole '
+        'foot ($w$ in Table~\\ref{tab:procedure}). PaDiM reads the features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that uses one foot only or, for the six-site rule, needs both. Abbreviation: SD, standard deviation.')
     return table(f'Located Sensitivity to Pre-Ulcerative Lesions of {RISE:g} °C by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrlrl@{}}', rows, [note],
                  environment='table', placement='[!t]')
 
@@ -203,7 +207,7 @@ def outside_training():
     records = CAMERAS | dict(STANDUP=STANDUP[f'{RISE:g}'])
     second = CONDITIONS['second_simulation'][f'{RISE:g}']
     alarm_rate = ALARM['lesion_free_alarm']
-    records['INAOE'] = dict(inaoe_thresholds={reading: second[reading] | dict(best_alarm=alarm_rate[second[reading]['rule']], method_alarm=alarm_rate[reading]) for reading in READINGS})
+    records['INAOE'] = dict(inaoe_thresholds={reading: second[reading] | dict(best_alarm=alarm_rate[second[reading]['rule']], method_alarm=alarm_rate[reading]) for reading in FEET})
     blocks = {"INAOE's thresholds, unchanged": 'inaoe_thresholds', "Thresholds set on the camera's own thermograms without planted lesions": 'own_thresholds'}
     rows = [r' & & \multicolumn{2}{c}{Alarm rate, \%} & \multicolumn{2}{c}{Located, \%} & \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}',
             r'Thermograms & Feet & Best rule & Model & Best rule & Model & Difference, points \\']
@@ -218,12 +222,15 @@ def outside_training():
                                               *(percent(lead[column]) for column in ('best_alarm', 'method_alarm', 'best', 'method')),
                                               difference(lead)])) + r' \\')
     iac, cinvestav, at_risk = (records[camera] for camera in ('IAC', 'CINVESTAV', 'STANDUP'))
+    at_groups = {group: percent(shares['one_foot']) for group, shares in STANDUP['alarm_rate'].items()}
     note = latex(
         f"The second simulation places {second['lesions']:,} lesions on INAOE's feet, the warmth of point sources in uniform tissue, without a callus, blur or limit on perfusion. On the other cameras, which the models of all "
         f"five folds read together, pre-ulcerative lesions as on INAOE's feet were planted on one foot of each thermogram. Of these, {iac['lesions']:,} reached {RISE:g} °C on the {iac['captures']} of IAC-TecMed's "
         f"{iac['people']} people, {cinvestav['lesions']:,} on one thermogram of each of CINVESTAV's {cinvestav['captures']} sessions and {at_risk['lesions']:,} on those of STANDUP's {at_risk['people']} people. The alarm rate is of "
         "thermograms without a planted lesion, and the best rule is the one that locates the most of the lesions. The difference is the model's located sensitivity minus that rule's, in percentage points and "
-        f'before rounding, with its 95% confidence interval in brackets over {criteria.DRAWS} resamples of people or sessions, which choose the best rule again and, except for INAOE\'s thresholds on another camera, set the thresholds again.')
+        f'before rounding, with its 95% confidence interval in brackets over {criteria.DRAWS} resamples of people or sessions, which choose the best rule again and, except for INAOE\'s thresholds on another camera, set the thresholds again. '
+        f"With those thresholds and one foot, the model alarmed on {at_groups['R0']}% of STANDUP's people without neuropathy or ischemia, {at_groups['R1']}% of those with neuropathy alone and "
+        f"{at_groups['R2']}% of its high-risk group.")
     return table(f'Located Sensitivity to Lesions of {RISE:g} °C Outside the Model\u2019s Training.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrrrl@{}}', rows, [note],
                  environment='table', placement='[!t]')
 
