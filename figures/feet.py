@@ -12,7 +12,7 @@ from figures.style import MODEL, ZERO
 from layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
 
 UPSAMPLE = 8         # display pixels per cell side in the foot maps
-PAD = 4              # empty cells around the layer's, so that a foot reaching past them is drawn whole
+PAD = 7              # empty cells around the layer's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)
 UNREAD = '#cfcfcf'   # cells of the foot without a value: an input without enough skin, or a detector's unread rim
 PIXEL_CM = MM_PER_CSV_PIXEL / 10    # of INAOE's thermograms
 
@@ -74,11 +74,26 @@ def outline_on_cells(outline, cells):
     return smooth_outline(outline, cells_grid(cells))
 
 
+def close_to_foot(ax, foot, extent, margin_cm=0.3):
+    """Limits a panel in smooth_map's frame to the foot's own outline."""
+    left, right, bottom, top = padded(extent)
+    (rows, cols), (across, along) = (np.flatnonzero(foot.any(axis)) for axis in (1, 0)), ((right - left) / foot.shape[1], (bottom - top) / foot.shape[0])
+    ax.set_xlim(left + cols[0] * across - margin_cm, left + (cols[-1] + 1) * across + margin_cm)
+    ax.set_ylim(top + (rows[-1] + 1) * along + margin_cm, top + rows[0] * along - margin_cm)
+
+
+def unread_foot(ax, foot, extent):
+    """The foot's own outline (outline_on_cells) and its inside in light gray, under what a detector reads of it."""
+    ax.imshow(np.where(foot, 0.0, np.nan), extent=padded(extent), cmap=ListedColormap([UNREAD]), interpolation='antialiased')
+    draw_outline(ax, foot, padded(extent))
+
+
 def smooth_map(ax, values, shown, extent, foot, **style):
     """Cell values drawn as a field rather than as blocks: bilinear between cell centers, cut by the shown cells' outline smoothed over three
-    quarters of a cell, so that the cell blocks and the teeth where a slanted edge crosses the cell rows do not read as an outline. foot, the
-    foot's own outline (outline_on_cells), is drawn under the field in light gray, so a cell without a value is never the white of a zero.
+    quarters of a cell, so that the cell blocks and the teeth where a slanted edge crosses the cell rows do not read as an outline. The
+    unread_foot lies under the field, so a cell without a value is never the white of a zero.
     Returns the image, whose extent the fine field shares, and the fine field (NaN outside), for contours."""
+    unread_foot(ax, foot, extent)
     extent = padded(extent)
     shown, values = np.pad(shown, PAD), np.pad(values, PAD, mode='edge')
     nearest = ndimage.distance_transform_edt(~shown, return_distances=False, return_indices=True)
@@ -86,8 +101,6 @@ def smooth_map(ax, values, shown, extent, foot, **style):
     untoothed = ndimage.binary_opening(shown, structure=np.ones((3, 1), bool))    # a tooth is one cell row tall
     inside = ndimage.gaussian_filter(ndimage.zoom(untoothed.astype(float), UPSAMPLE, order=0, grid_mode=True), 0.75 * UPSAMPLE) > 0.5
     fine = np.where(inside & foot, fine, np.nan)
-    ax.imshow(np.where(foot, 0.0, np.nan), extent=extent, cmap=ListedColormap([UNREAD]), interpolation='antialiased')
-    draw_outline(ax, foot, extent)
     return ax.imshow(fine, extent=extent, interpolation='antialiased', **style), fine
 
 

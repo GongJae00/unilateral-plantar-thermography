@@ -20,7 +20,7 @@ from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C, references
 from comparison.internals import LEVELS, RESULTS, TEMPERATURES, level_maps
 from figures.example import BUILD, MARK, case_outcome, case_pixels, case_readings, operating_points, typical_case
-from figures.feet import cell_xy, credit_circle, outline_on_cells, smooth_map, thermogram_on_cells
+from figures.feet import cell_xy, close_to_foot, credit_circle, outline_on_cells, smooth_map, thermogram_on_cells
 from figures.style import FEET, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, ZERO, axes_at, percent, save
 from layer.cells import person_folds
 from lesions.placement import lesion_center
@@ -79,6 +79,7 @@ def lesion_in_the_model(fig):
         shown, _ = smooth_map(ax, values, cells['mask'], extent, foot, cmap=HELD, vmin=HELD_SD[0], vmax=HELD_SD[1])
     for ax in (thermogram, *panels):
         credit_circle(ax, center)
+        close_to_foot(ax, foot, extent)
         ax.set_axis_off()
     panels[-1].plot(*cell_xy(mark, cm), **MARK)
     bar = fig.colorbar(shown, cax=axes_at(fig, LEVELS_MM + len(panels) * FOOT_MM + 3, FOOT_TOP_MM + 3, 1.8, FOOT_HEIGHT_MM - 8), extend='both', extendfrac=0.04)

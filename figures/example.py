@@ -7,6 +7,7 @@ reported run and INAOE's thermograms. figures/framework.py draws the same case.
     uv run python -m figures.example [--out <dir>]
 """
 import argparse
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -14,46 +15,54 @@ import numpy as np
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets
-from comparison import criteria as C
+from comparison import criteria as C, located
 from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, load_foot
-from detectors.rules import tolerant_map
-from figures.feet import cell_xy, credit_circle, label, outline_on_cells, smooth_map, thermogram_on_cells, under
+from detectors.rules import deviation, foot_sites, lesion_free_atlases, tolerant_map
+from figures.feet import cell_xy, credit_circle, label, outline_on_cells, smooth_map, thermogram_on_cells, under, unread_foot
 from figures.style import MM, MODEL, TEXT_MM, group_heading, save
 from layer.atlas import cell_points
 from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
 from lesions import law
-from lesions.build import SEEDS, planted_lesion, stored_cells
+from lesions.build import RISE, SEEDS, planted_lesion, stored_cells
 from lesions.placement import TOE_ZONES, foot_frame, lesion_center, peak_distance
 
 BUILD = REPORTED / 'test'
-MAPPED = {'one_hottest': 'Maximum', 'one_foot': 'Model', 'tolerant': 'Tolerant form', 'two_foot': 'Model'}      # the detectors drawn, rule before model in each reading
+LABELS = dict(one_range='Above the median', one_atlas='$z$-score', one_hottest='Maximum', one_itr='Six-site range', tolerant='Tolerant form', one_foot='Model', two_foot='Model')
+MARGINS = dict(cmap='cividis', vmin=-3, vmax=1)
 MARK = dict(marker='X', ms=3.9, mfc='white', mec=MODEL, mew=0.6, ls='none')    # a detector's mark
 
 
 def operating_points(table):
-    """{detector: (its threshold, its interquartile range over lesion-free people)} of MAPPED."""
-    free = C.free_units(table)
-    return {detector: (C.detector_thresholds(free, detector)[detector], np.subtract(*np.percentile(free[detector], [75, 25]))) for detector in MAPPED}
+    """{detector: (its threshold, its interquartile range over lesion-free people)} of the detectors drawn: for each reading the rule
+    that locates the most lesions, then the model."""
+    free, best = C.free_units(table), json.loads(located.RESULTS.read_text())['by_rise'][f'{RISE:g}']
+    drawn = [detector for reading in READINGS for detector in (best[reading]['all']['rule'], reading)]
+    return {detector: (C.detector_thresholds(free, detector)[detector], np.subtract(*np.percentile(free[detector], [75, 25]))) for detector in drawn}
 
 
 def typical_case(table, points):
     """The pre-ulcerative lesion at RISE described above."""
     lesions, free = C.lesion_reads(table), C.free_units(table)
-    found = C.located_by(free, lesions, MAPPED)
+    found = C.located_by(free, lesions, points)
     margin = {d: ((lesions[d] - threshold) / iqr).to_numpy() for d, (threshold, iqr) in points.items()}
-    typical = found['one_foot'] & found['two_foot'] & ~found['one_hottest'] & ~found['tolerant'] & ~lesions.zone.isin(TOE_ZONES).to_numpy()
+    typical = np.logical_and.reduce([where if detector in READINGS else ~where for detector, where in found.items()]) & ~lesions.zone.isin(TOE_ZONES).to_numpy()
     distance = sum((m[typical] - np.median(m[typical])) ** 2 for m in margin.values())
     return lesions[typical].iloc[np.argmin(distance)]
 
 
 def case_readings(lesion):
     """The case's cells; the model's input planes in each reading; and {detector: its readings over the cells it reads, NaN outside
-    them} of MAPPED, the model read by the nets of the fold that holds the case's foot."""
+    them} of the rules in LABELS and of the model, read by the nets of the fold that holds the case's foot."""
     cells = {name: values[0] for name, values in stored_cells(BUILD, lesion.foot, reads=[lesion.cache_row]).items()}
     temp, mask, cm, ref_temp, ref_mask = (cells[name] for name in ('temp', 'mask', 'cm', 'ref_temp', 'ref_mask'))
-    readings = dict(tolerant=np.where(reading_region(mask & ref_mask), tolerant_map(temp, mask, ref_temp, ref_mask, cm), np.nan),
-                    one_hottest=np.where(reading_region(mask), temp, np.nan))
     fold, planes = person_folds()[lesion.foot], {}
+    lesion_free, _ = load_foot(lesion.unit, lesion.side)
+    sites = np.zeros_like(mask)
+    sites[tuple(np.transpose(list(foot_sites(lesion_free, lesion_free > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values())))] = True
+    above, (mean, sd) = deviation(temp, mask), lesion_free_atlases()[fold]
+    at_sites = np.where(sites, above, np.nan)
+    readings = dict(one_range=above, one_atlas=(above - mean) / sd, one_hottest=np.where(np.isnan(above), np.nan, temp), one_itr=at_sites - np.nanmin(at_sites),
+                    tolerant=np.where(reading_region(mask & ref_mask), tolerant_map(temp, mask, ref_temp, ref_mask, cm), np.nan))
     for reading, recipe in READINGS.items():
         nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
         planes[reading] = foot_planes(temp[None], mask[None], ref_temp, ref_mask, cm, populations[fold], recipe)
@@ -74,13 +83,18 @@ def threshold_edge(outcome):
     return over[over[:, 1].argmax()]
 
 
-def margin_map(ax, outcome, cells, foot):
-    """A detector's margin over its threshold on its own cells, over the whole foot in light gray, with the threshold's
-    contour, the 2 cm credit circle around the lesion's center and the mark."""
+def margin_map(ax, outcome, cells, foot, at_sites=False):
+    """A detector's margin over its threshold on its own cells, over the whole foot in light gray, with the threshold's contour, the 2 cm
+    credit circle around the lesion's center and the mark; a detector of single sites as a disc at each."""
     margins, mask, cm = outcome['margins'], cells['mask'], cells['cm']
     extent = (0, mask.shape[1] * cm[1], mask.shape[0] * cm[0], 0)
-    shown, fine = smooth_map(ax, margins, ~np.isnan(margins), extent, foot, cmap='cividis', vmin=-3, vmax=1)
-    ax.contour(np.where(np.isnan(fine), -9, fine), levels=[0], colors=MODEL, linewidths=0.6, extent=shown.get_extent(), origin='upper')
+    if at_sites:
+        unread_foot(ax, foot, extent)
+        sites = np.argwhere(~np.isnan(margins))
+        shown = ax.scatter(*cell_xy(sites.T, cm), c=margins[tuple(sites.T)], s=34, ec=MODEL, lw=0.5, **MARGINS)
+    else:
+        shown, fine = smooth_map(ax, margins, ~np.isnan(margins), extent, foot, **MARGINS)
+        ax.contour(np.where(np.isnan(fine), -9, fine), levels=[0], colors=MODEL, linewidths=0.6, extent=shown.get_extent(), origin='upper')
     credit_circle(ax, cell_xy(lesion_center(cells['zone']), cm))
     ax.plot(*cell_xy(outcome['mark'], cm), **MARK)
     return shown
@@ -126,7 +140,7 @@ def example(out):
     points = operating_points(table)
     lesion = typical_case(table, points)
     cells, _, readings = case_readings(lesion)
-    outcomes = {detector: case_outcome(readings[detector], points[detector], cells) for detector in MAPPED}
+    outcomes = {detector: case_outcome(readings[detector], points[detector], cells) for detector in points}
     pixels = case_pixels(lesion)
     feet = {foot: outline_on_cells(pixels['outlines'][foot], pixels['cells'][foot]) for foot in pixels['outlines']}
     cm, (rows, cols) = cells['cm'], cells['mask'].shape
@@ -156,11 +170,10 @@ def example(out):
     bar.set_label('Temperature (°C)')
 
     maps = {}
-    for column, letter, (detector, name) in zip((2, 3, 7, 8), 'bcef', MAPPED.items()):
-        outcome = outcomes[detector]
-        located = 'located' if outcome['distance'] <= C.LOCATED_CM else f"alarm {outcome['distance']:.1f} cm away"
-        maps[detector] = panel(column, f'({letter}) {name}', located if outcome['alarmed'] else 'no alarm')
-        shown = margin_map(maps[detector], outcome, cells, feet['target'])
+    for column, letter, (detector, outcome) in zip((2, 3, 7, 8), 'bcef', outcomes.items()):
+        result = 'located' if outcome['distance'] <= C.LOCATED_CM else f"alarm {outcome['distance']:.1f} cm away"
+        maps[detector] = panel(column, f'({letter}) {LABELS[detector]}', result if outcome['alarmed'] else 'no alarm')
+        shown = margin_map(maps[detector], outcome, cells, feet['target'], detector == 'one_itr')
     margin_bar(fig, shown, fig.add_subplot(grid[1, 5:9]))
     for first, second, heading in [(thermograms['target'], maps['one_foot'], 'One foot'), (thermograms['other'], maps['two_foot'], 'With the other foot')]:
         group_heading(fig, first, second, heading, above_mm=6.0)
