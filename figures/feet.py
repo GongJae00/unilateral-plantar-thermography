@@ -9,13 +9,13 @@ from scipy import ndimage
 
 from comparison.criteria import LOCATED_CM
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
-from figures.style import MODEL, ZERO
+from figures.style import INK
 from layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
 from layer.cells import trimmed_outline
 
 UPSAMPLE = 8         # display pixels per cell side in the foot maps
 PAD = 7              # empty cells around the layer's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)
-UNREAD = '#cfcfcf'   # cells of the foot without a value: an input without enough skin, or a detector's unread rim
+UNREAD = '#dcdcdc'   # cells of the foot without a value: an input without enough skin, or a detector's unread rim
 PIXEL_CM = MM_PER_CSV_PIXEL / 10    # of INAOE's thermograms
 STRAIGHT_CM = 5.0    # the longest straight stretch along the side of a foot drawn as an example
 
@@ -57,7 +57,7 @@ def smooth_outline(outline, points):
 
 
 def draw_outline(ax, foot, extent):
-    ax.contour(foot, levels=[0.5], colors=ZERO, linewidths=0.4, extent=extent, origin='upper')
+    ax.contour(foot, levels=[0.5], colors=INK, linewidths=0.6, extent=extent, origin='upper')
 
 
 def foot_image(ax, image, outline, points, extent, **style):
@@ -71,10 +71,10 @@ def foot_image(ax, image, outline, points, extent, **style):
     return drawn
 
 
-def image_map(ax, image, outline, **style):
+def image_map(ax, image, outline, pixel_cm=PIXEL_CM, **style):
     """A foot's native image on its own pixels, in cm."""
     rows, cols = image.shape
-    return foot_image(ax, image, outline, pixel_grid(image.shape), (0, cols * PIXEL_CM, rows * PIXEL_CM, 0), **style)
+    return foot_image(ax, image, outline, pixel_grid(image.shape), (0, cols * pixel_cm, rows * pixel_cm, 0), **style)
 
 
 def thermogram_on_cells(ax, image, outline, cells, extent, **style):
@@ -101,6 +101,11 @@ def unread_foot(ax, foot, extent):
     draw_outline(ax, foot, padded(extent))
 
 
+def filled(values, has_value):
+    """A map of the cells where one without a value takes that of the nearest one that has one."""
+    return values[tuple(ndimage.distance_transform_edt(~has_value, return_distances=False, return_indices=True))]
+
+
 def smooth_map(ax, values, shown, extent, foot, **style):
     """Cell values drawn as a field rather than as blocks: bilinear between cell centers, cut by the shown cells' outline smoothed over three
     quarters of a cell, so that the cell blocks and the teeth where a slanted edge crosses the cell rows do not read as an outline. The
@@ -109,8 +114,7 @@ def smooth_map(ax, values, shown, extent, foot, **style):
     unread_foot(ax, foot, extent)
     extent = padded(extent)
     shown, values = np.pad(shown, PAD), np.pad(values, PAD, mode='edge')
-    nearest = ndimage.distance_transform_edt(~shown, return_distances=False, return_indices=True)
-    fine = ndimage.zoom(values[tuple(nearest)], UPSAMPLE, order=1, mode='nearest', grid_mode=True)
+    fine = ndimage.zoom(filled(values, shown), UPSAMPLE, order=1, mode='nearest', grid_mode=True)
     untoothed = ndimage.binary_opening(shown, structure=np.ones((3, 1), bool))    # a tooth is one cell row tall
     inside = ndimage.gaussian_filter(ndimage.zoom(untoothed.astype(float), UPSAMPLE, order=0, grid_mode=True), 0.75 * UPSAMPLE) > 0.5
     fine = np.where(inside & foot, fine, np.nan)
@@ -134,20 +138,17 @@ def under(ax, text):
 
 
 def label(ax, text, xy, start):
-    """A label beside a foot panel, with a line from its start, a point beside the foot, to the point that it names; the panel keeps its scale."""
+    """A label beside a foot panel, on the side of its start, a point beside the foot, with a line from there to the point that it names; the panel
+    keeps its scale."""
     limits = ax.get_xlim(), ax.get_ylim()
-    for color, width in (('white', 1.5), (MODEL, 0.5)):
+    for color, width in (('white', 1.8), (INK, 0.7)):
         ax.plot(*zip(start, xy), color=color, lw=width, clip_on=False, zorder=3.5)
     ax.set(xlim=limits[0], ylim=limits[1])
-    ax.text(start[0] + 0.25, start[1], text, va='center', linespacing=1.15, fontsize=plt.rcParams['legend.fontsize'])
+    ha, gap = ('left', 0.25) if start[0] > xy[0] else ('right', -0.25)
+    ax.text(start[0] + gap, start[1], text, ha=ha, va='center', linespacing=1.15, fontsize=plt.rcParams['legend.fontsize'])
 
 
-def credit_circle(ax, center):
+def credit_circle(ax, center, width=0.9):
     """The 2 cm credit circle around the lesion's center, black dashes over a white line, so that it reads on every map."""
-    ax.add_patch(Circle(center, LOCATED_CM, fill=False, ec='white', lw=1.3))
-    ax.add_patch(Circle(center, LOCATED_CM, fill=False, ec=MODEL, lw=0.7, ls=(0, (3, 2))))
-
-
-def as_captured(image, side):
-    """An image in left-foot geometry turned back as the camera saw it: the layer mirrors a right foot."""
-    return image[:, ::-1] if side == 'R' else image
+    ax.add_patch(Circle(center, LOCATED_CM, fill=False, ec='white', lw=2.1 * width, clip_on=False))
+    ax.add_patch(Circle(center, LOCATED_CM, fill=False, ec=INK, lw=width, ls=(0, (3, 1.8)), clip_on=False))

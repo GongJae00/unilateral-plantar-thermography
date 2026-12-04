@@ -33,6 +33,13 @@ def test_input_share_of_the_plane_a_net_reads(source):
     assert shares == pytest.approx({name: float(name == source) for name in I.TEMPERATURES})
 
 
+def test_skin_gradient_holds_the_foots_mean():
+    x = planes()
+    x[:, I.D_VALID, :8] = 0
+    gradient, cells = I.skin_gradient((x.requires_grad_(True)[0, I.D, 12, 3] * 2), x), 8 * 16
+    assert gradient[12, 3] == pytest.approx(2 - 2 / cells) and gradient[9, 9] == pytest.approx(-2 / cells) and not gradient[:8].any()
+
+
 def test_without_contrast_keeps_the_mean_over_valid_cells():
     x = planes()
     x[:, I.D_VALID, :8] = 0

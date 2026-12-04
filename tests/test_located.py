@@ -27,17 +27,6 @@ def test_readouts_at_the_comparison_point_are_the_main_leads(reads, monkeypatch)
         assert at_rise['located'][reading] == pytest.approx(lead['all']['method'])
 
 
-def test_matching_rate_locates_as_many_as_the_best_rule(reads):
-    """At the rate the model locates at least as many lesions as the best rule does at the alarm rate, and one lesion-free
-    person fewer it locates fewer."""
-    _, free, lesions = reads
-    share = lambda detector, rate: C.located_share(C.located_by(free, lesions, [detector], rate)[detector], lesions)
-    for model, rules in C.RULES.items():
-        best = max(share(rule, C.ALARM_RATE) for rule in rules)
-        rate = L.matching_rate(free, lesions, np.ones(len(lesions)), model, rules)
-        assert share(model, rate) >= best > share(model, rate - 1 / len(free))
-
-
 def test_lesions_missed_by_the_rule_counted_one_by_one(reads):
     _, free, lesions = reads
     for reading, missed in L.missed_by_the_rule(free, lesions).items():

@@ -4,11 +4,11 @@ plantar artery and the medial calcaneal, branches of the posterior tibial artery
 peroneal. Anatomy gives the whole plantar heel to both calcaneal arteries (Attinger et al. 2006), so a foot whose posterior
 tibial artery is obstructed can keep its whole heel warm or, on INAOE's cut, its lateral half.
 
-The same part of both feet (cold_part) becomes COOLING_DEGC colder on average, with an edge that fades into the skin beside it: the two
-plantar arteries' territories, which spare the whole heel, the PT's on INAOE's cut, which spare its lateral half, or that half alone.
-Per reading and part, at the model's thresholds for the alarm rate: the share of people it alarms on, the feet that alarm, those of them
-that did not alarm uncooled (added), how many of those peak in each half of the heel, and the cells where the added and the other
-alarms peak, numbered along the grid's rows.
+Some territories of both feet become COOLING_DEGC colder on average, with an edge that fades into the skin beside them: the PT's, which
+leaves the lateral half of the heel warm, or the two plantar arteries' alone, which leaves the whole heel warm. Per reading and case, at
+the model's thresholds for the alarm rate: the share of people it alarms on, the feet that alarm, those of them that did not alarm
+uncooled (added), how many of those peak in each half of the heel, and the cells where the added and the other alarms peak, numbered
+along the grid's rows.
 
 Writes results/territories.json:
     OMP_NUM_THREADS=1 uv run python -m comparison.territories
@@ -31,7 +31,7 @@ from lesions.build import stored_cells, stored_reads
 RESULTS = Path('results/territories.json')
 COOLING_DEGC = 2.0          # the low end of how much colder an obstructed limb is than the other limb (Nam et al. 2024, Int Wound J 21:e14431)
 COOLING_SIGMA_CM = 1.5      # the cooled part's edge
-PARTS = {'plantar arteries': ['MPA', 'LPA'], 'PT': ['MCA', 'MPA', 'LPA'], 'lateral heel': ['LCA']}
+CASES = dict(uncooled=[], posterior_tibial=['MCA', 'MPA', 'LPA'], plantar=['MPA', 'LPA'])      # the territories cooled
 HEEL = dict(lateral='LCA', medial='MCA')     # the halves of the heel on INAOE's cut
 
 
@@ -47,10 +47,10 @@ def lesion_free_feet(directory):
     return feet
 
 
-def cold_part(part, foot):
-    """The temperature change of a foot of which a part is colder by COOLING_DEGC on average: the part smoothed by COOLING_SIGMA_CM and
+def cooling(foot, names):
+    """The temperature change of a foot whose named territories are colder by COOLING_DEGC on average: the territories smoothed by COOLING_SIGMA_CM and
     divided by the smoothed foot, so that it does not fade at the outline, zero off the foot."""
-    cold, sigma = np.any([foot['territories'][name] for name in PARTS[part]], 0), COOLING_SIGMA_CM / foot['cm']
+    cold, sigma = np.any([foot['territories'][name] for name in names], 0), COOLING_SIGMA_CM / foot['cm']
     inside, on_foot = (ndimage.gaussian_filter(cells.astype(float), sigma) for cells in (cold, foot['mask']))
     smooth = np.divide(inside, on_foot, out=np.zeros_like(inside), where=foot['mask'])
     return (-COOLING_DEGC * smooth / smooth[cold].mean()).astype(np.float32)
@@ -76,7 +76,7 @@ def territory_readouts(directory):
     torch.set_num_threads(1)
     feet = lesion_free_feet(directory)
     heel = {half: np.stack([foot['territories'][name].ravel() for foot in feet.values()]) for half, name in HEEL.items()}
-    cases = dict(uncooled=dict.fromkeys(feet, 0)) | {part: {number: cold_part(part, foot) for number, foot in feet.items()} for part in PARTS}
+    cases = {case: {number: cooling(foot, names) if names else 0 for number, foot in feet.items()} for case, names in CASES.items()}
     out = {}
     for reading in READINGS:
         model = fold_nets(WEIGHTS / reading, 'cpu')

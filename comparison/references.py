@@ -4,7 +4,6 @@ spot (where its warmth is at least half of its peak) is compared with a referenc
   foot's mean           the mean of the whole foot
   skin around           the skin AROUND_CM beyond the edge of the spot
   other foot            the same spot of the mirrored other foot, as the 2.2 degC rule compares it
-  skin around, both     the difference from the skin around, minus the same difference on the other foot
 
 A lesion of RISE changes that difference (change), and between the lesion-free feet of other people the same difference varies at the
 same place (sd). The change over the SD is how far the lesion stands out at a place that is known, in SDs of lesion-free feet. Each is
@@ -25,7 +24,7 @@ from lesions.build import CONDITIONS, RISE, stored_cells, stored_reads
 
 RESULTS = Path('results/references.json')
 AROUND_CM = (1.0, 3.0)
-REFERENCES = ["foot's mean", 'skin around', 'other foot', 'skin around, both']
+REFERENCES = ["foot's mean", 'skin around', 'other foot']
 
 
 def place_means(temperature, mask, places):
@@ -39,9 +38,8 @@ def differences(feet, spots, around):
     ref_mask, and spots and the skin around them are places x cells."""
     temp, mask, other, other_mask = feet
     both, whole = mask & other_mask, np.ones((1, temp.shape[1]))
-    spot, other_spot = place_means(temp, mask, spots), place_means(other, both, spots)
-    from_around, other_from_around = spot - place_means(temp, mask, around), other_spot - place_means(other, both, around)
-    return np.stack([spot - place_means(temp, mask, whole), from_around, place_means(temp, both, spots) - other_spot, from_around - other_from_around])
+    spot = place_means(temp, mask, spots)
+    return np.stack([spot - place_means(temp, mask, whole), spot - place_means(temp, mask, around), place_means(temp, both, spots) - place_means(other, both, spots)])
 
 
 def standing_out(directory):

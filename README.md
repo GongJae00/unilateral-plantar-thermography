@@ -1,16 +1,21 @@
-# Locating Simulated Pre-Ulcerative Lesions in a Thermogram of One Foot
+<h1 align="center">Unilateral Plantar Thermography<br>for Early Detection and Localization<br>of Diabetic Foot Lesions: A Feasibility Study</h1>
 
-Code and results of a feasibility study. The manuscript is in preparation.
+<p align="center">
+YoungJae Cho<sup>1</sup>, Su-yeong Oh<sup>2</sup>, Hwan Jun Choi<sup>3,&#42;</sup>, Dae-Yeol Kim<sup>1,&#42;</sup><br>
+<sup>1</sup>University of Ulsan &nbsp; <sup>2</sup>Innopia Technologies Inc. &nbsp; <sup>3</sup>Soonchunhyang University Cheonan Hospital<br>
+<sup>&#42;</sup>Corresponding authors<br>
+Manuscript in preparation
+</p>
 
-Before a foot ulcer opens, the skin above it can warm. The clinical rule looks for that warmth by comparing six sites of the sole with the same sites of the other foot and alarms at a difference of 2.2 °C. It needs the other foot, which an amputation removes and which a dressing, an ulcer or inflammation makes useless, and it reads nothing between its sites. This repository reads the thermogram of one foot at every point of the sole. A small model returns how far a lesion has warmed each point, and where the other foot is imaged too, the same model also reads it. Public plantar thermograms carry no marks of early lesions, so lesions are simulated by the physics of heat in tissue after published cases of six conditions, and planted into real lesion-free thermograms.
+Before a foot ulcer opens, the skin above it can warm. The clinical rule looks for that warmth by comparing six sites of the sole with the same sites of the other foot and alarms at a difference of 2.2 °C. It needs the other foot, which an amputation removes and which a dressing, an ulcer or inflammation makes useless, and it reads nothing between its sites. This repository reads the thermogram of one foot at every point of the sole. A U-Net returns how far a lesion has warmed each point, and where the other foot is imaged too, the same model also reads it. Public plantar thermograms carry no marks of early lesions, so lesions are simulated by the physics of heat in tissue after published cases of six conditions, and planted into real lesion-free thermograms.
 
 <br>
 
 <p align="center">
-  <img src="figures/fig1_framework.png" alt="The framework in six panels: the foot outlines, the pixel weights, the sole map fitted to each foot, the model's inputs, the model, and its output with the located alarm." width="100%">
+  <img src="figures/fig2_framework.png" alt="The framework in six panels: the outlined feet, a planted lesion, the sole map, the model's inputs, the U-Net, and its output with the alarm and its mark." width="100%">
 </p>
 
-<p align="center"><em>From a foot's outline to a located alarm. A lesion with a peak rise of 2 °C is planted inside the dashed circle. The left thermogram of (a) is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0), and the feet of every other panel are from INAOE (CC BY 4.0).</em></p>
+<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added inside the dashed circle, and dashed frames hold the other foot, which is read where it is imaged. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
 
 <br>
 
@@ -20,28 +25,29 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report (`configs/lesions.json` gives each condition's ranges with their sources). A second simulation with other physics is never trained on.
 3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet; it never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A condition that warms the whole foot leaves no spot, so each reading also alarms on how warm the foot is: with both feet than the other foot, and with one foot than its own pattern leads one to expect, since a foot that is naturally warm has warm toes as well. A person is always read by weights that never saw that person.
 4. **The detectors it is compared with (`detectors/`).** Five rules read one foot, and six forms of the 2.2 °C rule read both. Filters without training, detectors that learn from lesion-free feet alone, and the model with one part taken away show what each part adds.
-5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 32 % of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the mark lies on the lesion or within 2 cm of its center.
+5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 32% of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the mark lies on the lesion or within 2 cm of its center.
 
 ## Where each result comes from
 
-`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet that Figures 1, 2, 4, 5, 7 and 8 show, the counts of people and the settings come from the run, the data sets and the code.
+`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet they show, the counts of people and the settings come from the run, the data sets and the code.
 
 | In the paper | Drawn by | Records |
 |---|---|---|
-| Figure 1, the framework | `figures/framework.py` | `located` |
-| Figure 2, the planted lesions | `figures/lesions.py` | |
-| Figure 3, one foot by rise, alarm rate, place and width | `figures/one_foot.py` | `located` |
-| Figure 4, one lesion as each detector reads it | `figures/example.py` | `located` |
-| Figure 5, what the model reads and where it holds a lesion | `figures/internals.py` | `references`, `internals` |
-| Figure 6, the other foot and the six conditions | `figures/other_foot.py` | `located`, `mirrored_warmth`, `conditions` |
-| Figure 7, a foot that is warm as a whole | `figures/whole_foot.py` | `alarm`, `conditions` |
+| Figure 1, the question | `figures/question.py` | `located` |
+| Figure 2, the framework | `figures/framework.py` | |
+| Figure 3, the planted lesions | `figures/lesions.py` | |
+| Figure 4, one foot by rise, alarm rate and region | `figures/one_foot.py` | `located` |
+| Figure 5, six lesions as the rule and the model read them | `figures/example.py` | `located` |
+| Figure 6, inside the model | `figures/internals.py` | `located`, `internals` |
+| Figure 7, the six conditions and a foot that is warm as a whole | `figures/whole_foot.py` | `conditions` |
 | Figure 8, cold arterial territories | `figures/territories.py` | `territories` |
+| Figures S1 to S4, the supplement | `figures/supplement.py` | `located`, `internals` |
 | Table 1, the data | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
 | Table 3, the procedure | `figures/tables.py` | `alarm` |
 | Table 4, a second simulation and three other cameras | `figures/tables.py` | `alarm`, `conditions`, `cameras`, `standup` |
 | Table 5, the other detectors | `figures/tables.py` | `alarm`, `rivals` |
-| The alarm rate of the 2.2 °C rule | | `alarm_rate` |
+| In the text alone | | `alarm_rate`, `references`, `mirrored_warmth` |
 
 | Term in the paper | In the code |
 |---|---|
@@ -71,7 +77,7 @@ The model is trained and tested on INAOE. The other three come from other camera
 
 ## Running it
 
-The run behind the paper is the folder `runs/final/`, which is not in this repository: the cameras' outlines, the cells, the planted lesions, the weights and every detector's scores. With it and the thermograms in place, these commands write the records, the figures and the tables again, and the tests compare the code with them. Figure 1 also needs `pdflatex` and `pdftoppm`.
+The run behind the paper is the folder `runs/final/`, which is not in this repository: the cameras' outlines, the cells, the planted lesions, the weights and every detector's scores. With it and the thermograms in place, these commands write the records, the figures and the tables again, and the tests compare the code with them.
 
 ```bash
 uv sync
@@ -80,8 +86,8 @@ for M in alarm_rate criteria references located conditions cameras \
          standup rivals mirrored_warmth internals territories; do
   uv run python -m comparison.$M
 done
-for M in framework lesions one_foot example internals \
-         other_foot whole_foot territories tables; do
+for M in question framework lesions one_foot example internals \
+         whole_foot territories supplement tables; do
   uv run python -m figures.$M
 done
 uv run pytest

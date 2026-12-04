@@ -5,7 +5,6 @@ INAOE: the model with one foot against the best one-foot rule, and the model wit
                  the model, and both leads over all lesions, by region of the sole and by the lesion's width at the skin
   by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
                  keeps 2.2 degC and so alarms on more people
-  matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at ALARM_RATE
   unread         the share of the lesions without a cell that the model reads with one foot, by region, and how many of them it locates
   missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
@@ -59,25 +58,6 @@ def by_alarm_rate(free, lesions):
             for rate in [*LOW_RATES, C.ALARM_RATE]}
 
 
-def matching_rate(free, lesions, drawn, model, rules):
-    """The smallest alarm rate, in steps of one lesion-free person, at which the model locates as many lesions as the best
-    of `rules` does at ALARM_RATE, each lesion counted as often as its person was drawn."""
-    weights = drawn * lesions.weight.to_numpy()
-    most = lambda detectors, rate: max((found * weights).sum() for found in C.located_by(free, lesions, detectors, rate).values())
-    best = most(rules, C.ALARM_RATE)
-    return next(k / len(free) for k in range(1, len(free) + 1) if most([model], k / len(free)) >= best)
-
-
-def matched_rate(free, lesions):
-    """matching_rate of each reading with its interval over people."""
-    out = {}
-    for reading, rules in C.RULES.items():
-        rates = [matching_rate(units, lesions, drawn, reading, rules) for units, drawn in C.resamples(free, lesions)]
-        out[reading] = dict(rate=matching_rate(free, lesions, np.ones(len(lesions)), reading, rules),
-                            low=np.percentile(rates, 2.5), high=np.percentile(rates, 97.5))
-    return out
-
-
 def unread(free, lesions, directory):
     none_read = np.zeros(len(lesions), bool)
     for foot, of_foot in lesions.groupby('foot'):
@@ -106,8 +86,7 @@ def missed_by_the_rule(free, lesions):
 def located_readouts(directory):
     table = C.tables(directory)
     free, lesions = C.free_units(table), C.lesion_reads(table, RISE)
-    return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
-                        unread=unread(free, lesions, directory), missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
+    return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), unread=unread(free, lesions, directory), missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
 
 
 if __name__ == '__main__':

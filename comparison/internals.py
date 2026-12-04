@@ -4,14 +4,15 @@ people with diabetes and the lesions of the six conditions at RISE.
   input            the share of the output that each temperature input carries, by integrated gradients from the same inputs
                    without contrast: at the largest output inside a lesion of each condition, and at the largest output of a
                    lesion-free foot, where its false alarm would sit
-  response         the gradient of the output with respect to the foot's own temperature, by distance from the cell that is
-                   read: positive inside a spot and negative in the ring of skin around it
+  response         how much the output at a cell changes with the temperature of the foot's skin, by its distance from the cell and as a
+                   map around it
   located_without  the share of pre-ulcerative lesions located once one part of the model is taken away, the thresholds set again: a skip
                    connection at its mean over lesion-free feet, the lesion-free reference at its mean over the foot, or the
                    person's other foot at the mean of lesion-free feet
   separation       how well the features of one level of the U-Net, with the cell's position, tell the largest output at a
                    condition's lesions from the largest outputs of lesion-free feet (AUC of a ridge probe held out by person),
                    and how well the output itself does, for one seed net, since the features of two nets do not correspond
+  channels         how well a single channel of each level tells the two apart at pre-ulcerative lesions: quantiles over the channels
 
 The input and the separation read lesions drawn by their weights, without those that have no cell in the reading region.
 
@@ -43,7 +44,8 @@ TEMPERATURES = {'own foot': D, 'other foot': R, 'lesion-free mean': P_MEAN, 'les
 LESION_FREE = 'lesion-free'
 PATH_STEPS = 32                                    # of the integrated gradients
 CELLS_PER_FOOT = 30                                # of the response
-RINGS_CM = np.arange(0, 6.5, 0.5)
+RINGS_CM = np.arange(0, 10.5, 0.5)
+MAP_CM = np.linspace(-6, 6, 49)                    # the edges of the squares of the response's map, along the foot and across it
 
 SKIPS = ['full resolution', 'half', 'quarter']     # the resolutions a skip connection joins
 LEVELS = [*(f'encoder, {s}' for s in [*SKIPS, 'eighth']), *(f'decoder, {s}' for s in SKIPS[::-1])]      # net.down, then net.up
@@ -55,6 +57,7 @@ LESIONS_PER_FOOT = 4                               # of each condition, whose fe
 FREE_PEAKS, PEAKS_APART_CM = 5, 2.0                # cells read on a lesion-free foot
 PERSON_GROUPS = 5                                  # the probe's held-out groups of one fold's people
 PENALTIES = [1e-4, 1e-3, 1e-2, 1e-1, 1.0]          # per training cell
+CHANNEL_QUANTILES = [0.05, 0.25, 0.5, 0.75, 0.95, 1]
 SD_FLOOR = 0.1                                     # a feature's SD is at least this share of the features' median SD
 
 
@@ -132,10 +135,18 @@ def input_reads(directory, reading, fold):
 
 # response
 
+def skin_gradient(output, planes):
+    """The gradient of one output to the foot's temperatures: D holds their differences from the foot's mean, which a warmer cell raises."""
+    gradient, = torch.autograd.grad(output, planes, retain_graph=True)
+    gradient, valid = gradient[:, D] * planes[:, D_VALID], planes[:, D_VALID]
+    return (gradient - foot_mean(gradient, valid) * valid)[0].numpy(force=True)
+
+
 def response_readout(directory, reading):
-    """The gradient per cell and degC, the mean over sampled cells of the scored region of every lesion-free foot."""
+    """The change of the output at a cell, to first order, when all of the foot's skin at a distance from it is 1 degC warmer, and when 1 cm2 of it
+    is at a place around it (toe side first, medial side first): the means over sampled cells of the scored region of every lesion-free foot."""
     nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
-    rng, by_distance = np.random.default_rng(SEED), []
+    rng, by_distance, change, area = np.random.default_rng(SEED), [], *np.zeros((2, len(MAP_CM) - 1, len(MAP_CM) - 1))
     for foot, reads in main_reads(stored_reads(directory)).items():
         cells, fold = stored_cells(directory, foot, reads=reads[:1]), person_folds()[foot]
         planes, (region,) = read_planes(cells, populations[fold], reading)
@@ -143,11 +154,15 @@ def response_readout(directory, reading):
         output = scaled_output(nets[fold], planes)[0]
         valid, cm, grid = cells['mask'][0], cells['cm'][0], np.indices(cells['mask'][0].shape)
         for cell in rng.choice(np.argwhere(region), CELLS_PER_FOOT, replace=False):
-            gradient = torch.autograd.grad(output[tuple(cell)], planes, retain_graph=True)[0][0, D].numpy()
-            distance = np.hypot((grid[0] - cell[0]) * cm[0], (grid[1] - cell[1]) * cm[1])
+            gradient = skin_gradient(output[tuple(cell)], planes)
+            along, across = (grid[0] - cell[0]) * cm[0], (grid[1] - cell[1]) * cm[1]
+            distance, at = np.hypot(along, across), (along[valid], across[valid])
+            change += np.histogram2d(*at, bins=MAP_CM, weights=gradient[valid])[0]
+            area += np.histogram2d(*at, bins=MAP_CM)[0] * cm[0] * cm[1]
             rings = [valid & (low <= distance) & (distance < high) for low, high in zip(RINGS_CM, RINGS_CM[1:])]
-            by_distance.append([gradient[ring].mean() if ring.any() else np.nan for ring in rings])
-    return dict(gradient_by_distance_cm={f'{low:g}-{high:g}': g for low, high, g in zip(RINGS_CM, RINGS_CM[1:], np.nanmean(by_distance, 0))})
+            by_distance.append([gradient[ring].sum() for ring in rings])
+    of_rings = {f'{low:g}-{high:g}': value for low, high, value in zip(RINGS_CM, RINGS_CM[1:], np.mean(by_distance, 0))}
+    return dict(change_by_distance_cm=of_rings, change_per_cm2=[' '.join(f'{value:.4f}' for value in row) for row in change / np.maximum(area, 1e-9)])
 
 
 # located without a part
@@ -289,15 +304,27 @@ def probe(features, lesion, group):
 
 
 def separation_readout(directory, reading):
-    """{condition: the AUC of the output and of each level's probe}, the mean over the folds' nets weighted by their cells."""
+    """{condition: the AUC of the output, of a probe of the cell's place alone and of each level's probe, which reads the place and the features},
+    the mean over the folds' nets weighted by their cells."""
     cells, out = peak_cells(directory, reading), {}
     for condition in CONDITIONS:
         folds = [part for _, part in cells[cells.label.isin([condition, LESION_FREE])].groupby('fold')]
         lesion = lambda part: (part.label == condition).to_numpy()
         mean_auc = lambda score: np.average([auc(score(part), lesion(part)) for part in folds], weights=[len(part) for part in folds])
+        of_place = lambda part: probe(np.stack(part.position), lesion(part), part.group.to_numpy())
         of_level = lambda part, level: probe(np.c_[np.stack(part.position), np.stack(part[level])], lesion(part), part.group.to_numpy())
-        out[condition] = dict(output=mean_auc(lambda part: part.output.to_numpy())) | {level: mean_auc(partial(of_level, level=level)) for level in LEVELS}
+        out[condition] = dict(output=mean_auc(lambda part: part.output.to_numpy()), place=mean_auc(of_place)) | {level: mean_auc(partial(of_level, level=level)) for level in LEVELS}
     return out
+
+
+def channel_readout(directory, reading, condition='pre_ulcer'):
+    """{level: {quantile: the AUC, at least 0.5, of one channel's value alone}} over the channels of the folds' nets."""
+    cells, aucs = peak_cells(directory, reading), {level: [] for level in LEVELS}
+    for _, part in cells[cells.label.isin([condition, LESION_FREE])].groupby('fold'):
+        lesion = (part.label == condition).to_numpy()
+        for level in LEVELS:
+            aucs[level] += [max(value, 1 - value) for value in (auc(channel, lesion) for channel in np.stack(part[level]).T)]
+    return {level: {f'{q:g}': np.quantile(values, q) for q in CHANNEL_QUANTILES} for level, values in aucs.items()}
 
 
 def level_maps(directory, reading, foot, planes, condition='pre_ulcer'):
@@ -325,12 +352,12 @@ def computed(directory, task):
 
 def internal_readouts(directory, workers=6):
     tasks = [(input_reads, reading, fold) for reading in READINGS for fold in range(N_FOLDS)]
-    tasks += [(readout, reading) for reading in READINGS for readout in (response_readout, separation_readout)]
+    tasks += [(readout, reading) for reading in READINGS for readout in (response_readout, separation_readout, channel_readout)]
     tasks += [(located_without, reading, part) for reading in READINGS for part in PARTS[reading]]
     with get_context('spawn').Pool(workers, initializer=torch.set_num_threads, initargs=(1,)) as pool:      # autograd does not run in a fork
         done = dict(zip(tasks, pool.imap(partial(computed, directory), tasks)))
     shares = lambda reading: pd.concat([done[input_reads, reading, fold] for fold in range(N_FOLDS)]).groupby('label', sort=False).mean().to_dict('index')
-    return C.plain({reading: dict(input=shares(reading), response=done[response_readout, reading], separation=done[separation_readout, reading],
+    return C.plain({reading: dict(input=shares(reading), response=done[response_readout, reading], separation=done[separation_readout, reading], channels=done[channel_readout, reading],
                                   located_without={part: done[located_without, reading, part] for part in PARTS[reading]}) for reading in READINGS})
 
 

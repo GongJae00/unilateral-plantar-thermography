@@ -128,7 +128,7 @@ def resamples(free, lesions):
 
 
 def comparison(free, lesions, groups, method, against, rate=ALARM_RATE, radius_cm=LOCATED_CM, thresholds=None):
-    """Located share of `method` minus that of the best of `against` on each lesion group, with its interval. The thresholds are set on every
+    """Located share of `method` and of the best of `against` on each lesion group and their difference, with the interval of each. The thresholds are set on every
     resample at the alarm rate, or are the given ones on all of them. free: one row per lesion-free unit with its person; a group is a
     membership per lesion."""
     fixed = thresholds and {detector: located(lesions, thresholds[detector], radius_cm) for detector in (method, *against)}
@@ -143,11 +143,12 @@ def comparison(free, lesions, groups, method, against, rate=ALARM_RATE, radius_c
             out[group] = (sensitivity[method], sensitivity[best], best)
         return out
 
-    gaps = {group: [] for group in groups}
+    shares = {group: [] for group in groups}
     for units, drawn in resamples(free, lesions):
         for group, (m, b, _) in group_leads(units, drawn).items():
-            gaps[group].append(m - b)
-    return {group: dict(method=m, best=b, rule=rule, gap=m - b, low=np.percentile(gaps[group], 2.5), high=np.percentile(gaps[group], 97.5))
+            shares[group].append((m, b, m - b))
+    ends = {group: np.percentile(drawn, [2.5, 97.5], 0).T.tolist() for group, drawn in shares.items()}
+    return {group: dict(method=m, method_ends=ends[group][0], best=b, best_ends=ends[group][1], rule=rule, gap=m - b, low=ends[group][2][0], high=ends[group][2][1])
             for group, (m, b, rule) in group_leads(free, np.ones(len(lesions))).items()}
 
 

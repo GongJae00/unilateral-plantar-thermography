@@ -1,6 +1,6 @@
-"""Figure 8: the arterial territories of the sole, and where the one-foot reading alarms on lesion-free feet when a part of both
-feet is 2 degC colder, from results/territories.json. The territories are INAOE's cut of the sole and the blue is the
-cooling averaged over the feet, so the figure needs the reported run's cells.
+"""Figure 8: the arterial territories of the sole, a lesion-free foot as it is and with the posterior tibial artery's territories cooled, and where
+the model alarms with one foot on all lesion-free feet in either state, from results/territories.json. The territories are INAOE's cut of the
+sole, so the figure needs the reported run's cells.
 
     uv run python -m figures.territories [--out <dir>]
 """
@@ -8,25 +8,27 @@ import argparse
 import json
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle
+from scipy import ndimage
 
-from comparison.territories import RESULTS, cold_part, lesion_free_feet
-from data.inaoe import ANGIOSOMES, REPORTED
-from figures.feet import cell_xy, label, mean_sole, under
-from figures.style import MM, MODEL, OTHER, TEXT_MM, ZERO, axes_at, group_heading, save
+from alarm.score import WEIGHTS, fold_nets
+from comparison.territories import CASES, RESULTS, cooling, largest_outputs, lesion_free_feet
+from data.inaoe import ANGIOSOMES, MM_PER_CSV_PIXEL, REPORTED, load_foot
+from figures.example import ALARMED
+from figures.feet import PAD, UPSAMPLE, cell_xy, close_to_foot, draw_outline, filled, label, mean_sole, outline_on_cells, padded
+from figures.style import INK, MODEL, TEXT_MM, axes_at, below, canvas, color_bar, named, save
 from layer.atlas import GRID
+from layer.cells import INAOE_FIT_PIXEL_MM, cell_points, inaoe_pairs, trimmed_outline
 
-READING = 'one_foot'
-CASES = {'uncooled': '(b) Uncooled', 'plantar arteries': '(c) Plantar arteries', 'PT': '(d) Posterior tibial artery', 'lateral heel': '(e) Lateral heel'}
-HEIGHT_MM, TOP_MM, SOLE_MM = 82, 12, 53
-LEFT_MM = {'territories': 2, 'uncooled': 34, 'plantar arteries': 76, 'PT': 108, 'lateral heel': 149}    # room for the labels right of (b) and (d)
-COLD = LinearSegmentedColormap.from_list('cold', ['white', '#9db7d5'])    # light enough for the marks
-OTHER_PEAK = dict(marker='o', ls='none', ms=3.0, mfc='white', mec=MODEL, mew=0.5)
-ADDED_PEAK = dict(marker='o', ls='none', ms=3.2, mfc=MODEL, mec='white', mew=0.3)
-LABELS = {'MPA,\nLPA': (31, 8.0), 'LPA': (42, 30), 'MPA': (51, 8.8), 'MCA': (99, 12), 'LCA': (99, 29.5)}    # the cell each name is centered on
+READING, SHOWN = 'one_foot', ('DM057_F', 'L')
+HEIGHT_MM, TOP_MM, SOLE_MM = 59, 7, 43
+LEFT_MM = dict(territories=19, feet=63, uncooled=124, posterior_tibial=151)
+POSTERIOR_TIBIAL, PERONEAL = ['#c3c8cd', '#a3aab2', '#d9dcdf', '#e9ebed'], '#e7a46c'      # shades of one artery's branches and the other artery
+OTHER_PEAK = dict(marker='o', ls='none', ms=3.2, mfc='white', mec=INK, mew=0.7)
+ADDED_PEAK = dict(marker='o', ls='none', ms=2.9, mfc=MODEL, mec='white', mew=0.4)
+LABELS = {'both plantar': (31, 12, 'left'), 'medial\nplantar': (58, 9, 'left'), 'medial\ncalcaneal': (103, 14, 'left'), 'lateral\nplantar': (50, 36, 'right'),
+          'lateral\ncalcaneal': (103, 33, 'right')}    # the cell that each territory's line ends on, and the side of its name
 
 
 def borders(feet, cm):
@@ -38,69 +40,74 @@ def borders(feet, cm):
                 calcaneal=end(share['MCA'][100]) * cm[1], both=end(share['LPA'][:, 8]) * cm[0])
 
 
-def sole(fig, case, cm):
+def sole(fig, left, cm):
     """An axis in cm, toes up and the medial edge at the left, with the mean sole outline; returns the outline's patch."""
     length, width = GRID[0] * cm[0], GRID[1] * cm[1]
-    ax = axes_at(fig, LEFT_MM[case], TOP_MM, SOLE_MM * width / length, SOLE_MM)
-    patch = mean_sole(ax, cm, fc='none', ec=ZERO, lw=0.6, zorder=3, clip_on=False)
+    ax = axes_at(fig, left, TOP_MM, SOLE_MM * width / length, SOLE_MM, frame=False)
+    patch = mean_sole(ax, cm, fc='none', ec=INK, lw=1.1, zorder=3, clip_on=False)
     ax.set(xlim=(0, width), ylim=(length, 0))
-    ax.axis('off')
     return ax, patch
 
 
 def territories_panel(ax, patch, border, cm):
+    """The branches of the posterior tibial artery in shades of one color, the peroneal artery's in another."""
     length, width = GRID[0] * cm[0], GRID[1] * cm[1]
-    ax.add_patch(Rectangle((border['calcaneal'], border['heel']), width, length, fc=OTHER)).set_clip_path(patch)
-    for x, y in (([0, width], [border['heel']] * 2), ([border['plantar']] * 2, [0, border['heel']]),
-                 ([border['calcaneal']] * 2, [border['heel'], length]), ([0, border['plantar']], [border['both']] * 2)):
-        ax.plot(x, y, color=MODEL, lw=0.5)[0].set_clip_path(patch)
-    for name, cell in LABELS.items():
-        ax.text(*cell_xy(cell, cm), name, ha='center', va='center', fontsize=7, linespacing=1.1)
-    under(ax, 'peroneal artery in gray')
+    both, medial, lateral, calcaneal = POSTERIOR_TIBIAL
+    for (left, right, top, bottom), color in (((0, border['plantar'], 0, border['both']), both), ((0, border['plantar'], border['both'], border['heel']), medial),
+                                              ((border['plantar'], width, 0, border['heel']), lateral), ((0, border['calcaneal'], border['heel'], length), calcaneal),
+                                              ((border['calcaneal'], width, border['heel'], length), PERONEAL)):
+        ax.add_patch(Rectangle((left, top), right - left, bottom - top, fc=color, ec='white', lw=1.2)).set_clip_path(patch)
+    for name, (row, col, side) in LABELS.items():
+        label(ax, name, cell_xy((row, col), cm), (width + 0.5 if side == 'right' else -0.5, (row + 0.5) * cm[0]))
 
 
-def alarm_panel(ax, patch, case, record, feet, border, cm):
-    """The cooling averaged over the feet, the lateral heel's border and the alarms' marks."""
+def feet_panels(fig, feet, left):
+    """One person's foot on the sole map as it is and cooled, with the model's mark on the cooled one, and the lateral heel on both."""
+    sides = inaoe_pairs()[0]['side']
+    number, foot = next((number, foot) for number, foot in feet.items() if (foot['person'], sides[number]) == SHOWN)
+    image, _ = load_foot(*SHOWN)
+    outline = trimmed_outline(image, image > 0, MM_PER_CSV_PIXEL)
+    inside = outline_on_cells(outline, cell_points(outline, INAOE_FIT_PIXEL_MM))
+    temp, mask, cm = foot['temp'], foot['mask'], foot['cm']
+    extent, level, width = (0, GRID[1] * cm[1], GRID[0] * cm[0], 0), temp[mask].mean(), 21
+    changes = {of: cooling(feet[of], CASES['posterior_tibial']) for of in (number, foot['other'])}
+    mark = np.unravel_index(largest_outputs({number: foot}, changes, READING, fold_nets(WEIGHTS / READING, 'cpu')).cell[0], GRID)
+    heel = [np.flatnonzero(foot['territories']['LCA'].any(axis))[0] for axis in (1, 0)]      # its first row and column
+    u, v = np.indices(inside.shape) / UPSAMPLE - PAD
+    for k, (change, name) in enumerate(((0, 'as it is'), (changes[number], 'cooled'))):
+        ax = axes_at(fig, left + k * (width + 2), TOP_MM - 0.5, width, SOLE_MM + 1, frame=False)
+        fine = ndimage.zoom(np.pad(filled(temp + change - level, mask), PAD, mode='edge'), UPSAMPLE, order=1, mode='nearest', grid_mode=True)
+        shown = ax.imshow(np.where(inside, fine, np.nan), extent=padded(extent), cmap='inferno', vmin=-4, vmax=3)
+        ax.contour(inside & (u >= heel[0]) & (v >= heel[1]), levels=[0.5], colors='white', linewidths=1.5, extent=padded(extent), origin='upper')
+        draw_outline(ax, inside, padded(extent))
+        close_to_foot(ax, inside, extent, margin_cm=0.15)
+        ax.set_aspect('equal')
+        below(fig, left + k * (width + 2) + width / 2, TOP_MM + SOLE_MM, name)
+    ax.plot(*cell_xy(mark, cm), **ALARMED)
+    color_bar(fig, shown, left + 2 * width + 2.5, TOP_MM + 13, SOLE_MM - 20, [-4, -2, 0, 2], '°C')
+
+
+def alarm_panel(fig, left, cm, record, case, border, name):
+    """The marks of the alarms, those added by the cooling filled, and the lateral heel."""
+    ax, patch = sole(fig, left, cm)
     length, width = GRID[0] * cm[0], GRID[1] * cm[1]
-    covered = np.sum([foot['mask'] for foot in feet.values()], 0)
-    cooling = np.zeros(GRID) if case == 'uncooled' else -np.sum([cold_part(case, foot) for foot in feet.values()], 0) / np.maximum(covered, 1)
-    shown = ax.imshow(cooling, extent=(0, width, length, 0), cmap=COLD, vmin=0, vmax=2, interpolation='bilinear', aspect='auto')
-    shown.set_clip_path(patch)
-    ax.plot([border['calcaneal']] * 2 + [width], [length] + [border['heel']] * 2, color=MODEL, lw=0.5)[0].set_clip_path(patch)
-    alarms = record[case]
-    for peaks, style in ((alarms['other_peaks'], OTHER_PEAK), (alarms['added_peaks'], ADDED_PEAK)):
+    ax.add_patch(Rectangle((border['calcaneal'], border['heel']), width, length, fc='none', ec=PERONEAL, lw=2.2)).set_clip_path(patch)
+    for peaks, style in ((record[case]['other_peaks'], OTHER_PEAK), (record[case]['added_peaks'], ADDED_PEAK)):
         ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), zorder=4, clip_on=False, **style)
-    under(ax, f'alarm rate {100 * alarms["people"]:.0f}%')
-    return shown
-
-
-def lateral_alarm(peaks, rows):
-    """The (row, col) cell of the alarm nearest to the lateral edge among those that peak in these rows."""
-    return max(((row, col) for row, col in zip(*np.unravel_index(np.array(peaks, int), GRID)) if row in rows), key=lambda cell: cell[1])
+    below(fig, left + SOLE_MM * width / length / 2, TOP_MM + SOLE_MM, f'{name}\n{100 * record[case]["people"]:.0f}% of people')
 
 
 def territories(out):
     feet = lesion_free_feet(REPORTED / 'test')
     cm = np.median([foot['cm'] for foot in feet.values()], 0)
-    border = borders(feet, cm)
-    record = json.loads(RESULTS.read_text())[READING]
-    fig = plt.figure(figsize=(TEXT_MM * MM, HEIGHT_MM * MM), layout='none')
-    panels = {}
-    for case, title in {'territories': '(a) Territories', **CASES}.items():
-        panels[case], patch = sole(fig, case, cm)
-        panels[case].set_title(title, loc='left', fontweight='bold')
-        if case == 'territories':
-            territories_panel(panels[case], patch, border, cm)
-        else:
-            shown = alarm_panel(panels[case], patch, case, record, feet, border, cm)
-    group_heading(fig, panels['plantar arteries'], panels['lateral heel'], 'Cooled part of both feet', above_mm=6.0)
-    left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
-    bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(3))
-    bar.set_label('Cooling (°C)')
-    for case, text, cell in [('uncooled', 'alarm', lateral_alarm(record['uncooled']['other_peaks'], range(40, 70))), ('uncooled', 'lateral heel', (92, 36)),
-                             ('PT', 'alarm,\nuncooled too', lateral_alarm(record['PT']['other_peaks'], range(25, 65))),
-                             ('PT', 'alarm only\nwhen cooled', lateral_alarm(record['PT']['added_peaks'], range(85, 110)))]:
-        label(panels[case], text, cell_xy(cell, cm), (GRID[1] * cm[1] + 0.3, (cell[0] + 0.5) * cm[0]))
+    border, record = borders(feet, cm), json.loads(RESULTS.read_text())[READING]
+    fig = canvas(TEXT_MM, HEIGHT_MM)
+    territories_panel(*sole(fig, LEFT_MM['territories'], cm), border, cm)
+    feet_panels(fig, feet, LEFT_MM['feet'])
+    for case, name in (('uncooled', 'as they are'), ('posterior_tibial', 'cooled')):
+        alarm_panel(fig, LEFT_MM[case], cm, record, case, border, name)
+    for left, letter, name in ((0.5, 'a', 'Arterial territories'), (LEFT_MM['feet'] - 2, 'b', 'One foot'), (LEFT_MM['uncooled'] - 3, 'c', 'Alarms on lesion-free feet')):
+        named(fig, left, 3.5, letter, name)
     save(fig, out, 'fig8_territories')
 
 

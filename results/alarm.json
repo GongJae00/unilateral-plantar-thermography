@@ -1,78 +1,127 @@
 {
  "people": 122,
  "feet": 244,
- "lesions_per_rise": 4392,
- "captures": {
-  "INAOE": {
-   "used": 122,
-   "left_out": 0
+ "lesions": {
+  "charcot": {
+   "1": 1701,
+   "1.5": 1675,
+   "2": 1638,
+   "3": 1441,
+   "4": 1097
   },
-  "IAC": {
-   "used": 72,
-   "left_out": 4
+  "deep_injury": {
+   "1": 1331,
+   "1.5": 1063,
+   "2": 783,
+   "3": 366,
+   "4": 142
   },
-  "CINVESTAV": {
-   "used": 79,
-   "left_out": 9
+  "infection": {
+   "1": 2092,
+   "1.5": 2037,
+   "2": 1957,
+   "3": 1703,
+   "4": 1412
+  },
+  "osteomyelitis": {
+   "1": 1491,
+   "1.5": 1399,
+   "2": 1297,
+   "3": 1048,
+   "4": 789
+  },
+  "pre_ulcer": {
+   "1": 3606,
+   "1.5": 3174,
+   "2": 2729,
+   "3": 1827,
+   "4": 1101
+  },
+  "ulcer": {
+   "1": 2099,
+   "1.5": 1995,
+   "2": 1792,
+   "3": 1358,
+   "4": 905
   }
  },
- "cinvestav_sessions": 29,
- "toe_alarm_rate": {
-  "two_foot": 0.2,
-  "one_foot": 0.12
+ "captures": {
+  "CINVESTAV": 103,
+  "IAC": 76,
+  "INAOE": 122
  },
+ "cinvestav_sessions": 36,
  "thresholds": {
-  "two_foot": {
-   "two_foot_toe": 5.859724044799805,
-   "two_foot_body": 4.766333103179932
-  },
   "one_foot": {
-   "one_foot_toe": 6.17111349105835,
-   "one_foot_body": 4.538776874542236
+   "one_foot_whole_c": 3.6763510982504894,
+   "one_foot": 5.034546375274658
+  },
+  "two_foot": {
+   "two_foot_whole_c": 2.2,
+   "two_foot": 5.47490119934082
   },
   "one_range": {
-   "one_range": 2.5652695
+   "one_range": 2.5575638
   },
   "one_atlas": {
-   "one_atlas": 2.7168849
+   "one_atlas": 2.723592
   },
   "one_hottest": {
-   "one_hottest": 34.0688
+   "one_hottest": 34.07191
   },
   "one_itr": {
-   "one_itr": 3.761842727661133
+   "one_itr": 3.7339153
+  },
+  "one_level": {
+   "one_level": 32.167175
   },
   "literal": {
    "six_site": 2.2
   },
   "matched": {
-   "six_site": 1.8924598693847656
+   "six_site": 1.8822117
   },
   "offset": {
-   "six_offset": 1.409460425376892
+   "six_offset": 1.3781017
   },
   "tolerant": {
-   "tolerant": 1.7491512
+   "tolerant": 1.7382545
   },
   "anatomic": {
-   "anatomic": 2.0460567474365234
+   "anatomic": 2.0499802
   },
   "anatomic_literal": {
    "anatomic": 2.2
   }
  },
  "lesion_free_alarm": {
-  "two_foot": 0.319672131147541,
   "one_foot": 0.319672131147541,
+  "two_foot": 0.319672131147541,
   "one_range": 0.319672131147541,
   "one_atlas": 0.319672131147541,
   "one_hottest": 0.319672131147541,
   "one_itr": 0.319672131147541,
-  "literal": 0.2786885245901639,
+  "one_level": 0.319672131147541,
+  "literal": 0.27049180327868855,
   "matched": 0.319672131147541,
   "offset": 0.319672131147541,
   "tolerant": 0.319672131147541,
   "anatomic": 0.319672131147541,
-  "anatomic_literal": 0.2786885245901639
+  "anatomic_literal": 0.29508196721311475
+ },
+ "lesion_free_foot_alarm": {
+  "one_foot": 0.21311475409836064,
+  "two_foot": 0.1885245901639344,
+  "one_range": 0.23770491803278687,
+  "one_atlas": 0.20081967213114754,
+  "one_hottest": 0.26639344262295084,
+  "one_itr": 0.20081967213114754,
+  "one_level": 0.2786885245901639,
+  "literal": 0.13524590163934427,
+  "matched": 0.16393442622950818,
+  "offset": 0.19672131147540983,
+  "tolerant": 0.21721311475409835,
+  "anatomic": 0.16393442622950818,
+  "anatomic_literal": 0.15163934426229508
  }
 }

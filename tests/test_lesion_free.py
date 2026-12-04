@@ -2,9 +2,9 @@
 read of the first fold, from the reported nets or from a fit of the feature detectors on the other folds, and the weights
 after the first training steps on the CPU.
 
-The feature detectors compute in float32, whose sums change in the last digits with the number of threads: the scores were
-written on four threads and are read here on one, so they are compared within a relative 1e-4 (up to 8e-6 was measured).
-The first fold holds at any thread count. In the fourth, the greedy coreset meets a near-tie that another thread count
+The detectors compute in float32, whose sums change in the last digits with the number of threads: the scores were written
+on four threads and are read here on one, so they are compared within a relative 1e-4 (up to 8e-6 was measured). The first
+fold holds at any thread count. In the fourth, the greedy coreset of PatchCore meets a near-tie that another thread count
 flips, which is why the module scores on four threads. A fit of a feature detector takes about five minutes."""
 import hashlib
 
@@ -29,7 +29,7 @@ pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')    # statistic
 def test_first_fold_scores_equal_the_reported_scores(name, reported, assert_reported_scores):
     reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / 'test')).items() if person_folds()[foot] == 0}
     scores = F.fold_scores(name, 0, reported / 'weights' / name, reported / 'test', reads)
-    assert_reported_scores(scores, f'test/scores/{name}_scores.csv', rtol=1e-4 if F.DETECTORS[name]['kind'] in F.FIT else 0)
+    assert_reported_scores(scores, f'test/scores/{name}_scores.csv', rtol=1e-4)
 
 
 @pytest.mark.parametrize('name', AFTER_STEPS)
