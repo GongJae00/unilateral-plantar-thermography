@@ -1,4 +1,4 @@
-"""Figure 7: a foot that is warm as a whole, read alone. A lesion-free foot and a Charcot foot of another person with the same mean temperature
+"""Figure 7: a foot that is warm as a whole, read alone. A lesion-free foot and another person's Charcot foot with the same mean temperature
 (typical_pair); how warm each lesion-free foot is against what its own pattern leads one to expect, and where the same feet lie with a Charcot lesion at
 the site where the condition occurs most, with the thresholds of this reading alone and inside the method; and the share of feet that each reading of the whole foot alarms on by itself, by condition and peak rise. From
 results/conditions.json, results/alarm.json and the reported run's lesions.
@@ -15,12 +15,13 @@ import numpy as np
 from comparison import conditions, criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.example import BUILD, planted_thermogram
-from figures.feet import PIXEL_CM, image_map, round_sided, under
+from figures.feet import PIXEL_CM, image_map, under
 from figures.style import MM, MODEL, NAMES, OTHER, OTHER_READING, RULE, TEXT_MM, axes_at, percent, save
 from layer.cells import trimmed_outline
 from lesions.build import stored_cells
 
-SHOWN_C, AS_EXPECTED_C = 3.0, 0.5      # the Charcot feet's peak rise, and how near to its own pattern the lesion-free foot drawn lies
+SHOWN_C = 3.0      # the Charcot feet's peak rise
+PAIR = (('DM055_F', 'L'), ('DM098_M', 'L'))      # of the pairs of typical_pair, one whose outlines show every toe
 HEIGHT_MM, TOP_MM, PANEL_MM = 57, 10.5, 37
 FOOT_MM, LEVELS_MM, SHARES_MM, SHARE_MM, GAP_MM = 20, (61, 28), 115, 17.8, 2      # the panels' left edges and widths
 
@@ -30,12 +31,11 @@ def foot_means(reads):
 
 
 def typical_pair(free, charcot):
-    """The Charcot foot whose rise above its own pattern is nearest to the median, and the lesion-free foot of another person, as warm as its
-    pattern leads one to expect, with the nearest mean; both of them round_sided."""
-    nearest = lambda reads, apart: next(read for read in map(reads.loc.__getitem__, apart.abs().sort_values(kind='stable').index) if round_sided(read.unit, read.side))
-    warm = nearest(charcot, charcot.one_foot_whole_c - charcot.one_foot_whole_c.median())
-    others = free[(free.unit != warm.unit) & (free.one_foot_whole_c.abs() < AS_EXPECTED_C)]
-    return nearest(others, others['mean'] - warm['mean']), warm
+    """PAIR, two people's feet whose means lie within 0.05 °C: a lesion-free foot within 0.5 °C of what its pattern leads one to expect, and a
+    Charcot foot whose rise above its own pattern lies within 0.2 °C of the median."""
+    lesion_free, warm = (reads[(reads.unit == unit) & (reads.side == side)].iloc[0] for reads, (unit, side) in zip((free, charcot), PAIR))
+    assert abs(lesion_free['mean'] - warm['mean']) < 0.05 and abs(lesion_free.one_foot_whole_c) < 0.5 and abs(warm.one_foot_whole_c - charcot.one_foot_whole_c.median()) < 0.2
+    return lesion_free, warm
 
 
 def named(fig, name, left):

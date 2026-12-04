@@ -6,6 +6,7 @@ INAOE: the model with one foot against the best one-foot rule, and the model wit
   by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
                  keeps 2.2 degC and so alarms on more people
   matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at ALARM_RATE
+  unread         the share of the lesions without a cell that the model reads with one foot, by region, and how many of them it locates
   missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
 
@@ -19,8 +20,8 @@ import numpy as np
 
 from comparison import criteria as C
 from data.inaoe import REPORTED
-from layer.cells import inaoe_pairs
-from lesions.build import RISE, RISES
+from layer.cells import inaoe_pairs, reading_region
+from lesions.build import RISE, RISES, stored_cells
 from lesions.placement import LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES
 
 RESULTS = Path('results/located.json')
@@ -77,6 +78,16 @@ def matched_rate(free, lesions):
     return out
 
 
+def unread(free, lesions, directory):
+    none_read = np.zeros(len(lesions), bool)
+    for foot, of_foot in lesions.groupby('foot'):
+        cells = stored_cells(directory, foot, reads=of_foot.cache_row)
+        none_read[of_foot.index] = [not (reading_region(mask) & zone).any() for mask, zone in zip(cells['mask'], cells['zone'])]
+    regions = {region: member for region, member in groups(lesions).items() if region in REGIONS}
+    return dict(by_region={region: C.located_share(none_read[member], lesions[member]) for region, member in regions.items()},
+                lesions=none_read.sum(), located=(C.located_by(free, lesions, ['one_foot'])['one_foot'] & none_read).sum())
+
+
 def missed_by_the_rule(free, lesions):
     """Of the lesions that the model locates and the best rule of its reading does not, the share whose highest reading by the rule lies on the
     lesion under the rule's threshold, the share where it lies elsewhere under it, and the share where the rule alarms elsewhere."""
@@ -96,7 +107,7 @@ def located_readouts(directory):
     table = C.tables(directory)
     free, lesions = C.free_units(table), C.lesion_reads(table, RISE)
     return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
-                        missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
+                        unread=unread(free, lesions, directory), missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
 
 
 if __name__ == '__main__':
