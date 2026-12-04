@@ -8,6 +8,7 @@ INAOE: the model with one foot against the best one-foot rule, and the model wit
   unread         the share of the lesions without a cell that the model reads with one foot, by region, and how many of them it locates
   missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
+  not_chosen_on        both leads at RISE in the people on whom no choice of the model's design was made, the others of CONFIG's chosen_on
 
 Writes results/located.json:
     uv run python -m comparison.located
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from alarm.net import CONFIG
 from comparison import criteria as C
 from data.inaoe import REPORTED
 from layer.cells import inaoe_pairs, reading_region
@@ -86,7 +88,8 @@ def missed_by_the_rule(free, lesions):
 def located_readouts(directory):
     table = C.tables(directory)
     free, lesions = C.free_units(table), C.lesion_reads(table, RISE)
-    return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), unread=unread(free, lesions, directory), missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
+    return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), unread=unread(free, lesions, directory), missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot']),
+                        not_chosen_on=C.leads(free, lesions, {'all': ~lesions.unit.str[2:5].astype(int).isin(CONFIG['chosen_on']).to_numpy()})))
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, load_foot
 from detectors import lesion_free
 from detectors.filters import read_signals
 from detectors.rules import foot_sites
-from figures.feet import cell_xy, cells_grid, close_to_foot, computed, point_at, round_sided, thermogram
+from figures.feet import cell_xy, cells_grid, close_to_foot, computed, lesion_ring, round_sided, thermogram
 from figures.style import TEXT_MM, canvas, color_bar, save, text_at, tile_at
 from layer.atlas import cell_points
 from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
@@ -114,12 +114,12 @@ def example_lesion(table):
 
 
 def thermogram_tile(ax, lesion, cells, limits=OVER_MEAN):
-    """A planted lesion's thermogram over the foot's mean, with an arrow at the lesion; returns the drawn image, the foot and its extent."""
+    """A planted lesion's thermogram over the foot's mean, with the circle around the lesion; returns the drawn image, the foot and its extent."""
     image, _, outline, _ = planted_thermogram(lesion)
     points, extent = cells_grid(cell_points(outline, INAOE_FIT_PIXEL_MM), cells['cm'])
     shown, foot = thermogram(ax, image - image[outline].mean(), outline, points, extent, **limits)
     close_to_foot(ax, foot, extent)
-    point_at(ax, np.array(cell_xy(lesion_center(cells['zone']), cells['cm'])))
+    lesion_ring(ax, np.array(cell_xy(lesion_center(cells['zone']), cells['cm'])))
     return shown, foot, extent
 
 
@@ -155,11 +155,12 @@ def example(out):
             shown['thermogram'], foot, extent = thermogram_tile(tiles['thermogram'], lesion, cells)
             for detector, read in MAPS.items():
                 shown[detector] = detector_tile(tiles[detector], detector, read(lesion, cells), thresholds, cells, foot, extent)
+                lesion_ring(tiles[detector], np.array(cell_xy(lesion_center(cells['zone']), cells['cm'])))
     for r, name in enumerate(ROWS.values()):
         text_at(fig, LEFT_MM - 1.5, TOP_MM + r * (height + GAP_MM) + height / 2, name, ha='right', va='center', linespacing=1.15)
     right = left + EACH * (width + GAP_MM) + 1
     color_bar(fig, shown['thermogram'], right, TOP_MM, height, [-4, -2, 0, 2, 4], '°C')
-    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM, 3 * height + 2 * GAP_MM, [0, 0.5, 1], 'Output / threshold')
+    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM, 3 * height + 2 * GAP_MM, [0, 0.5, 1], 'Output / threshold', apart=5.6)
     save(fig, out, 'fig5_example')
 
 

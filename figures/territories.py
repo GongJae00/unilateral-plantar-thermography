@@ -1,4 +1,4 @@
-"""Figure 8: the arterial territories of the sole, and where the model alarms with one foot on the lesion-free feet of the people with diabetes as they are and with the
+"""Figure 7: the arterial territories of the sole, and where the model alarms with one foot on the lesion-free feet of the people with diabetes as they are and with the
 posterior tibial artery's territories cooled, from results/territories.json. The territories are INAOE's cut of the sole, so the figure needs the
 reported run's cells.
 
@@ -76,7 +76,7 @@ def territories(out):
         alarms_panel(fig, left, border, cm, record, case, name)
     for left, letter in zip((0, *LEFT_MM[1:]), 'abc'):
         letter_at(fig, left, TOP_MM - 1.4, letter)
-    save(fig, out, 'fig8_territories')
+    save(fig, out, 'fig7_territories')
 
 
 if __name__ == '__main__':

@@ -1,16 +1,18 @@
 """How the figures draw a foot: its thermogram on black, as a thermal camera shows it, and what a detector computes over its cells in gray inside
-its outline. Both are drawn in cm from the corner of the sole map's cells, the toe tip up and the medial edge at the left, or on the image's own pixels."""
+its outline. Both are drawn in cm from the corner of the atlas's cells, the toe tip up and the medial edge at the left, or on the image's own pixels."""
 import numpy as np
-from matplotlib.patches import Polygon
+from matplotlib.patches import Circle, Polygon
+from matplotlib.patheffects import withStroke
 from scipy import ndimage
 
+from comparison.criteria import LOCATED_CM
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.style import COMPUTED, THERMAL
 from layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
 from layer.cells import trimmed_outline
 
 UPSAMPLE = 8         # display pixels per cell side, or per pixel of an image
-PAD = 7              # empty cells around the sole map's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)
+PAD = 7              # empty cells around the atlas's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)
 PIXEL_CM = MM_PER_CSV_PIXEL / 10    # of INAOE's thermograms
 STRAIGHT_CM = 5.0    # the longest straight stretch along the side of a foot drawn as an example
 EDGE = dict(levels=[0.5], colors='#8c8c8c', linewidths=0.5)      # a foot's outline around what is computed
@@ -34,7 +36,7 @@ def pixel_grid(shape, pixel_cm=PIXEL_CM):
 
 
 def cells_grid(cells, cm):
-    """An image's points (row, col) on UPSAMPLE display pixels per cell, the sole map's cells with PAD more on every side, and their extent in cm
+    """An image's points (row, col) on UPSAMPLE display pixels per cell, the atlas's cells with PAD more on every side, and their extent in cm
     for cells of (row, col) size cm."""
     u, v = (((np.arange((n + 2 * PAD) * UPSAMPLE) + 0.5) / UPSAMPLE - PAD) / n for n in GRID)
     points = cells_origin(cells) + np.stack(np.meshgrid(u, v, indexing='ij'), -1) @ cells[1]
@@ -88,14 +90,11 @@ def cell_xy(cell, cm):
     return (cell[1] + 0.5) * cm[1], (cell[0] + 0.5) * cm[0]
 
 
-def point_at(ax, xy, color='white'):
-    """A small arrow to a point in cm, from the side of the tile that has more room and from below, or from above at its lower end."""
-    (near, far), (bottom, top) = ax.get_xlim(), ax.get_ylim()
-    step = (bottom - top) / 24 * np.array([1 if abs(xy[0] - near) < abs(far - xy[0]) else -1, 1 if bottom - xy[1] > 0.2 * (bottom - top) else -1])
-    ax.annotate('', xy + 0.8 * step, xy + 3.6 * step, annotation_clip=False,
-                arrowprops=dict(arrowstyle='-|>,head_width=0.11,head_length=0.22', color=color, lw=0.8, shrinkA=0, shrinkB=0, mutation_scale=10))
+def lesion_ring(ax, xy):
+    """The circle around a lesion's center in cm within which a mark counts as located."""
+    ax.add_patch(Circle(xy, LOCATED_CM, fc='none', ec='white', lw=0.7, path_effects=[withStroke(linewidth=1.5, foreground='black')]))
 
 
 def mean_sole(ax, cm, **style):
-    """The mean sole's outline on the sole map's cells of (row, col) size cm, toes up and the medial edge at the left; returns its patch."""
+    """The mean sole's outline on the atlas's cells of (row, col) size cm, toes up and the medial edge at the left; returns its patch."""
     return ax.add_patch(Polygon((np.load(ATLAS_OUTLINE) * np.array(GRID) * cm)[:, ::-1], **style))

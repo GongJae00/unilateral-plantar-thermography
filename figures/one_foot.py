@@ -1,6 +1,6 @@
 """Figure 4: the pre-ulcerative lesions that the model and the best rule locate with one foot and with both, against the share of lesion-free
-people alarmed and against the lesion's peak rise, and with one foot by the lesion's region and width. The first panel's curves are read from the
-reported run's tables (comparison/criteria.py), the others from results/located.json.
+people alarmed, by the lesion's region of the sole and by its width. The first panel's curves are read from the reported run's tables
+(comparison/criteria.py), the others from results/located.json.
 
     uv run python -m figures.one_foot [--out <dir>]
 """
@@ -16,11 +16,10 @@ from data.inaoe import REPORTED
 from figures.style import FEET, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, with_ends
 from lesions.build import RISE
 
-REGIONS = dict(hallux='Hallux', lesser_toes='Lesser toes', heads='Metatarsal heads', midfoot='Midfoot', heel='Heel')
-WIDTHS = {'under 2 cm': 'Under 2 cm', '2 to 3 cm': '2–3 cm', '3 to 4 cm': '3–4 cm', 'over 4 cm': 'Over 4 cm'}
-HEIGHT_MM, TOP_MM, PANEL_MM = 53, 4.5, 40
-PLACES_MM = (12, 40), (67, 40), (136, 35)      # the left edge and the width of each panel
-APART = dict(one_foot=-1, two_foot=1)         # how the points of the two readings are set apart along an axis
+REGIONS = dict(hallux='Hallux', lesser_toes='Lesser\ntoes', heads='Metatarsal\nheads', midfoot='Midfoot', heel='Heel')
+WIDTHS = {'under 2 cm': '< 2', '2 to 3 cm': '2–3', '3 to 4 cm': '3–4', 'over 4 cm': '> 4'}
+TOP_MM, PANEL_MM = 5, 42
+PLACES_MM = (12.5, 45.5), (63, 68), (136, 37.5)      # the left edge and the width of each panel
 
 
 def curves_panel(ax, located):
@@ -36,47 +35,35 @@ def curves_panel(ax, located):
                 share, alarmed = max((C.located_share(C.located(lesions, thresholds), lesions), C.fires(free, thresholds).mean()) for thresholds in at_rate)
                 points.append((alarmed, share))
             ax.plot(*np.transpose(points), color=SIDES[side]['color'], ls=style['ls'])
-            with_ends(ax, [C.ALARM_RATE + 0.012 * APART[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
-    ax.text(0.7, 0.87, 'Model')
-    ax.text(0.68, 0.3, 'Best rule')
-    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)')
+            with_ends(ax, [C.ALARM_RATE + dict(one_foot=-0.012, two_foot=0.012)[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
+    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)', ylabel='Lesions located (%)')
     percent(ax.xaxis)
 
 
-def rises_panel(ax, located):
-    rises = [float(rise) for rise in located['by_rise']]
-    for side, look in SIDES.items():
-        for reading, style in READS.items():
-            leads = [of[reading]['all'] for of in located['by_rise'].values()]
-            with_ends(ax, np.array(rises) + 0.04 * APART[reading], [lead[side] for lead in leads], [lead[f'{side}_ends'] for lead in leads], **look | style)
-    key(ax, {FEET[reading]: dict(color='black', marker='s') | style for reading, style in READS.items()}, loc='upper left')
-    ax.set(xlim=(0.8, 4.2), xticks=range(1, 5), xlabel='Peak rise (°C)')
-
-
-def groups_panel(ax, located):
-    """The located share of the lesions of every region and width, from the top down."""
-    of, rows = located['by_rise'][f'{RISE:g}']['one_foot'], [*range(1, 1 + len(REGIONS)), *np.arange(len(WIDTHS)) + len(REGIONS) + 1.6]
-    for row, member in zip(rows, REGIONS | WIDTHS):
-        for side, shift in (('method', -0.14), ('best', 0.14)):
-            share, (low, high) = of[member][side], of[member][f'{side}_ends']
-            ax.errorbar(share, row + shift, xerr=[[share - low], [high - share]], elinewidth=0.6, capthick=0.6, **SIDES[side])
-    for side, name in (('method', 'Model'), ('best', 'Best rule')):
-        ax.text(of['hallux'][side], 0.3, name, ha='center', va='center')
-    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Lesions located (%)', ylim=(rows[-1] + 0.6, -0.4))
-    ax.set_yticks(rows, (REGIONS | WIDTHS).values())
-    ax.tick_params(axis='y', length=0)
-    percent(ax.xaxis)
+def groups_panel(ax, located, groups):
+    """The located share of the lesions of every group."""
+    for k, (side, reading) in enumerate((side, reading) for side in SIDES for reading in READS):
+        leads = [located['by_rise'][f'{RISE:g}'][reading][group] for group in groups]
+        with_ends(ax, np.arange(len(groups)) + 0.17 * (k - 1.5), [lead[side] for lead in leads], [lead[f'{side}_ends'] for lead in leads], **SIDES[side] | READS[reading] | dict(ls='none'))
+    ax.set_xlim(-0.5, len(groups) - 0.5)
+    ax.set_xticks(range(len(groups)), groups.values())
+    ax.tick_params(axis='x', length=0)
 
 
 def one_foot(out):
-    located, fig = json.loads(RESULTS.read_text()), canvas(TEXT_MM, HEIGHT_MM)
-    for (left, width), letter, panel in zip(PLACES_MM, 'abc', (curves_panel, rises_panel, groups_panel)):
-        ax = axes_at(fig, left, TOP_MM, width, PANEL_MM)
-        panel(ax, located)
-        letter_at(fig, left - dict(a=12, b=12, c=25)[letter], TOP_MM - 1.5, letter)
-        if letter != 'c':
-            ax.set(ylim=(0, 1), yticks=np.linspace(0, 1, 6), ylabel='Lesions located (%)' if letter == 'a' else None)
-            percent(ax.yaxis)
+    located, fig = json.loads(RESULTS.read_text()), canvas(TEXT_MM, TOP_MM + PANEL_MM + 8.5)
+    curves, regions, widths = (axes_at(fig, left, TOP_MM, width, PANEL_MM) for left, width in PLACES_MM)
+    curves_panel(curves, located)
+    groups_panel(regions, located, REGIONS)
+    groups_panel(widths, located, WIDTHS)
+    widths.set_xlabel('Width (cm)')
+    key(regions, {f'{name}, {FEET[reading].lower()}': look | style for name, look in zip(('Model', 'Best rule'), SIDES.values()) for reading, style in READS.items()}, loc='upper center', ncols=2, columnspacing=1.5)
+    for ax, (left, _), letter in zip((curves, regions, widths), PLACES_MM, 'abc'):
+        ax.set(ylim=(0, 1), yticks=np.linspace(0, 1, 6))
+        percent(ax.yaxis)
+        letter_at(fig, left, TOP_MM - 1.5, letter)
+        if ax is not curves:
+            ax.set_yticklabels([])
     save(fig, out, 'fig4_one_foot')
 
 

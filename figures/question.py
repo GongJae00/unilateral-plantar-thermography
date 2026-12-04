@@ -13,7 +13,7 @@ from comparison import criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from detectors.rules import foot_sites
 from figures.example import BUILD, case_cells, detector_tile, example_lesion, model_map, planted_thermogram
-from figures.feet import cell_xy, cells_grid, close_to_foot, point_at, thermogram
+from figures.feet import cell_xy, cells_grid, close_to_foot, lesion_ring, thermogram
 from figures.style import COLUMN_MM, canvas, color_bar, letter_at, save, text_at, tile_at
 from layer.cells import INAOE_FIT_PIXEL_MM, trimmed_outline
 from layer.atlas import cell_points
@@ -48,7 +48,7 @@ def question(out):
 
     def as_seen(ax, side):
         if side == 'R':
-            ax.invert_xaxis()      # the sole map mirrors a right foot
+            ax.invert_xaxis()      # the atlas mirrors a right foot
 
     lesion_at = np.array(cell_xy(lesion_center(cells['zone']), cells['cm']))
     for first, seen in ((0, 'RL'), (2, lesion.side)):
@@ -58,7 +58,7 @@ def question(out):
                 foot_tile(ax, side)
                 lesion_free_temp, _ = load_foot(lesion.unit, side)
                 if side == lesion.side:
-                    point_at(ax, lesion_at)
+                    lesion_ring(ax, lesion_at)
                 if len(seen) == 2:
                     ax.plot(*np.transpose([cell_xy(cell, cells['cm']) for cell in foot_sites(lesion_free_temp, lesion_free_temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values()]), **SITES)
                 as_seen(ax, side)

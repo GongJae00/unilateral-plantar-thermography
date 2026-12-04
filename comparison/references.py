@@ -8,7 +8,7 @@ spot (where its warmth is at least half of its peak) is compared with a referenc
 A lesion of RISE changes that difference (change), and between the lesion-free feet of other people the same difference varies at the
 same place (sd). The change over the SD is how far the lesion stands out at a place that is known, in SDs of lesion-free feet. Each is
 the mean over a condition's lesions by their weights. Beside the conditions, sole_sd_c holds how much the temperature of a lesion-free sole
-varies in every data set: the SD over the reading region, the median over its feet.
+varies in every dataset: the SD over the reading region, the median over its feet.
 
 Writes results/references.json:
     uv run python -m comparison.references
@@ -73,7 +73,7 @@ def standing_out(directory):
 
 
 def sole_sds(table):
-    """{data set: the median over its lesion-free feet of the SD over the reading region}."""
+    """{dataset: the median over its lesion-free feet of the SD over the reading region}."""
     out = {}
     for dataset, free in table[table.read == 'free'].groupby('dataset'):
         feet = [stored_cells(directory, foot, dataset, reads=[row]) for directory, foot, row in zip(free.directory, free.foot, free.cache_row)]

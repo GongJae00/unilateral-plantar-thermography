@@ -1,6 +1,6 @@
-"""Figures S1-S4, the two pages of supplemental material: the outlines of people drawn at random from each data set, what lesion-free feet look like on
-the sole map and how they differ, planted lesions of every condition at every peak rise, and the model's channels by level. They need the reported
-run and the data sets' thermograms, S1 also STANDUP's lesions build and S4 results/internals.json.
+"""Figures S1-S4, the two pages of supplemental material: the outlines of people drawn at random from each dataset, what lesion-free feet look like on
+the atlas and how they differ, planted lesions of every condition at every peak rise, and the model's channels by level. They need the reported
+run and the datasets' thermograms, S1 also STANDUP's lesions build and S4 results/internals.json.
 
     uv run python -m figures.supplement [--out <dir>]
 """
@@ -17,8 +17,8 @@ from comparison.internals import LEVELS, RESULTS, block_outputs
 from data.external import CAPTURES, read_outlines
 from data.inaoe import REPORTED, load_foot
 from figures.example import BUILD, case_cells, case_planes, example_lesion, planted_thermogram
-from figures.feet import PIXEL_CM, cells_grid, close_to_foot, computed, filled, mean_sole, pixel_grid, point_at, smooth_outline, thermogram
-from figures.framework import SPREAD_C, lesion_channels
+from figures.feet import PIXEL_CM, cells_grid, close_to_foot, computed, filled, mean_sole, lesion_ring, pixel_grid, smooth_outline, thermogram
+from figures.framework import SPREAD_C
 from figures.internals import CHANNELS, halves
 from figures.style import MODEL, NAMES, TEXT_MM, THERMAL, axes_at, canvas, color_bar, letter_at, percent, save, text_at, tile_at
 from layer.atlas import GRID, cell_points
@@ -28,7 +28,7 @@ from lesions.build import RISES, stored_cells
 SEED = 20261204
 SETS = dict(INAOE='INAOE', IAC='IAC-TecMed', CINVESTAV='CINVESTAV', STANDUP='STANDUP')
 GROUPS = {'INAOE,\nno diabetes': 'CG', 'INAOE,\ndiabetes': 'DM', 'IAC-TecMed': 'IAC', 'CINVESTAV': 'CINVESTAV'}
-PATTERNS, SHOWN_PATTERNS = 12, 4        # principal components of the curve and of the maps
+COMPONENTS, SHOWN_COMPONENTS = 12, 4      # principal components of the curve and of the maps
 STILL_COVERED = 0.9                     # a cell is compared where this share of the feet cover it
 HEAD = 0.35                             # the part of the feet's length from the toes down beside which a STANDUP image shows the person's head
 
@@ -78,7 +78,7 @@ def outlines(out, table, columns=10):
 
 
 def lesion_free_maps(table):
-    """{group: every person's feet (people, feet, cells) over the foot's mean, NaN off the foot} on the sole map."""
+    """{group: every person's feet (people, feet, cells) over the foot's mean, NaN off the foot} on the atlas."""
     pairs, _ = inaoe_pairs()
     relative = lambda temp, mask: np.where(mask, temp - np.where(mask, temp, 0).sum((-2, -1), keepdims=True) / mask.sum((-2, -1), keepdims=True), np.nan)
     maps = {}
@@ -94,14 +94,14 @@ def lesion_free_maps(table):
     return maps
 
 
-def patterns(maps):
+def principal_components(maps):
     """The principal components of the feet's maps over the cells that STILL_COVERED of them cover, each in °C per SD, and the share of the variance of each."""
     covered = np.isfinite(maps).mean(0) > STILL_COVERED
     values = maps[:, covered]
     values = np.where(np.isfinite(values), values, np.nanmean(values, 0)) - np.nanmean(values, 0)
     _, scale, components = np.linalg.svd(values, full_matrices=False)
-    shown = np.full((PATTERNS, *covered.shape), np.nan)
-    shown[:, covered] = components[:PATTERNS] * scale[:PATTERNS, None] / np.sqrt(len(values))
+    shown = np.full((COMPONENTS, *covered.shape), np.nan)
+    shown[:, covered] = components[:COMPONENTS] * scale[:COMPONENTS, None] / np.sqrt(len(values))
     return shown * np.where(np.nanmean(shown[:, :32], (1, 2)) < 0, -1, 1)[:, None, None], scale ** 2 / (scale ** 2).sum()
 
 
@@ -133,14 +133,14 @@ def atlas(out, table):
                 for line, part in enumerate(reversed(name.split('\n'))):
                     text_at(fig, 5 + k * pitch + TILE_MM / 2, tops[0] - 1.4 - 3.1 * line, part, ha='center')
         color_bar(fig, shown, 5 + len(GROUPS) * pitch, tops[row], height, ticks, '°C')
-    components, shares = patterns(np.concatenate([maps['CG'], maps['DM']]))
-    for k in range(SHOWN_PATTERNS):
+    components, shares = principal_components(np.concatenate([maps['CG'], maps['DM']]))
+    for k in range(SHOWN_COMPONENTS):
         shown = sole_tile(fig, right + k * pitch, tops[0], height, components[k], cm, -2, 2)
         text_at(fig, right + k * pitch + TILE_MM / 2, tops[0] - 1.4, f'{100 * shares[k]:.0f}%', ha='center')
-    color_bar(fig, shown, right + SHOWN_PATTERNS * pitch, tops[0], height, [-2, 0, 2], '°C')
+    color_bar(fig, shown, right + SHOWN_COMPONENTS * pitch, tops[0], height, [-2, 0, 2], '°C')
     ax = axes_at(fig, right + 10, tops[1], 56, height - 6)
-    ax.plot(np.arange(1, PATTERNS + 1), np.cumsum(shares[:PATTERNS]), color='black', marker='o')
-    ax.set(xlim=(0, PATTERNS + 1), ylim=(0, 1), yticks=np.linspace(0, 1, 6), xticks=range(2, PATTERNS + 1, 2), xlabel='Number of patterns', ylabel='Variance (%)')
+    ax.plot(np.arange(1, COMPONENTS + 1), np.cumsum(shares[:COMPONENTS]), color='black', marker='o')
+    ax.set(xlim=(0, COMPONENTS + 1), ylim=(0, 1), yticks=np.linspace(0, 1, 6), xticks=range(2, COMPONENTS + 1, 2), xlabel='Components', ylabel='Variance (%)')
     percent(ax.yaxis)
     for left, row, letter in ((0, 0, 'a'), (0, 1, 'b'), (right - 5, 0, 'c'), (right - 5, 1, 'd')):
         letter_at(fig, left, tops[row] + 2.6, letter)
@@ -178,7 +178,7 @@ def planted(out, table):
             points, extent = pixel_grid(temp.shape)
             shown, foot = thermogram(ax, temp - (temp - change)[outline].mean(), outline, points, extent, **WARM_OVER_MEAN)
             close_to_foot(ax, foot, extent)
-            point_at(ax, (np.array(center[::-1]) + 0.5) * PIXEL_CM)
+            lesion_ring(ax, (np.array(center[::-1]) + 0.5) * PIXEL_CM)
     text_at(fig, left - 1.5, top - 1.4, 'Peak rise', ha='right')
     for k, rise in enumerate(RISES):
         text_at(fig, left + (k + 0.5) * RISE_FEET * (width + 0.3) + k * apart, top - 1.4, f'{rise:g} °C', ha='center')
@@ -188,6 +188,15 @@ def planted(out, table):
 
 BLOCK = (2, 3)      # channels drawn of each level, down and across
 WITHOUT = {'nothing': 'Whole model', 'skip, full resolution': 'No skip at 16', 'skip, half': 'No skip at 32', 'skip, quarter': 'No skip at 64', 'all skips': 'No skips', 'lesion-free reference': 'Mean and SD flat'}
+
+
+def lesion_channels(level, zone, mask, count):
+    """The count channels of a level whose values at the lesion lie farthest from the rest of the foot's, in its SDs, the farthest last."""
+    step = GRID[0] // level.shape[1]
+    within = lambda cells: cells.reshape(level.shape[1], step, level.shape[2], step).mean((1, 3)) >= 0.5
+    at, rest = within(zone & mask) if within(zone & mask).any() else zone.reshape(level.shape[1], step, level.shape[2], step).any((1, 3)), within(mask & ~zone)
+    apart = abs(level[:, at].mean(1) - level[:, rest].mean(1)) / (level[:, rest].std(1) + 1e-3)
+    return np.argsort(apart)[-count:], ndimage.binary_fill_holes(within(mask))
 
 
 def channel_tiles(fig, lesion, top):

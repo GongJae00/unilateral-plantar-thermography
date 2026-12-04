@@ -3,7 +3,8 @@ training or its thresholds. The weights are unchanged, and the pre-ulcerative le
 thresholds are comparison/cameras.py's, at every peak rise.
 
   by_risk      both leads at RISE in each of the set's own groups of risk, with the thresholds set on all its people: R0 without neuropathy
-               or ischemia, R1 with neuropathy alone, R2 its high-risk group, which includes those with ischemia
+               or ischemia, R1 with neuropathy alone, R2 its high-risk group, which includes those with ischemia, and the share of each
+               group's people whom the model and the best rule alarm on
   alarm_rate   the share of its people whom each detector alarms on at INAOE's thresholds, in all and in these groups
 
 Reads the lesions builds test, for INAOE's thresholds, and standup, and writes results/standup.json:
@@ -13,7 +14,7 @@ import json
 from pathlib import Path
 
 from comparison import criteria as C
-from comparison.cameras import camera_lead, inaoe_thresholds
+from comparison.cameras import camera_lead, inaoe_thresholds, with_alarm_rates
 from data.external import standup_listing
 from data.inaoe import REPORTED
 from lesions.build import RISE, RISES
@@ -25,10 +26,12 @@ def standup_readouts(inaoe_table, table):
     thresholds, free = inaoe_thresholds(inaoe_table), C.free_units(table, 'STANDUP')
     risk, at_rise = standup_listing().risk, {rise: C.lesion_reads(table, rise, 'STANDUP') for rise in RISES}
     of_risk = lambda reads: {group: (reads.person.map(risk) == group).to_numpy() for group in sorted(risk.dropna().unique())}
+    own_thresholds, people = C.all_thresholds(free), of_risk(free)
     return C.plain({f'{rise:g}': camera_lead(thresholds, free, lesions) for rise, lesions in at_rise.items()}
-                   | dict(by_risk=C.leads(free, at_rise[RISE], of_risk(at_rise[RISE])),
+                   | dict(by_risk={reading: {group: with_alarm_rates({reading: lead}, own_thresholds, free[people[group]])[reading] for group, lead in of_reading.items()}
+                                   for reading, of_reading in C.leads(free, at_rise[RISE], of_risk(at_rise[RISE])).items()},
                           alarm_rate={group: dict(people=of.sum()) | {d: C.fires(free[of], t).mean() for d, t in thresholds.items()}
-                                      for group, of in (C.everyone(free) | of_risk(free)).items()}))
+                                      for group, of in (C.everyone(free) | people).items()}))
 
 
 if __name__ == '__main__':

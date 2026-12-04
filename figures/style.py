@@ -47,12 +47,13 @@ def letter_at(fig, left, top, letter):
     return text_at(fig, left, top, f'({letter})')
 
 
-def color_bar(fig, shown, left, top, height, ticks, label):
-    """A vertical color bar with what it shows beside it."""
+def color_bar(fig, shown, left, top, height, ticks, label, apart=4.3):
+    """A vertical color bar with what it shows beside it, its middle apart times the bar's width from the bar."""
     bar = fig.colorbar(shown, cax=axes_at(fig, left, top, 1.6, height), ticks=ticks)
     bar.ax.set_yticklabels([f'{tick:g}'.replace('-', '\N{MINUS SIGN}') for tick in ticks])
     bar.ax.tick_params(length=1.6, pad=1.5, direction='out')
-    bar.set_label(label, labelpad=2)
+    bar.set_label(label)
+    bar.ax.yaxis.set_label_coords(apart, 0.5)
     bar.outline.set_linewidth(0.4)
     return bar
 

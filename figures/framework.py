@@ -1,6 +1,6 @@
-"""Figure 2: the method from the thermogram to the alarm, on one capture of IAC-TecMed: the outlines, a planted lesion, the sole map, the
-model's inputs, the model with a feature map of every level, and its output with both feet. The model's weights read the capture again, so the
-figure needs the reported run and IAC-TecMed's thermograms.
+"""Figure 2: the method from the thermogram to the alarm, on one capture of IAC-TecMed: the outlined feet, a planted lesion, the atlas fitted to both
+feet, lesion-free feet on the atlas, the model's inputs, its blocks, and its output with both feet. The model's weights read the capture again, so the
+figure needs the reported run and the thermograms of IAC-TecMed and INAOE.
 
     uv run python -m figures.framework [--out <dir>]
 """
@@ -9,28 +9,31 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from matplotlib.patches import Rectangle
 from scipy import ndimage
 
 from alarm.net import D, P_MEAN, P_SD, READINGS, fold_alarm_map, foot_planes
 from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C
-from comparison.internals import block_outputs
 from data.external import iac_capture, outlined_feet, read_outlines
 from data.inaoe import N_FOLDS
 from figures.example import BUILD, OVER_MEAN, detector_tile
-from figures.feet import cells_grid, close_to_foot, filled, pixel_grid, point_at, smooth_outline, thermogram
-from figures.style import COMPUTED, TEXT_MM, THERMAL, axes_at, canvas, letter_at, save, text_at, tile_at
+from figures.feet import cell_xy, cells_grid, close_to_foot, filled, lesion_ring, pixel_grid, smooth_outline, thermogram
+from figures.style import TEXT_MM, THERMAL, axes_at, canvas, color_bar, save, text_at, tile_at
 from layer.atlas import GRID, cell_points, cells_origin
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, trimmed_outline
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, inaoe_pairs, trimmed_outline
 from lesions import law
 from lesions.build import RISE, SEEDS, planted_lesion, stored_cells
-from lesions.placement import foot_frame
+from lesions.placement import foot_frame, lesion_center
 
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
-WARMING_C, SPREAD_C = 2.0, 1.8                          # the bright ends of the planted warming and of the SD of lesion-free feet
-TOPS_MM, FOOT_MM, MAP_MM = (4.5, 50), 32, 36            # the tops of the rows, the height of the feet and maps in the first and of the maps in the second
-TILE_MM, GRID_TILE_MM, ARROW_MM, SIGN_MM, LEVELS_MM = 13.7, 15.2, 7.8, 4, 13.75      # the width of a foot's tile, of the one with the grid, and what an arrow, a sign of the sum and the arrow between two levels take
-LEVEL_MM = [36, 25.5, 17, 11.5]                                 # the height of a feature map of each level
+NAMES = dict(a='Segmentation', b='Planted lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
+WARMING_C, SPREAD_C = 2.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
+TOPS_MM, FOOT_MM, MAP_MM = (4.5, 55), 37, 35        # the tops of the rows, and the height of the feet in the first and of the maps in the second
+TILE_MM, SIGN_MM, ARROW_MM = 15.6, 4.6, 9.2         # the width of a foot's tile and what a sign of the sum and an arrow take
+OTHERS, SEED = (3, 5), 5                            # lesion-free feet drawn, down and across
+LEVELS = [(16, 1.8, 11.6), (32, 2.6, 5.8), (64, 3.6, 2.9), (128, 5.2, 1.6)]      # the channels of each level of the U-Net, and the width and the height in mm of its blocks
+CONVOLUTION_MM, LEVEL_MM = 4.4, 3.6                 # between the two blocks of a level, and between one level and the next
 
 
 def drawn_case():
@@ -53,9 +56,8 @@ def drawn_case():
     cells = {name: values[0] for name, values in stored.items() if name not in ('ref_temp', 'ref_mask')} | {name: stored[name][stored['ref'][0]] for name in ('ref_temp', 'ref_mask')}
     nets, populations = fold_nets(WEIGHTS / 'two_foot', 'cpu')
     planes = {fold: foot_planes(cells['temp'][None], cells['mask'][None], cells['ref_temp'], cells['ref_mask'], cells['cm'], populations[fold], READINGS['two_foot']) for fold in range(N_FOLDS)}
-    levels = [level[0].numpy() for level in block_outputs(nets[0][0][0], planes[0])[0]]
     return dict(lesion=lesion, capture=capture, warmed=warmed, change=own + of_foot, trimmed=trimmed, center=center, points=cell_points(trimmed, EXTERNAL_FIT_PIXEL_MM),
-                cells=cells, planes=planes[0][0].numpy(), output=fold_alarm_map(nets, planes)[0], levels=levels, thresholds=thresholds['two_foot'])
+                cells=cells, planes=planes[0][0].numpy(), output=fold_alarm_map(nets, planes)[0], thresholds=thresholds['two_foot'])
 
 
 def arrow(page, start, end):
@@ -63,53 +65,59 @@ def arrow(page, start, end):
     page.annotate('', end, xytext=start, arrowprops=dict(arrowstyle='-|>,head_width=0.12,head_length=0.24', color='black', lw=0.8, shrinkA=0, shrinkB=0))
 
 
-def named_below(fig, middle, bottom, name):
-    for k, line in enumerate(name.split('\n')):
-        text_at(fig, middle, bottom + 3.6 + 3.2 * k, line, ha='center')
-
-
 def capture_tile(fig, case, left):
-    """The camera's image around both feet with the outline of each; returns its right edge and the limits of its colors."""
+    """The camera's image around both feet with the outline of each; returns its right edge and the drawn image."""
     capture, outlines = case['capture'], read_outlines('IAC', CAPTURE)
     feet = np.logical_or.reduce(list(outlines.values()))
     rows, cols = (np.flatnonzero(feet.any(axis))[[0, -1]] + [-7, 8] for axis in (1, 0))
     width = FOOT_MM * np.ptp(cols) / np.ptp(rows)
     ax = tile_at(fig, left, TOPS_MM[0], width, FOOT_MM)
     low, high = np.percentile(capture['temp'][feet], 0.5) - 1, np.percentile(case['warmed'][case['trimmed']], 99.8)
-    ax.imshow(capture['temp'], cmap=THERMAL, vmin=low, vmax=high, interpolation='bicubic')
+    shown = ax.imshow(capture['temp'], cmap=THERMAL, vmin=low, vmax=high, interpolation='bicubic')
     for outline in outlines.values():
         ax.contour(ndimage.gaussian_filter(outline.astype(float), 0.8), levels=[0.5], colors='white', linewidths=0.7)
     ax.set(xlim=cols - 0.5, ylim=rows[::-1] - 0.5)
-    return left + width, (low, high)
+    return left + width, shown
 
 
-def foot_tile(fig, case, image, left, low, high, edge=False, width=TILE_MM):
+def foot_tile(fig, case, image, left, low, high, edge=False):
     """One image of the foot on its own pixels."""
-    ax = tile_at(fig, left, TOPS_MM[0], width, FOOT_MM)
+    ax = tile_at(fig, left, TOPS_MM[0], TILE_MM, FOOT_MM)
     points, extent = pixel_grid(image.shape, case['capture']['pixel_mm'] / 10)
-    _, foot = thermogram(ax, image, case['trimmed'], points, extent, low, high, edge)
+    shown, foot = thermogram(ax, image, case['trimmed'], points, extent, low, high, edge)
     close_to_foot(ax, foot, extent)
-    return ax
+    return ax, shown
 
 
 def planted_tiles(fig, case, left, scale):
-    """The foot, the planted warming and the foot with it; returns their right edge."""
+    """The foot, the planted warming and the foot with it; returns their right edge and the drawn warming."""
+    drawn = []
     for k, (image, style) in enumerate(((case['warmed'] - case['change'], scale), (case['change'], (0, WARMING_C)), (case['warmed'], scale))):
-        ax = foot_tile(fig, case, image, left + k * (TILE_MM + SIGN_MM), *style, edge=k == 1)
+        ax, shown = foot_tile(fig, case, image, left + k * (TILE_MM + SIGN_MM), *style, edge=k == 1)
+        drawn.append(shown)
         if k:
             text_at(fig, left + k * (TILE_MM + SIGN_MM) - SIGN_MM / 2, TOPS_MM[0] + FOOT_MM / 2, '+='[k - 1], ha='center', va='center')
-    point_at(ax, (np.array(case['center'][::-1]) + 0.5) * case['capture']['pixel_mm'] / 10)
-    return left + 3 * TILE_MM + 2 * SIGN_MM
+    lesion_ring(ax, (np.array(case['center'][::-1]) + 0.5) * case['capture']['pixel_mm'] / 10)
+    return left + 3 * TILE_MM + 2 * SIGN_MM, drawn[1]
 
 
-def fitted_tile(fig, case, left, scale):
-    """The grid fitted to the foot, every eighth line of it."""
-    cm, (origin, basis) = case['capture']['pixel_mm'] / 10, (cells_origin(case['points']), case['points'][1])
-    ax = foot_tile(fig, case, case['warmed'], left, *scale, width=GRID_TILE_MM)
-    for lines, at in ((GRID[0] // 8, lambda u: [(u, 0), (u, 1)]), (GRID[1] // 8, lambda v: [(0, v), (1, v)])):
-        for k in range(lines + 1):
-            points = origin + np.array(at(k / lines)) @ basis
-            ax.plot((points[:, 1] + 0.5) * cm, (points[:, 0] + 0.5) * cm, color='white', lw=0.4)
+def registered_tiles(fig, case, left, scale):
+    """The atlas fitted to the foot and to the other one, mirrored, every eighth line of it; returns the right edge."""
+    cm, other = case['capture']['pixel_mm'] / 10, outlined_feet(case['capture'])['other']
+    trimmed = trimmed_outline(*other, case['capture']['pixel_mm'])
+    for k, (image, outline, points) in enumerate(((case['warmed'], case['trimmed'], case['points']), (other[0], trimmed, cell_points(trimmed, EXTERNAL_FIT_PIXEL_MM)))):
+        ax = tile_at(fig, left + k * (TILE_MM + 0.3), TOPS_MM[0], TILE_MM, FOOT_MM)
+        grid, extent = pixel_grid(image.shape, cm)
+        _, foot = thermogram(ax, image, outline, grid, extent, *scale)
+        origin, basis = cells_origin(points), points[1]
+        corners = origin + np.array([(0, 0), (0, 1), (1, 0), (1, 1)]) @ basis
+        for lines, at in ((GRID[0] // 8, lambda u: [(u, 0), (u, 1)]), (GRID[1] // 8, lambda v: [(0, v), (1, v)])):
+            for line in range(lines + 1):
+                ends = origin + np.array(at(line / lines)) @ basis
+                ax.plot((ends[:, 1] + 0.5) * cm, (ends[:, 0] + 0.5) * cm, color='white', lw=0.4)
+        middle, half = (corners.min(0) + corners.max(0) + 1) / 2 * cm, 0.52 * np.ptp(corners[:, 0]) * cm
+        ax.set(xlim=(middle[1] - half * TILE_MM / FOOT_MM, middle[1] + half * TILE_MM / FOOT_MM), ylim=(middle[0] + half, middle[0] - half))
+    return left + 2 * TILE_MM + 0.3
 
 
 def closed(foot):
@@ -118,7 +126,7 @@ def closed(foot):
 
 
 def map_tile(fig, left, top, height, cm, values, valid, low, high, cmap=THERMAL):
-    """A sole map of height, cell by cell, the few between the toes without a value as those beside them; returns its right edge."""
+    """A map of the atlas of height, cell by cell, the few between the toes without a value as those beside them; returns its right edge."""
     width = height * GRID[1] * cm[1] / (GRID[0] * cm[0])
     step = GRID[0] // len(values)
     has_value, foot = (cells.reshape(len(values), step, -1, step).mean((1, 3)) >= 0.5 for cells in (valid, closed(valid)))
@@ -127,79 +135,91 @@ def map_tile(fig, left, top, height, cm, values, valid, low, high, cmap=THERMAL)
 
 
 def inputs(fig, case, left):
-    """The four maps that the model reads, the other foot's without the search at its toes; returns their right edge."""
-    planes, cells, middles, right = case['planes'], case['cells'], [], left - 0.8
+    """The four maps that the model reads, the other foot's without the search at its toes, in the second row; returns the edges of each."""
+    planes, cells, edges, right = case['planes'], case['cells'], [], left - 0.8
     other = cells['ref_temp'] - cells['ref_temp'][cells['ref_mask']].mean()
-    for plane, valid, style, name in ((planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Other\nfoot'), (planes[P_MEAN], cells['mask'], OVER_MEAN, 'Mean'),
-                                      (planes[P_SD], cells['mask'], dict(low=0, high=SPREAD_C), 'SD')):
+    for plane, valid, style, name in ((planes[P_MEAN], cells['mask'], OVER_MEAN, 'Mean'), (planes[P_SD], cells['mask'], dict(low=0, high=SPREAD_C), 'SD'),
+                                      (planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Other foot')):
         start = right + 0.8
-        right = map_tile(fig, start, TOPS_MM[0], FOOT_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
-        middles.append((start + right) / 2)
-        named_below(fig, middles[-1], TOPS_MM[0] + FOOT_MM, name)
-    text_at(fig, np.mean(middles[2:]), TOPS_MM[0] + FOOT_MM + 6.8, 'of lesion-free feet', ha='center')
+        right = map_tile(fig, start, TOPS_MM[1], MAP_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
+        edges.append((start, right))
+        text_at(fig, (start + right) / 2, TOPS_MM[1] + MAP_MM + 3.6, name, ha='center')
+    return edges
+
+
+def lesion_free_feet(fig):
+    """Feet of INAOE's people on the atlas, as differences from their means, at the left of the second row; returns the block's right edge."""
+    pairs, sizes = inaoe_pairs()
+    cm, height = np.median(sizes, 0), (MAP_MM - 0.3 * (OTHERS[0] - 1)) / OTHERS[0]
+    for k, foot in enumerate(np.random.default_rng(SEED).choice(len(pairs['temp']), OTHERS[0] * OTHERS[1], replace=False)):
+        temp, mask = pairs['temp'][foot], pairs['mask'][foot] > 0
+        width = height * GRID[1] * cm[1] / (GRID[0] * cm[0])
+        right = map_tile(fig, k % OTHERS[1] * (width + 0.3), TOPS_MM[1] + k // OTHERS[1] * (height + 0.3), height, cm, np.where(mask, temp - temp[mask].mean(), 0), mask, **OVER_MEAN)
     return right
 
 
-def lesion_channels(level, zone, mask, count=1):
-    """The count channels of a level whose values at the lesion lie farthest from the rest of the foot's, in its SDs, the farthest last."""
-    step = GRID[0] // level.shape[1]
-    within = lambda cells: cells.reshape(level.shape[1], step, level.shape[2], step).mean((1, 3)) >= 0.5
-    at, rest = within(zone & mask) if within(zone & mask).any() else zone.reshape(level.shape[1], step, level.shape[2], step).any((1, 3)), within(mask & ~zone)
-    apart = abs(level[:, at].mean(1) - level[:, rest].mean(1)) / (level[:, rest].std(1) + 1e-3)
-    return np.argsort(apart)[-count:], ndimage.binary_fill_holes(within(mask))
-
-
-def model(fig, page, case, left):
-    """The model's levels from left to right, each by the feature map that differs most at the lesion and by the number of its channels, with the skip
-    connections; returns the right edge."""
-    cells, middle, blocks = case['cells'], TOPS_MM[1] + MAP_MM / 2, []
-    for k, level in enumerate(case['levels']):
-        height = LEVEL_MM[min(k, 6 - k)]
-        (channel,), foot = lesion_channels(level, cells['zone'], cells['mask'])
-        low, high = np.percentile(level[channel][foot], [2, 98])
-        right = map_tile(fig, left, middle - height / 2, height, cells['cm'], level[channel], cells['mask'], low, high, COMPUTED)
-        named_below(fig, (left + right) / 2, TOPS_MM[1] + MAP_MM, str(len(level)))
-        blocks.append((left, right, height))
-        left = right + LEVELS_MM
-    for k, (start, end) in enumerate(zip(blocks, blocks[1:])):
-        arrow(page, (start[1] + 0.5, middle), (end[0] - 0.4, middle))
-    for k in range(3):
-        (_, start, height), (end, _, _) = blocks[k], blocks[6 - k]
-        y = middle - height / 2 + (height - LEVEL_MM[k + 1]) / 4
-        arrow(page, (start + 0.5, y), (end - 0.4, y))
-    return blocks[-1][1]
+def u_net(page, left):
+    """The model as the blocks of channels that its convolutions return, as high as their cells and as wide as their number in order; returns its right edge and
+    the height at which it is entered and left."""
+    x, y, centers, levels = left, TOPS_MM[1] + 2.7, [], [0, 1, 2, 3, 2, 1, 0]
+    tops = y + np.cumsum([0, *(height + LEVEL_MM for _, _, height in LEVELS)])
+    for k, level in enumerate(levels):
+        channels, width, height = LEVELS[level]
+        first = x if k == 0 else centers[-1][1]
+        centers.append((first + width / 2 * (k == 0), first + width / 2 * (k == 0) + width + CONVOLUTION_MM))
+        for center in centers[-1]:
+            page.add_patch(Rectangle((center - width / 2, tops[level]), width, height, fc='#d9d9d9', ec='black', lw=0.6))
+        arrow(page, (centers[-1][0] + width / 2, tops[level] + height / 2), (centers[-1][1] - width / 2, tops[level] + height / 2))
+        page.text(np.mean(centers[-1]), tops[level] - 0.7, channels, ha='center')
+        if 0 < k <= 3:
+            arrow(page, (first, tops[level - 1] + LEVELS[level - 1][2]), (first, tops[level]))
+        elif k > 3:
+            arrow(page, (first, tops[level + 1]), (first, tops[level] + height))
+    for level, (_, width, height) in enumerate(LEVELS[:3]):
+        page.annotate('', (centers[6 - level][0] - width / 2, tops[level] + height / 2), xytext=(centers[level][1] + width / 2, tops[level] + height / 2),
+                      arrowprops=dict(arrowstyle='-|>,head_width=0.12,head_length=0.24', color='#8c8c8c', lw=0.8, shrinkA=0, shrinkB=0))
+    page.text((centers[0][1] + centers[6][0]) / 2, tops[0] + LEVELS[0][2] / 2 - 0.9, 'Skip connections', ha='center')
+    return centers[-1][1] + LEVELS[0][1] / 2, tops[0] + LEVELS[0][2] / 2
 
 
 def framework(out):
     case = drawn_case()
-    cells, middle, below = case['cells'], TOPS_MM[0] + FOOT_MM / 2, TOPS_MM[1] + MAP_MM / 2
-    height = TOPS_MM[1] + MAP_MM + 4.5
+    cells, middle, height = case['cells'], TOPS_MM[0] + FOOT_MM / 2, TOPS_MM[1] + MAP_MM + 4.5
     fig = canvas(TEXT_MM, height)
-    page = axes_at(fig, 0, 0, TEXT_MM, height)      # in mm, for the arrows
+    page = axes_at(fig, 0, 0, TEXT_MM, height)      # in mm, for the lines
     page.set(xlim=(0, TEXT_MM), ylim=(height, 0))
     page.set_axis_off()
 
-    right, scale = capture_tile(fig, case, 0)
-    lefts = dict(a=0, b=right + ARROW_MM)
+    right, shown = capture_tile(fig, case, 0)
+    scale = shown.get_clim()
+    lefts = {'a': 0, 'b': right + ARROW_MM}
     arrow(page, (right + 1.2, middle), (lefts['b'] - 1.2, middle))
-    right = planted_tiles(fig, case, lefts['b'], scale)
+    right, warming = planted_tiles(fig, case, lefts['b'], scale)
     lefts['c'] = right + ARROW_MM
     arrow(page, (right + 1.2, middle), (lefts['c'] - 1.2, middle))
-    fitted_tile(fig, case, lefts['c'], scale)
-    right = lefts['c'] + GRID_TILE_MM
-    lefts['d'] = right + ARROW_MM
-    arrow(page, (right + 1.2, middle), (lefts['d'] - 1.2, middle))
-    right = inputs(fig, case, lefts['d'])
+    right = registered_tiles(fig, case, lefts['c'], scale)
+    for k, (image, ticks, name) in enumerate(((shown, [24, 26, 28], 'Temperature (°C)'), (warming, [0, 1, 2], 'Warming (°C)'))):
+        color_bar(fig, image, right + 1.5 + 13.8 * k, TOPS_MM[0], FOOT_MM, ticks, name, apart=(4.6, 3.9)[k])
 
-    lefts['e'] = 0
-    right = model(fig, page, case, lefts['e'])
-    lefts['f'] = right + LEVELS_MM
-    arrow(page, (right + 1.2, below), (lefts['f'] - 1.2, below))
-    ax = tile_at(fig, lefts['f'], TOPS_MM[1], MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2, MAP_MM)
+    lefts['d'], of_others, through = 0, lesion_free_feet(fig), TOPS_MM[1] + MAP_MM / 2
+    lefts['e'] = of_others + ARROW_MM
+    arrow(page, (of_others + 1.2, through), (lefts['e'] - 1.2, through))
+    edges = inputs(fig, case, lefts['e'])
+    start, end, turn = (lefts['c'] + right) / 2, (edges[2][0] + edges[3][1]) / 2, TOPS_MM[0] + FOOT_MM + 4
+    page.plot([start, start, end, end], [TOPS_MM[0] + FOOT_MM + 1.2, turn, turn, turn + 1], color='black', lw=0.8, solid_joinstyle='miter')
+    arrow(page, (end, turn + 1), (end, TOPS_MM[1] - 1.2))
+
+    width = MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2
+    lefts['f'], lefts['g'] = edges[-1][1] + ARROW_MM, TEXT_MM - width
+    right, through = u_net(page, lefts['f'])
+    arrow(page, (edges[-1][1] + 1.2, through), (lefts['f'] - 0.3, through))
+    arrow(page, (right + 0.3, through), (lefts['g'] - 1.2, through))
+    ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)
-    for letter, left in lefts.items():
-        letter_at(fig, left, TOPS_MM[letter in 'ef'] - 1.4, letter)
+    lesion_ring(ax, np.array(cell_xy(lesion_center(cells['zone']), cells['cm'])))
+    for letter, name in NAMES.items():
+        text_at(fig, lefts[letter], TOPS_MM[letter in 'defg'] - 1.4, f'({letter}) {name}')
     save(fig, out, 'fig2_framework')
 
 
