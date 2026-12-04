@@ -83,9 +83,6 @@
 \colorbar{\xb, \ybar}{\pair}{bar_weight}{0}{0}
 \tick{\xb}{\ybar}{0} \tick{\xb + \pair}{\ybar}{1}
 \bartitle{\xb + \pair/2, \ybar - 6}{Pixel weight}
-\colorbar{\xc + 1.1, \ybar}{\pair - 2.2}{bar_temperature}{1}{1}
-\foreach \t in \tempticks {\pgfmathsetmacro{\x}{\xc + 1.1 + (\pair - 2.2)*(\t - \tempmin)/(\tempmax - \tempmin)} \tick{\x}{\ybar}{\t}}
-\bartitle{\xc + \pair/2, \ybar - 6}{Temperature (°C)}
 
 % Row 2: the model's inputs, the model and its decision
 \pgfmathsetmacro{\yhead}{\ybar - 15.5}
@@ -99,21 +96,23 @@
 \pgfmathsetmacro{\bw}{2.7}
 \pgfmathsetmacro{\xf}{\xu + 6*\step + \bw + 11.5}
 \pgfmathsetmacro{\xl}{\xf + \fw + 2.6}
-% the foot of (c) becomes d and gives its rise as a whole, w; the other foot becomes r; p comes from other people's feet
+% the foot of (c), in the colors of (a), becomes d and gives its rise as a whole, w; the other foot becomes r; p comes from other people's feet
 \pgfmathsetmacro{\xr}{\xd + 3.5*\fw + 3*\g}
 \pgfmathsetmacro{\xs}{\xd + 3*\fw + 2.5*\g}
 \pgfmathsetmacro{\xq}{\xc + \fw/2}
 \pgfmathsetmacro{\xo}{\xc + 1.5*\fw + \g}
-\pgfmathsetmacro{\xrise}{\xf - 5.4}
+\pgfmathsetmacro{\xrise}{\xf - 4.6}
+\pgfmathsetmacro{\yfrom}{\ylabel - 3.6}
 \pgfmathsetmacro{\yown}{\ybar - 11.6}
 \pgfmathsetmacro{\yother}{\ybar - 13.6}
 \pgfmathsetmacro{\ybranch}{\yhead - 4.4}
-\pgfmathsetmacro{\yrise}{\ytoptwo - 6.2}
-\draw[flowarrow, other] (\xo, \ybar - 9.4) -- (\xo, \yother) -- (\xr, \yother) -- (\xr, \ytoptwo - 1.5);
+\pgfmathsetmacro{\ym}{\ytoptwo - 16}
+\draw[flowarrow, other] (\xo, \yfrom) -- (\xo, \yother) -- (\xr, \yother) -- (\xr, \ytoptwo - 1.5);
 \draw[white, line width=2pt] (\xrise, \yother + 1) -- (\xrise, \yother - 1);
-\draw[flowarrow, rounded corners=0.8mm] (\xq, \ybar - 9.4) -- (\xq, \yown) -- (\xs, \yown) -- (\xs, \ybranch) -- (\xd + \fw/2, \ybranch) -- (\xd + \fw/2, \ytoptwo - 1.5);
-\draw[flowarrow, rounded corners=0.8mm] (\xrise, \yown) -- (\xrise, \yrise) -- (\xf + 0.5, \yrise);
-\node[anchor=east, inner sep=0] at (\xq - 1, \ybar - 10.3) {$f$};
+\draw[flowarrow, rounded corners=0.8mm] (\xq, \yfrom) -- (\xq, \yown) -- (\xs, \yown) -- (\xs, \ybranch) -- (\xd + \fw/2, \ybranch) -- (\xd + \fw/2, \ytoptwo - 1.5);
+\node[circle, draw=flow, line width=0.5pt, inner sep=0, minimum size=4mm] (or) at (\xrise, \ym) {or};
+\draw[flowarrow] (\xrise, \yown) -- (or);
+\draw[flowarrow] (or) -- (\xf + 0.4, \ym);
 \node[anchor=north east, inner sep=0, align=right] at (\xrise - 1, \yhead - 3.2) {foot's rise above\\[-0.2ex]its own pattern, $w$};
 \heading{\xd, \yhead}{(d) Model inputs}
 \heading{\xu - 2, \yhead}{(e) U-Net, $M$}
@@ -134,8 +133,8 @@
 \foreach \t in {0, 1.5} {\pgfmathsetmacro{\x}{\xsd + 1.5 + (\fw - 2.6)*\t/\sdmax} \tick{\x}{\ybartwo}{\t}}
 \bartitle{\xsd + \fw/2, \ybartwo - 6}{SD (°C)}
 
-% (e): four resolutions, the block height drawn by the cell grid's height; skip connections dashed
-\pgfmathsetmacro{\yzero}{\ytoptwo - 10}
+% (e): four resolutions, the block height drawn by the cell grid's height
+\pgfmathsetmacro{\yzero}{\ytoptwo - 16}
 \draw[flowarrow] (\xd + \four + 1.5, \yzero) -- (\xu - 1, \yzero);
 \node[anchor=south, inner sep=0] at (\xd + \four/2 + \xu/2 + 0.25, \yzero + 1) {$d, p, r$};
 \foreach \level/\height/\center/\cells in {0/12/0/128\,$\times$\,48, 1/8/11.2/64\,$\times$\,24, 2/5.5/19.15/32\,$\times$\,12, 3/3.5/24.85/16\,$\times$\,6} {
@@ -148,7 +147,7 @@
   \else \node[anchor=south west, inner sep=0] at (\xe, \yc + \height/2 + 1) {\cells\ cells}; \fi
   \ifnum\level<3
     \filldraw[fill=block, draw=ink, line width=0.4pt] (\xdc, \ylow) rectangle ++(\bw, \height);
-    \draw[netarrow, dash pattern=on 1pt off 0.8pt] (\xe + \bw + 0.4, \yc) -- (\xdc - 0.4, \yc);
+    \draw[netarrow] (\xe + \bw + 0.4, \yc) -- (\xdc - 0.4, \yc);
   \fi
 }
 \foreach \level/\low/\nexttop in {0/6/7.2, 1/15.2/16.4, 2/21.9/23.1} {
@@ -158,10 +157,8 @@
   \draw[netarrow] (\xdc - \step + \bw + 0.3, \yzero - \nexttop - 0.9) -- (\xdc - 0.3, \yzero - \low + 0.9);
 }
 \pgfmathsetmacro{\xout}{\xu + 6*\step + \bw}
-\pgfmathsetmacro{\ym}{\yrise - 8}
-\draw[flowarrow] (\xout + 1, \ym) -- (\xf + 0.5, \ym);
-\node[anchor=north, inner sep=0, align=center] at (\xout/2 + \xf/2 + 0.4, \ym - 1) {lesion's\\[-0.3ex]rise, $m$};
-\node[inner sep=0] at (\xf - 2, \yrise/2 + \ym/2) {or};
+\draw[flowarrow] (\xout + 0.8, \ym) -- (or);
+\node[anchor=north, inner sep=0, align=center] at (\xout/2 + \xf/2, \ym - 2.8) {lesion's\\[-0.3ex]rise, $m$};
 
 % (f): the one-foot reading's decision, its lesion enlarged and the marks named under it
 \foot{\xf, \ytoptwo}{f_one_foot}

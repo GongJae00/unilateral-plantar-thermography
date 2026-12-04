@@ -16,6 +16,7 @@ FEET = dict(one_foot='One foot', two_foot='Both feet')      # the model's readin
 NAMES = dict(pre_ulcer='Pre-ulcerative inflammation', deep_injury='Deep tissue injury', ulcer='Open ulcer', infection='Infection',
              osteomyelitis='Osteomyelitis', charcot='Charcot foot')      # the conditions, in the same way
 MODEL_MARK, RULE_MARK = dict(marker='o', ls='none', color=MODEL, ms=3.6, zorder=3), dict(marker='s', ls='none', color=RULE, mfc='white', ms=3.6, zorder=2)      # a row's values
+UNDER_KEY = 0.72         # where a guide ends under a panel's key
 COMPARISON_MM = 91      # the height of a figure of two comparisons and the rows beside them
 
 
@@ -43,7 +44,7 @@ def three_panels():
     """A figure with two comparisons over their differences and, beside them, rows over the whole height: (figure, the two pairs of axes, the
     rows' axes)."""
     fig = plt.figure(figsize=(TEXT_MM * MM, COMPARISON_MM * MM))
-    grid = fig.add_gridspec(2, 5, height_ratios=[2.1, 1], width_ratios=[1, 1, 0.03, 1.05, 0.7])     # the third column keeps the rows' names away from the second panel
+    grid = fig.add_gridspec(2, 5, height_ratios=[2.1, 1], width_ratios=[1.12, 0.88, 0.03, 1.05, 0.7])     # the third column keeps the rows' names away from the second panel
     return fig, [[fig.add_subplot(grid[row, column]) for row in range(2)] for column in range(2)], [fig.add_subplot(grid[:, column]) for column in (3, 4)]
 
 
@@ -67,18 +68,24 @@ def comparison_panels(axes, x, leads, gaps, title, xlabel, tick_labels, differen
     return rule, model, *further
 
 
-def guide(axes, at, text, height):
-    """A line through both axes at the comparison the paper states, named beside it at a height where no curve runs."""
-    for ax in axes:
-        ax.axvline(at, color=OTHER, lw=0.6, zorder=0)
-    at_end = at > np.mean(axes[0].get_xlim())
-    axes[0].annotate(text, (at, height), xytext=(-3 if at_end else 3, 0), textcoords='offset points', color=GUIDE_TEXT,
-                     fontsize=plt.rcParams['legend.fontsize'], ha='right' if at_end else 'left', va='top', linespacing=1.1)
+def guide(axes, at, text, top=1):
+    """A line through both axes at the comparison the paper states, in the upper one to a share of its height, named beside it at the foot of
+    the lower one, under the zero line."""
+    for ax, end in zip(axes, (top, 1)):
+        ax.axvline(at, ymax=end, color=OTHER, lw=0.6, zorder=0)
+    at_end = at > np.mean(axes[1].get_xlim())
+    axes[1].annotate(text, (at, axes[1].get_ylim()[0]), xytext=(-3 if at_end else 3, 1.5), textcoords='offset points', color=GUIDE_TEXT,
+                     fontsize=plt.rcParams['legend.fontsize'], ha='right' if at_end else 'left', va='bottom')
 
 
 def key(ax, handles, labels):
-    """The key of two panels that share their axis and lines, in the empty top of the second."""
-    ax.legend(handles, labels, loc='upper left', handlelength=2.3, handletextpad=0.6, labelspacing=0.35, borderpad=0, borderaxespad=0.2)
+    """The key of a panel's lines in its empty corner over the rising curves."""
+    ax.legend(handles, labels, loc='upper left', handlelength=1.8, handletextpad=0.5, labelspacing=0.3, borderpad=0.1, borderaxespad=0.5)
+
+
+def line_name(ax, x, y, name, color, offset=(0, 4), ha='center', va='bottom'):
+    """A line's name beside one of its points, in its color."""
+    ax.annotate(name, (x, y), xytext=offset, textcoords='offset points', ha=ha, va=va, color=color, fontsize=plt.rcParams['legend.fontsize'])
 
 
 def difference_rows(ax, y, gaps):

@@ -104,7 +104,7 @@ def lesion_conditions():
         'pre-ulcerative inflammation \\cite{stess1986,nishide2009,oe2017,renero2018,bougrine2022,schuster2017}, deep tissue injury \\cite{higashino2014,koerner2019}, ulcers '
         '\\cite{stess1986,holman2024,collins2025}, infection and osteomyelitis \\cite{hutting2020,vannetten2013,collins2025} and Charcot feet \\cite{vannetten2013}. The sites of deep tissue injury and '
         'osteomyelitis, the shapes, depths and calluses and the width in Charcot feet are our choice.')
-    return table('Conditions After Which the Lesions Were Drawn.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}', rows, [note],
+    return table('Conditions After Which the Lesions Were Drawn.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lrrrr@{\hspace{9pt}}rrrrr@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{2.5pt}')
 
 
@@ -163,7 +163,7 @@ def difference(lead):
 def against(reading, names):
     """The detector among names that located the most lesions, which favors it, and the model's difference from it."""
     if not names:
-        return ['---', '---']
+        return [r'\multicolumn{2}{c}{---}']
     lead = max((RIVALS['test'][reading][name] for name in names), key=lambda lead: lead['best'])
     return [percent(lead['best']), difference(lead)]
 
@@ -189,7 +189,7 @@ def detectors():
             row(r'\quad Denoising autoencoder', ['denoising_one_foot'], ['denoising_two_foot']),
             *block('Trained on planted lesions'),
             row(r'\quad Linear model', ['linear_one_foot'], ['linear_two_foot']),
-            row(r'\quad Model without lesion-free mean and SD', ['no_people_one_foot'], ['no_people_two_foot']),
+            row(r'\quad Model without $p$', ['no_people_one_foot'], ['no_people_two_foot']),
             rf"\quad Model & {percent(model['one_foot'])} & Reference & {percent(model['two_foot'])} & Reference \\"]
     literal = ' and '.join(sorted({percent(ALARM['lesion_free_alarm'][rule]) for rule in criteria.LITERAL_RULES}))
     note = latex(
@@ -199,8 +199,8 @@ def detectors():
         "remove the mean difference between the feet, one at the six sites and the tolerant form at every cell against the other foot's maximum within "
         f"{TOLERANCE_CM} cm. The angiosome estimator takes the hottest cell of an arterial territory minus the territory's mean or, with both feet, the left-right difference of a territory minus that of the "
         'whole feet. The center-surround row holds the better of two ways to standardize the filter. Every detector but the rules and the angiosome estimator also has the alarm of the whole '
-        'foot ($w$ in Table~\\ref{tab:procedure}). PaDiM reads the features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that uses one foot only or, for the six-site rule, needs both. Abbreviation: SD, standard deviation.')
-    return table(f'Located Sensitivity to Pre-Ulcerative Lesions of {RISE:g} °C by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrlrl@{}}', rows, [note],
+        'foot ($w$ in Table~\\ref{tab:procedure}). PaDiM reads the features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that uses one foot only or, for the six-site rule, needs both. The input $p$ is the mean and standard deviation of lesion-free feet.')
+    return table(f'Located Sensitivity to Pre-Ulcerative Lesions of {RISE:g} °C by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrl@{\hspace{14pt}}rl@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')
 
 

@@ -11,8 +11,8 @@ import numpy as np
 
 from comparison.criteria import ALARM_RATE, RULES
 from comparison.located import RESULTS, WIDTHS_CM
-from figures.style import (MODEL, MODEL_MARK, OTHER, OTHER_READING, RULE, RULE_MARK, comparison_panels, curves, difference_range, difference_rows,
-                           guide, key, percent, save, three_panels)
+from figures.style import (MODEL, MODEL_MARK, OTHER, OTHER_READING, RULE, RULE_MARK, UNDER_KEY, comparison_panels, curves, difference_range,
+                           difference_rows, guide, key, line_name, percent, save, three_panels)
 from lesions.build import RISE
 
 LOCATED = json.loads(RESULTS.read_text())
@@ -32,9 +32,11 @@ def one_foot(out):
     rule, model, with_both, form, *_ = comparison_panels(rise_axes, at, by_rise, by_rise, '(a) By peak rise', 'Peak rise (\N{DEGREE SIGN}C)', [f'{rise:g}' for rise in at],
                                                          differences, [(both_feet, dict(color=RULE, **OTHER_READING)), *forms])
     comparison_panels(rate_axes, levels, by_rate, by_rate, '(b) By alarm rate', 'Alarm rate (%)', [f'{100 * rate:.0f}' for rate in levels], differences)
-    guide(rise_axes, RISE, 'main\ncomparison', 0.985)
-    guide(rate_axes, ALARM_RATE, 'rule’s rate', 0.66)
-    key(rate_axes[0], [model, rule, with_both, form], ['model', 'best one-foot rule', 'best rule, both feet', 'each one-foot rule'])
+    guide(rise_axes, RISE, 'main comparison', UNDER_KEY)
+    guide(rate_axes, ALARM_RATE, 'rule’s rate')
+    key(rise_axes[0], [with_both, rule, form, model], ['best rule, both feet', 'best one-foot rule', 'each one-foot rule', 'model'])
+    for name, whose, color in (('model', 'method', MODEL), ('best rule', 'best', RULE)):
+        line_name(rate_axes[0], levels[-2], curves(by_rate)[whose][-2], name, color)
     rise_axes[0].set_ylabel('Located sensitivity (%)')
     rise_axes[1].set_ylabel('Difference (points)')
 
@@ -45,7 +47,7 @@ def one_foot(out):
     for text, whose, mark in (('best rule', 'best', RULE_MARK), ('model', 'method', MODEL_MARK)):
         values = curves(leads)[whose]
         sensitivity.plot(values, y, **mark)
-        sensitivity.annotate(text, (values[0], y[0]), xytext=(0, 4), textcoords='offset points', ha='center', color=mark['color'], fontsize=7)
+        line_name(sensitivity, values[0], y[0], text, mark['color'])
     difference_rows(difference, y, leads)
     sensitivity.set_title('(c) By place and width', loc='left', fontweight='bold')
     sensitivity.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Located sensitivity (%)')

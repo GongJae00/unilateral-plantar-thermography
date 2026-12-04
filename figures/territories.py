@@ -97,7 +97,7 @@ def territories(out):
     left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
     bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(3))
     bar.set_label('Cooling (°C)')
-    for case, text, cell in [('uncooled', 'alarm', lateral_alarm(record['uncooled']['other_peaks'], range(40, 70))), ('uncooled', 'lateral heel', (92, 41.3)),
+    for case, text, cell in [('uncooled', 'alarm', lateral_alarm(record['uncooled']['other_peaks'], range(40, 70))), ('uncooled', 'lateral heel', (92, 36)),
                              ('PT', 'alarm,\nuncooled too', lateral_alarm(record['PT']['other_peaks'], range(25, 65))),
                              ('PT', 'alarm only\nwhen cooled', lateral_alarm(record['PT']['added_peaks'], range(85, 110)))]:
         label(panels[case], text, cell_xy(cell, cm), (GRID[1] * cm[1] + 0.3, (cell[0] + 0.5) * cm[0]))

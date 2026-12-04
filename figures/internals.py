@@ -21,12 +21,13 @@ from comparison import criteria as C, references
 from comparison.internals import LEVELS, RESULTS, TEMPERATURES, level_maps
 from figures.example import BUILD, MARK, case_outcome, case_pixels, case_readings, operating_points, temperature_range, typical_case
 from figures.feet import cell_xy, close_to_foot, credit_circle, outline_on_cells, smooth_map, thermogram_on_cells, under
-from figures.style import FEET, GUIDE_TEXT, MM, MODEL, NAMES, OTHER, OTHER_READING, RULE, TEXT_MM, ZERO, axes_at, percent, save
+from figures.style import FEET, GUIDE_TEXT, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, ZERO, axes_at, percent, save
 from layer.cells import person_folds
 from lesions.placement import lesion_center
 
-REFERENCE_MARKS = {"foot's mean": dict(marker='o', mfc='white', mec=MODEL), 'skin around': dict(marker='o', mfc=MODEL, mec=MODEL),
-                   'other foot': dict(marker='s', mfc='white', mec=RULE, zorder=3), 'skin around, both': dict(marker='D', mfc=RULE, mec=RULE)}
+# Triangles, since discs and squares are the model and the rules: up and black within the foot, down and blue with the other foot, filled against the skin around.
+REFERENCE_MARKS = {"foot's mean": dict(marker='^', mfc='white', mec=MODEL), 'skin around': dict(marker='^', mfc=MODEL, mec=MODEL),
+                   'other foot': dict(marker='v', mfc='white', mec=RULE, zorder=3), 'skin around, both': dict(marker='v', mfc=RULE, mec=RULE)}
 INPUT_COLORS = {'own foot': MODEL, 'other foot': RULE, 'lesion-free mean': '#9fb9d8', 'lesion-free SD': OTHER}
 LEVEL_NAMES = [f'{rows} \N{MULTIPLICATION SIGN} {cols}' for rows, cols in [(128, 48), (64, 24), (32, 12), (16, 6), (32, 12), (64, 24), (128, 48)]]
 # The conditions that leave the rest of the foot as it is in black and gray, those that warm the whole foot in blues.
@@ -96,12 +97,10 @@ def lesion_in_the_model(fig):
 def response_panel(ax, record):
     """The output's gradient with respect to the foot's own temperature by distance from the cell that is read, as a share of its largest."""
     ax.axhline(0, color=ZERO, lw=0.8)
-    for reading, style in (('one_foot', dict(lw=1.2)), ('two_foot', OTHER_READING)):
-        rings = record[reading]['response']['gradient_by_distance_cm']
-        middles, values = [sum(map(float, ring.split('-'))) / 2 for ring in rings], np.array(list(rings.values()))
-        ax.plot(middles, values / values.max(), color=MODEL, label=FEET[reading].lower(), **style)
-    ax.set(xlim=(0, 6), xticks=[0, 2, 4, 6], ylim=(-0.2, 1.05), yticks=[0, 0.5, 1], xlabel='Distance (cm)', ylabel='Influence on the output')
-    ax.legend(loc='upper right', handlelength=1.4, handletextpad=0.5, borderaxespad=0)
+    rings = record['response']['gradient_by_distance_cm']
+    middles, values = [sum(map(float, ring.split('-'))) / 2 for ring in rings], np.array(list(rings.values()))
+    ax.plot(middles, values / values.max(), color=MODEL, lw=1.2)
+    ax.set(xlim=(0, 6), xticks=[0, 2, 4, 6], ylim=(-0.2, 1.05), yticks=[0, 0.5, 1], xlabel='Distance (cm)', ylabel='Share of the largest')
 
 
 def separation_panel(ax, record):
@@ -161,15 +160,15 @@ def internals(out):
         shares_panel(ax, record[reading])
         ax.set_yticklabels([])
     lesion_in_the_model(fig)
-    response_panel(axes_at(fig, LEFT_MM, BELOW_MM, 21, PANEL_MM), record)
+    response_panel(axes_at(fig, LEFT_MM, BELOW_MM, 21, PANEL_MM), record['one_foot'])
     separation_panel(axes_at(fig, LEVELS_MM, BELOW_MM, (len(LEVELS) + 1) * FOOT_MM, PANEL_MM), record['one_foot'])
 
     key = dict(loc='lower left', borderaxespad=0, columnspacing=1.0, handletextpad=0.5)
     standing_out.legend(bbox_to_anchor=(0, 1.02), ncol=2, handlelength=0.8, **key)
-    inputs[0].legend(bbox_to_anchor=(0, 1.02), ncol=4, handlelength=1.0, **key)
-    for name, left, top in [('(a) What a lesion stands out from', 36, 3), ('(b) Inputs, one foot', 94, 3), ('(c) Inputs, both feet', 136, 3),
-                            ('(d) Foot', LEFT_MM - 8, FOOT_TOP_MM - 3), ('(e) What each level of the model holds for a lesion, with one foot', LEVELS_MM - 8, FOOT_TOP_MM - 3),
-                            ('(f) Reach', LEFT_MM - 8, BELOW_MM - 3), ('(g) Lesions told from lesion-free feet, with one foot', LEVELS_MM - 8, BELOW_MM - 3)]:
+    inputs[1].legend(bbox_to_anchor=(1, 1.02), ncol=2, handlelength=1.0, **key | dict(loc='lower right'))
+    for name, left, top in [('(a) Rise by reference', 36, 3), ('(b) Inputs, one foot', 94, 3), ('(c) Inputs, both feet', 136, 3),
+                            ('(d) Foot', LEFT_MM - 8, FOOT_TOP_MM - 3), ('(e) Similarity to a lesion by level', LEVELS_MM - 8, FOOT_TOP_MM - 3),
+                            ('(f) Influence by distance', LEFT_MM - 8, BELOW_MM - 3), ('(g) Separation from lesion-free feet by level', LEVELS_MM - 8, BELOW_MM - 3)]:
         named(fig, name, left, top)
     save(fig, out, 'fig5_internals')
 

@@ -16,8 +16,8 @@ from matplotlib.legend_handler import HandlerTuple
 from comparison import conditions, located, mirrored_warmth
 from comparison.criteria import RULES
 from detectors.rules import RULE_DEGC
-from figures.style import (FEET, MODEL, MODEL_MARK, NAMES, OTHER, OTHER_READING, RULE, RULE_MARK, comparison_panels, difference_range, difference_rows,
-                           guide, key, percent, save, three_panels)
+from figures.style import (FEET, MODEL, MODEL_MARK, NAMES, OTHER, OTHER_READING, RULE, RULE_MARK, UNDER_KEY, comparison_panels, difference_range,
+                           difference_rows, guide, key, line_name, percent, save, three_panels)
 from lesions.build import RISE
 
 GUIDELINE = dict(color='0.25', marker='^', mfc='white', ms=3, lw=0.8, zorder=2)     # the six-site rule as the guideline reads it, between the other forms' gray and the best form
@@ -40,10 +40,14 @@ def other_foot(out):
                       [f'{100 * share:.0f}' for share in shares], differences, [([of['one_foot']['method'] for of in warm.values()], one_foot)])
     for ax in share_axes:
         ax.set_xlim(-0.08, 1.08)
-    guide(rise_axes, RISE, 'main\ncomparison', 0.985)
-    key(share_axes[0], [both, one, best, guideline, form], ['model, both feet', 'model, one foot', 'best form of the rule', f'six sites at {RULE_DEGC} \N{DEGREE SIGN}C', 'each form'])
+    guide(rise_axes, RISE, 'main comparison', UNDER_KEY)
+    key(rise_axes[0], [both, one, best, form], ['model, both feet', 'model, one foot', 'best rule', 'each form'])
+    line_name(rise_axes[0], at[-1], guideline.get_ydata()[-2], f'six sites at {RULE_DEGC} \N{DEGREE SIGN}C', guideline.get_color(), (2, -8), 'right', 'top')
+    for of, name, color, (x, offset, ha) in (('two_foot', 'both feet', MODEL, (0, (6, 2), 'left')), ('one_foot', 'one foot', MODEL, (-1, (0, 3), 'right'))):
+        line_name(share_axes[0], shares[x], [record[of]['method'] for record in warm.values()][x], name, color, offset, ha)
+    line_name(share_axes[0], shares[0], [record['two_foot']['best'] for record in warm.values()][0], 'best rule', RULE, (6, 2), 'left')
     rise_axes[0].set_ylabel('Located sensitivity (%)')
-    rise_axes[1].set_ylabel('Both feet minus\none (points)')
+    rise_axes[1].set_ylabel('Gain (points)')
 
     first = 3.4 * np.arange(len(NAMES))[::-1]      # three lines per condition: its name, one foot, both feet
     for readout, marks in MARKS.items():
@@ -51,15 +55,15 @@ def other_foot(out):
             for reading, line in zip(FEET, (1, 0)):
                 sensitivity.plot([record[readout][condition][at_rise][reading][whose] for condition in NAMES], first + line, **mark)
     difference_rows(difference, first + 0.5, [record['by_condition'][condition][at_rise]['second_foot'] for condition in NAMES])
-    located_marks, anywhere = ([tuple(sensitivity.plot([], [], **mark)[0] for mark in marks.values())] for marks in MARKS.values())
-    sensitivity.legend(located_marks + anywhere, ['located', 'alarm anywhere'], handler_map={tuple: HandlerTuple(ndivide=None, pad=0.6)}, loc='upper left', ncol=2,
-                       handlelength=1.6, columnspacing=1.2, borderpad=0, borderaxespad=0.4)
+    (rule, model), anywhere = ([sensitivity.plot([], [], **mark)[0] for mark in marks.values()] for marks in MARKS.values())
+    sensitivity.legend([rule, model, (rule, model), tuple(anywhere)], ['best rule', 'model', 'located', 'alarm anywhere'], handler_map={tuple: HandlerTuple(ndivide=None, pad=0.6)},
+                       loc='upper left', ncol=2, handlelength=1.5, handletextpad=0.5, columnspacing=1.0, labelspacing=0.3, borderpad=0, borderaxespad=0.4)
     sensitivity.set_title('(c) By condition', loc='left', fontweight='bold')
     sensitivity.set(xlim=(0, 1), xlabel='Lesions (%)')
-    difference.set(xlabel='Both feet minus\none (points)')
+    difference.set(xlabel='Gain (points)')
     percent(sensitivity.xaxis, difference.xaxis)
     for ax in (sensitivity, difference):
-        ax.set(ylim=(-0.8, 3.4 * len(NAMES) + 0.7))
+        ax.set(ylim=(-0.8, 3.4 * len(NAMES) + 1.5))
         for above in first + 2.65:
             ax.axhline(above, color=OTHER, lw=0.5)
     sensitivity.set_yticks(np.concatenate([first + 1, first]), np.repeat([name.lower() for name in FEET.values()], len(NAMES)))

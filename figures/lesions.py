@@ -29,7 +29,7 @@ SHARE_CM, MIDDLE_FEET = 3.6, 20     # the side of the square whose area is a sha
 HEIGHT_MM, LEFT_MM, RIGHT_MM = 147, 8, 13
 COLUMN_MM = (TEXT_MM - LEFT_MM - RIGHT_MM) / len(NAMES)
 TOPS_MM = dict(sites=12, thermogram=48.5, change=84.5, width=122)      # of each row, below the figure's top
-ROWS = dict(sites='(a) Sites planted', thermogram='(b) One foot with its lesion, minus the foot’s mean', change='(c) Change planted on that foot', width='(d) Width at the skin')
+ROWS = dict(sites='(a) Sites planted', thermogram='(b) Foot with the lesion, minus the foot’s mean', change='(c) Change planted on that foot', width='(d) Width at the skin')
 
 
 def typical_lesion(lesions, condition):
@@ -113,7 +113,7 @@ def lesions(out):
     fig = plt.figure(figsize=(TEXT_MM * MM, HEIGHT_MM * MM), layout='none')
     for column, (condition, name) in enumerate(NAMES.items()):
         of_condition = planted[planted.condition == condition]
-        fig.text((LEFT_MM + (column + 0.5) * COLUMN_MM) / TEXT_MM, 1 - 4 / HEIGHT_MM, name.replace(' inf', '\ninf'), ha='center', va='center', fontweight='bold', linespacing=1.1)
+        fig.text((LEFT_MM + (column + 0.5) * COLUMN_MM) / TEXT_MM, 1 - 5.6 / HEIGHT_MM, name.replace(' inf', '\ninf'), ha='center', va='baseline', fontweight='bold', linespacing=1.1)
         sites_panel(foot_axes(fig, column, 'sites'), condition, middles, cm)
         temp, change, outline, center = planted_thermogram(typical_lesion(of_condition, condition))
         for row, shown in (('thermogram', temp - (temp - change)[outline].mean()), ('change', change)):

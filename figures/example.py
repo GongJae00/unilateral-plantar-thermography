@@ -63,8 +63,8 @@ def case_readings(lesion):
     sites = np.zeros_like(mask)
     sites[tuple(np.transpose(list(foot_sites(lesion_free, lesion_free > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values())))] = True
     above, (mean, sd) = deviation(temp, mask), lesion_free_atlases()[fold]
-    at_sites = np.where(sites, above, np.nan)
-    readings = dict(one_range=above, one_atlas=(above - mean) / sd, one_hottest=np.where(np.isnan(above), np.nan, temp), one_itr=at_sites - np.nanmin(at_sites),
+    at_sites = np.where(sites, np.nan_to_num(above, nan=-np.inf), np.nan)      # a site outside the reading region is drawn and not read
+    readings = dict(one_range=above, one_atlas=(above - mean) / sd, one_hottest=np.where(np.isnan(above), np.nan, temp), one_itr=at_sites - np.nanmin(above[sites]),
                     tolerant=np.where(reading_region(mask & ref_mask), tolerant_map(temp, mask, ref_temp, ref_mask, cm), np.nan))
     for reading, recipe in READINGS.items():
         nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
@@ -82,13 +82,14 @@ def case_outcome(readings, point, cells):
 
 def margin_map(ax, outcome, cells, foot, at_sites=False):
     """A detector's margin over its threshold on its own cells, over the whole foot in light gray, with the threshold's contour, the 2 cm
-    credit circle around the lesion's center and the mark; a detector of single sites as a disc at each."""
+    credit circle around the lesion's center and the mark; a detector of single sites as a disc at each, empty where the site lies outside the region that is read."""
     margins, mask, cm = outcome['margins'], cells['mask'], cells['cm']
     extent = (0, mask.shape[1] * cm[1], mask.shape[0] * cm[0], 0)
     if at_sites:
         unread_foot(ax, foot, extent)
-        sites = np.argwhere(~np.isnan(margins))
-        shown = ax.scatter(*cell_xy(sites.T, cm), c=margins[tuple(sites.T)], s=34, ec=MODEL, lw=0.5, **MARGINS)
+        read, unread = np.argwhere(np.isfinite(margins)), np.argwhere(np.isneginf(margins))
+        shown = ax.scatter(*cell_xy(read.T, cm), c=margins[tuple(read.T)], s=34, ec=MODEL, lw=0.5, **MARGINS)
+        ax.scatter(*cell_xy(unread.T, cm), s=34, fc='none', ec=MODEL, lw=0.5)
     else:
         shown, fine = smooth_map(ax, margins, ~np.isnan(margins), extent, foot, **MARGINS)
         ax.contour(np.where(np.isnan(fine), -9, fine), levels=[0], colors=MODEL, linewidths=0.6, extent=shown.get_extent(), origin='upper')
