@@ -1,7 +1,8 @@
-"""Lesions planted on feet and read by the measurement layer, in four builds.
+"""Lesions planted on feet and read by the measurement layer, in five builds.
 
   test               every foot of INAOE's people with diabetes with the six conditions of lesions/law.py, and one foot of each
                      capture of two other cameras (data/external.py) with the pre-ulcerative lesions
+  whole_foot         one foot of each capture of the two other cameras with the conditions that warm the foot as a whole
   standup            one foot of each capture of a third camera, STANDUP, with the pre-ulcerative lesions
   second_simulation  the same INAOE feet with the lesions of lesions/second_simulation.py in place of the pre-ulcerative ones
   training           every INAOE foot with pre-ulcerative lesions anywhere on it, as the model is trained on them (training_foot)
@@ -14,7 +15,7 @@ image, as the layer reads any image. The lesion's zone on the cells is where its
 INAOE foot is the target against its other foot as layer/cells.py stored it. A capture of another camera is read on both feet
 without a lesion, each as the target against the other, and on the target foot with its lesions.
 
-    OMP_NUM_THREADS=1 uv run python -m lesions.build --build test|standup|second_simulation|training --out <dir> [--workers 6]
+    OMP_NUM_THREADS=1 uv run python -m lesions.build --build test|whole_foot|standup|second_simulation|training --out <dir> [--workers 6]
 Outputs in <dir>: rows.csv, one row per read (read 'free' or 'lesion'; cache_row its row in the foot's cache), with the
 lesion's condition, zone, k, weight, center, parameters, rise, greatest rise, cell peak and zone size; cache/<dataset>_<foot>.npz,
 the reads' cells (temp, mask, zone, cm, ref) and the other feet they are read against (ref_temp, ref_mask). The training build
@@ -38,6 +39,7 @@ from lesions.placement import TOE_ZONES, ZONES, draw, foot_frame, nearest_zone
 RISE = 2.0               # degC, the peak rise of the main comparison, one of RISES
 RISES, SEEDS, TRAINING = law.CONFIG['rises_c'], law.CONFIG['seeds'], law.CONFIG['training']
 CONDITIONS = list(law.CONDITIONS)
+WHOLE_FOOT_CONDITIONS = [name for name, of in law.CONDITIONS.items() if 'whole_foot' in of]      # the conditions that warm the foot as a whole
 
 
 def planted_lesion(condition, zone, k, seed, foot, temp, mask, frame, pixel_mm):
@@ -74,9 +76,9 @@ def second_lesions(foot, temp, mask, frame, pixel_mm):
             yield row | {name: lesion[name] for name in second_simulation.PARAMETERS}, 0.0, {rise: (rise * warmth, 0.0) for rise in RISES}
 
 
-# A build's lesions on INAOE's feet of people with diabetes, and the other cameras on whose captures it plants pre-ulcerative lesions.
-BUILDS = dict(test=(partial(condition_lesions, CONDITIONS, SEEDS['INAOE']), ['IAC', 'CINVESTAV']), standup=(None, ['STANDUP']),
-              second_simulation=(second_lesions, []))
+# A build's lesions on INAOE's feet of people with diabetes, and the other cameras on whose captures it plants lesions, with their conditions.
+BUILDS = dict(test=(partial(condition_lesions, CONDITIONS, SEEDS['INAOE']), ['IAC', 'CINVESTAV'], ['pre_ulcer']),
+              whole_foot=(None, ['IAC', 'CINVESTAV'], WHOLE_FOOT_CONDITIONS), standup=(None, ['STANDUP'], ['pre_ulcer']), second_simulation=(second_lesions, [], []))
 
 
 def read_on_cells(temp, mask, pixel_mm, cells):
@@ -126,7 +128,7 @@ def inaoe_foot(foot, lesions_of, cache):
     return rows
 
 
-def external_capture(capture, cache):
+def external_capture(capture, conditions, cache):
     """The lesion-free reads of both feet of one capture of another camera and every lesion read of its target foot."""
     base = dict(dataset=capture['dataset'], unit=capture['person'], name=capture['name'], foot=capture['foot'])
     images, pixel_mm = outlined_feet(capture), capture['pixel_mm']
@@ -136,7 +138,7 @@ def external_capture(capture, cache):
 
     temp, outline = images['target']
     cells = cell_points(trimmed_outline(temp, outline, pixel_mm), EXTERNAL_FIT_PIXEL_MM)
-    lesions = condition_lesions(['pre_ulcer'], SEEDS[capture['dataset']], capture['foot'], temp, outline, foot_frame(temp, outline, pixel_mm), pixel_mm)
+    lesions = condition_lesions(conditions, SEEDS[capture['dataset']], capture['foot'], temp, outline, foot_frame(temp, outline, pixel_mm), pixel_mm)
     for lesion, read in lesion_reads(lesions, temp, outline, pixel_mm, cells, free['target'][2]):
         rows.append(dict(base, target='target', cache_row=len(reads), **lesion))
         reads.append((*read, 1))
@@ -198,9 +200,9 @@ if __name__ == '__main__':
             warmth, cooling = zip(*pool.imap(training_foot, range(len(inaoe_pairs()[1]))))
             np.savez_compressed(args.out / 'training.npz', warmth=warmth, cooling=cooling)
         else:
-            lesions_of, cameras = BUILDS[args.build]
+            lesions_of, cameras, conditions = BUILDS[args.build]
             feet = np.flatnonzero(inaoe_pairs()[0]['group'] == 'DM').tolist() if lesions_of else []
             rows = [row for foot in pool.imap(partial(inaoe_foot, lesions_of=lesions_of, cache=cache), feet) for row in foot]
-            rows += [row for capture in pool.imap(partial(external_capture, cache=cache), captures(cameras)) for row in capture]
+            rows += [row for capture in pool.imap(partial(external_capture, conditions=conditions, cache=cache), captures(cameras)) for row in capture]
             pd.DataFrame(rows).to_csv(args.out / 'rows.csv', index=False)
     print('wrote', args.out)

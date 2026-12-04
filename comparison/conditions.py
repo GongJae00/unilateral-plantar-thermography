@@ -24,8 +24,7 @@ import numpy as np
 from alarm.net import READINGS
 from comparison import criteria as C
 from data.inaoe import REPORTED
-from lesions.build import CONDITIONS, RISES
-from lesions.law import CONDITIONS as LAWS
+from lesions.build import CONDITIONS, RISES, WHOLE_FOOT_CONDITIONS
 
 RESULTS = Path('results/conditions.json')
 WHOLE_FOOT = ['one_level', *(f'{reading}_whole_c' for reading in READINGS)]      # how warm a foot is: its level, above its own pattern, above the other foot
@@ -56,7 +55,7 @@ def condition_readouts(directory, second_simulation, workers=6):
     with Pool(workers) as pool:
         over = lambda conditions, readout: dict(zip(conditions, pool.map(readout, conditions, chunksize=1)))
         return C.plain(dict(by_condition=over(CONDITIONS, partial(by_rise, table)), on_the_foot=over(CONDITIONS, partial(by_rise, table, radius_cm=np.inf)),
-                            whole_foot=over([name for name, law in LAWS.items() if 'whole_foot' in law], partial(whole_foot, table)),
+                            whole_foot=over(WHOLE_FOOT_CONDITIONS, partial(whole_foot, table)),
                             whole_foot_alone=whole_foot_alone(table), second_simulation=by_rise(C.tables(second_simulation))))
 
 

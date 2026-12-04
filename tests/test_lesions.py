@@ -126,5 +126,5 @@ def test_lesions_equal_the_reported_build(build, lesions_of, reported, inaoe_the
 
 def test_other_cameras_lesions_equal_the_reported_build(reported, other_cameras, tmp_path):
     stored = pd.read_csv(reported / 'test/rows.csv', low_memory=False).drop_duplicates('name').set_index('name')
-    rows = [row for name, load in EXTERNAL.items() for row in external_capture(load(name) | dict(foot=int(stored.foot[name])), tmp_path)]
+    rows = [row for name, load in EXTERNAL.items() for row in external_capture(load(name) | dict(foot=int(stored.foot[name])), ['pre_ulcer'], tmp_path)]
     assert_equal_to_the_reported_build(pd.DataFrame(rows), tmp_path, reported / 'test')
