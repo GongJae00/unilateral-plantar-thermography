@@ -65,7 +65,7 @@ The four sets are public and are not redistributed here. Extract them under `run
 | [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | 17, as a [review](https://doi.org/10.1177/19322968261432639) counts them | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 | [STANDUP](https://www.standupproject.eu/manager/?conf=default&route=/STANDUP_Database) | 145 with diabetes | `standup` | CC BY 4.0 |
 
-The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions planted. STANDUP was read once, after the model and every setting were fixed. INAOE comes with each foot cut out. `data/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn by hand.
+The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions planted. STANDUP was read once, after the model and every setting were fixed. INAOE comes with each foot cut out. `data/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn automatically and corrected by hand.
 
 ## Running it
 

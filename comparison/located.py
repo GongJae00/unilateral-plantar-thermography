@@ -2,7 +2,7 @@
 INAOE: the model with one foot against the best one-foot rule, and the model with both feet against the best form of the rule.
 
   by_rise        at every peak rise, the share of the lesions that reach it, each detector's located share, and both leads over all
-                 lesions, by region of the sole and by the lesion's width
+                 lesions, by region of the sole and by the lesion's width at the skin
   by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
                  keeps 2.2 degC and so alarms on more people
   matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at ALARM_RATE
@@ -20,6 +20,7 @@ import numpy as np
 
 from comparison import criteria as C
 from data.inaoe import REPORTED
+from layer.cells import inaoe_pairs
 from lesions.build import RISE, RISES
 from lesions.placement import LINE_ZONES, MIDFOOT_ZONES, TOE_ZONES
 
@@ -27,12 +28,19 @@ RESULTS = Path('results/located.json')
 RULES_AT_A_RATE = {reading: [rule for rule in rules if rule not in C.LITERAL_RULES] for reading, rules in C.RULES.items()}
 LOW_RATES = [0.05, 0.10, 0.20]
 REGIONS = dict(hallux=['hallux'], lesser_toes=[zone for zone in TOE_ZONES if zone != 'hallux'], heads=list(LINE_ZONES), midfoot=list(MIDFOOT_ZONES), heel=['heel'])
-WIDTHS_CM = {'under 2 cm': (0, 2), '2 to 3 cm': (2, 3), '3 to 4 cm': (3, 4), '4 to 6 cm': (4, np.inf)}      # no lesion is wider than 6 cm
+WIDTHS_CM = {'under 2 cm': (0, 2), '2 to 3 cm': (2, 3), '3 to 4 cm': (3, 4), 'over 4 cm': (4, np.inf)}
+
+
+def width_at_skin(lesions):
+    """The diameter of the disc with the area of each lesion's half-peak zone on the cells."""
+    cell_cm2 = inaoe_pairs()[1].prod(1)
+    return 2 * np.sqrt(lesions.zone_cells * cell_cm2[lesions.foot] / np.pi)
 
 
 def groups(lesions):
     regions = {region: lesions.zone.isin(zones).to_numpy() for region, zones in REGIONS.items()}
-    widths = {width: ((lesions.width_cm >= low) & (lesions.width_cm < high)).to_numpy() for width, (low, high) in WIDTHS_CM.items()}
+    at_skin = width_at_skin(lesions)
+    widths = {width: ((at_skin >= low) & (at_skin < high)).to_numpy() for width, (low, high) in WIDTHS_CM.items()}
     return C.everyone(lesions) | regions | widths
 
 

@@ -10,10 +10,9 @@ and reading region it takes. Their settings are in configs/detectors.json.
                  s_x^T C^-1 (e - mu) / sqrt(s_x^T C^-1 s_x), s_x = k(x - .), by the Woodbury identity.
   center_surround  a map is read inside the reading region, of the target's own temperatures or, with both feet, of the
                  tolerant rule (detectors/rules.py), through the bank of Gaussian centers minus their surround (a Gaussian
-                 of `surround` times the width), or without it. It is standardized by the lesion-free feet outside the
-                 read's fold, either by one SD per bank scale ('scale') or per cell ('cell', where POPULATION_MIN_FEET
-                 feet or more hold it), and the statistic of a cell is the largest standardized value over the bank's
-                 scales.
+                 of `surround` times the width). It is standardized by the lesion-free feet outside the read's fold,
+                 either by one SD per bank scale ('scale') or per cell ('cell', where POPULATION_MIN_FEET feet or more
+                 hold it), and the statistic of a cell is the largest standardized value over the bank's scales.
 
 A read's output is the largest statistic over the reading region, as the model's is.
 
@@ -148,12 +147,11 @@ def center_surround_bank(values, valid, cell_cm):
     return np.where(valid, np.stack(maps), np.nan)
 
 
-def unstandardized_map(spec, temp, mask, ref_temp, ref_mask, cell_cm, region):
+def unstandardized_map(other_foot, temp, mask, ref_temp, ref_mask, cell_cm, region):
     """One read's map before standardizing, NaN outside the region: the target's own temperatures on its mask, or the
-    tolerant rule's map on the region, through the bank when the filter has one."""
-    values, valid = (tolerant_map(temp, mask, ref_temp, ref_mask, cell_cm), region) if reads_other_foot(spec) else (temp, mask)
-    mapped = center_surround_bank(values, valid, cell_cm) if spec['bank'] else np.where(valid, values, np.nan)
-    return np.where(region, mapped, np.nan)
+    tolerant rule's map on the region, through the bank."""
+    values, valid = (tolerant_map(temp, mask, ref_temp, ref_mask, cell_cm), region) if other_foot else (temp, mask)
+    return np.where(region, center_surround_bank(values, valid, cell_cm), np.nan)
 
 
 def scored_regions(mask, ref_mask):
@@ -162,12 +160,10 @@ def scored_regions(mask, ref_mask):
 
 
 def unstandardized_maps(temp, mask, ref_temp, ref_mask, cell_cm, regions):
-    """{filter: its map of each read before standardizing} of the center-surround filters; those that share their images
-    and bank share one map per read."""
-    key = lambda spec: (spec['reading'], spec['bank'])
-    shared = {key(spec): [unstandardized_map(spec, t, m, ref_temp, ref_mask, c, r) for t, m, c, r in zip(temp, mask, cell_cm, regions[spec['reading']])]
-              for spec in {key(spec): spec for spec in CENTER_SURROUND.values()}.values()}
-    return {name: shared[key(spec)] for name, spec in CENTER_SURROUND.items()}
+    """{filter: its map of each read before standardizing} of the center-surround filters; those of one reading share one map per read."""
+    shared = {reading: [unstandardized_map(recipe['reads_other_foot'], t, m, ref_temp, ref_mask, c, r) for t, m, c, r in zip(temp, mask, cell_cm, regions[reading])]
+              for reading, recipe in READINGS.items()}
+    return {name: shared[spec['reading']] for name, spec in CENTER_SURROUND.items()}
 
 
 def fit_null(spec, maps):
@@ -182,8 +178,7 @@ def fit_null(spec, maps):
 def standardized_statistic(spec, null, raw):
     """A read's (row, col) statistic map: its standardized map, the largest over the bank's scales, -inf where it is undefined."""
     z = raw / null['sd'][:, None, None] if spec['standardized_by'] == 'scale' else (raw - null['mean']) / null['sd']
-    z = np.where(np.isnan(z), -np.inf, z)
-    return z.max(0) if spec['bank'] else z
+    return np.where(np.isnan(z), -np.inf, z).max(0)
 
 
 def lesion_free_map(directory, foot, row):

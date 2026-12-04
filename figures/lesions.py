@@ -12,6 +12,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Circle
 
+from comparison.located import width_at_skin
 from figures.example import BUILD, planted_thermogram
 from figures.feet import PIXEL_CM, image_map, mean_sole
 from figures.style import GUIDE_TEXT, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, ZERO, axes_at, save
@@ -31,12 +32,6 @@ SHARE_CM, MIDDLE_FEET = 4.0, 20     # the side of the square whose area is a sha
 HEIGHT_MM, LEFT_MM, RIGHT_MM = 146, 9, 10
 COLUMN_MM = (TEXT_MM - LEFT_MM - RIGHT_MM) / len(NAMES)
 TOPS_MM = dict(sites=11, thermogram=46, change=81, width=119)      # of each row, below the figure's top
-
-
-def width_at_skin(lesions):
-    """The diameter of the disc with the area of each lesion's half-peak zone on the cells."""
-    cell_cm2 = inaoe_pairs()[1].prod(1)
-    return 2 * np.sqrt(lesions.zone_cells * cell_cm2[lesions.foot] / np.pi)
 
 
 def typical_lesion(lesions, condition):
