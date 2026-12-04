@@ -13,10 +13,10 @@ from layer.cells import person_folds
 from lesions.build import main_reads, stored_reads
 
 STEPS = 3
-AFTER_STEPS = dict(linear='84e863b2fb50acf6bad5cd196d4906eb0bf523846671c67ef997c3f2b811c2a3',        # sha256 of the weights
-                   no_people='ad61af544481ede7156c09b977e1ec6e935d55f7758c8944963046b6a956f630')
-SCALING = dict(linear=dict(two_foot=(0.399363, 0.076574), one_foot=(0.426991, 0.114373)),             # mean and SD of the net's output
-               no_people=dict(two_foot=(0.201917, 0.258853), one_foot=(0.247179, 0.283759)))          # that the same steps save
+AFTER_STEPS = dict(linear='e8a948970c9afcfc70c62656df8daf982aefbec2ecd80f09da90c90814284293',        # sha256 of the weights
+                   no_people='d636cc012d7dfd87f45316e82f2b14b943522b92767c3b1ef31c8749cc6fef00')
+SCALING = dict(linear=dict(two_foot=(0.153571, 0.074103), one_foot=(0.161886, 0.074431)),             # mean and SD of the net's output
+               no_people=dict(two_foot=(0.078793, 0.145165), one_foot=(0.098164, 0.177089)))          # that the same steps save
 
 
 def test_the_reader_is_affine_in_its_input():

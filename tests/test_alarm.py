@@ -20,7 +20,7 @@ from lesions.law import CONFIG as LAW
 
 STEPS = 3
 PIN_THREADS = 4
-TRAINING = dict(batches='', weights='')
+TRAINING = dict(batches='f009e402f9a9670d0735ea1869d2c7bf4e64eb9a366e8a69d928cd2bc8acf76c', weights='2eb40e3e5b7803c2da60470684ca5ef1ca5915a2116c390ac18b747c5f2bb7ad')
 sha = lambda array: hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
 
 

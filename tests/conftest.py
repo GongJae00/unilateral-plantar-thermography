@@ -8,6 +8,8 @@ from data.external import CINVESTAV, IAC
 from data.inaoe import INAOE_FEET, REPORTED
 from layer.atlas import GRID
 
+torch.set_num_threads(1)      # a worker forked from a process whose torch holds more threads can wait on them forever
+
 
 @pytest.fixture(scope='session')
 def reported():
