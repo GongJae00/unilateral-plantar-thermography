@@ -12,7 +12,8 @@ mirrored, so that both have left-foot geometry (medial edge at low columns), as 
 
 Pixel size. IAC: the foot length from the EUR shoe size in the metadata, over the left foot's length in rows on the set's own
 outline, one value per capture. CINVESTAV: the README's 28 cm over 240 rows, the camera standing at a fixed distance. STANDUP, which
-gives neither: the size at which the mean length of a capture's two feet is STANDUP_FOOT_CM, the mean of INAOE's feet on their scale.
+gives neither: the size at which the mean length of a capture's two feet is STANDUP_FOOT_CM, the foot length of men and women in Peru
+(24.53 and 22.42 cm, the means of both feet in Apaza-Vilca and Huaman-Mamani's 78 adults of Puno), weighted by its 54 men and 91 women.
 """
 import numpy as np
 import pandas as pd
@@ -28,7 +29,7 @@ CINVESTAV_PIXEL_MM = 280 / 240
 CINVESTAV_PEOPLE = 17     # in its 108 captures, by Teixeira et al. 2026, doi:10.1177/19322968261432639
 ONE_FOOT = {'IR000097', 'IR000098', 'IR000099', 'IR100105', 'IR100106'}
 STANDUP = RUNS / 'datasets/standup/extracted/STANDUP_Database'
-STANDUP_ENLARGED, STANDUP_FOOT_CM = 4, 19.7
+STANDUP_ENLARGED, STANDUP_FOOT_CM = 4, 23.2
 OUTLINES = REPORTED / 'outlines'     # per set (IAC, CINVESTAV, STANDUP): read_, the outlines read here, and the rough ones data/outlines.py learns from
 
 
