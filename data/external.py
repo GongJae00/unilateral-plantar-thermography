@@ -4,8 +4,8 @@ IAC-TecMed has 19 people, each captured at T0, T5, T10 and T15. CINVESTAV (foot 
 them show a single foot and are left out, since a capture is read on both. Their feet are read on the outlines that data/outlines.py
 drew. STANDUP has people with diabetes in three groups of risk (R0 to R2), none with an ulcer or an amputation, and is read before
 its cold stress, one capture a person. Its images are 8-bit gray over a temperature range printed on each, which the listing in
-OUTLINES holds beside the outlines drawn by hand. The image as stored is the sensor's enlarged STANDUP_ENLARGED times, and it is read on
-the sensor's pixels, so that a planted lesion is no sharper than the camera sees.
+OUTLINES holds beside the outlines, drawn automatically and corrected by hand. The image as stored is the sensor's enlarged
+STANDUP_ENLARGED times, and it is read on the sensor's pixels, so that a planted lesion is no sharper than the camera sees.
 
 A capture's 'target' is the foot on the image's right, read as it is, and its 'other' the foot on the image's left,
 mirrored, so that both have left-foot geometry (medial edge at low columns), as data.inaoe.load_foot gives INAOE's.
