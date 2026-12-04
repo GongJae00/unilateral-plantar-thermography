@@ -170,6 +170,11 @@ def overall_leads(free, lesions, **operating_point):
     return {reading: groups['all'] for reading, groups in leads(free, lesions, everyone(lesions), **operating_point).items()}
 
 
+def second_foot(free, lesions, **operating_point):
+    """What the other foot adds over all the lesions: the model with both feet against the model with one."""
+    return lead(free, lesions, 'two_foot', ['one_foot'], **operating_point)
+
+
 def tables(directory):
     """Every read of a lesions build with its rule statistics, the model's output in its two readings, and the person it is
     resampled with."""

@@ -1,7 +1,7 @@
 """The comparison on the six conditions of lesions/law.py, five of which the model was not trained on, and on lesions made another
 way, on INAOE.
 
-  by_condition       at every rise, the share of the condition's lesions that reach it and both leads on them
+  by_condition       at every rise, the share of the condition's lesions that reach it, both leads on them and what the other foot adds
   on_the_foot        the same when an alarm anywhere on the foot counts: an infection, osteomyelitis or a Charcot foot warms the foot
                      as a whole, and an alarm on the right foot is already of use
   whole_foot         for the conditions that warm the foot as a whole, the share of feet that how warm the foot is alarms on alone, at the
@@ -35,7 +35,8 @@ def by_rise(table, condition='pre_ulcer', **operating_point):
     free, feet, out = C.free_units(table), table[table.read == 'free'].foot.nunique(), {}
     for rise in RISES:
         lesions = C.lesion_reads(table, rise, condition=condition)
-        out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions), **C.overall_leads(free, lesions, **operating_point))
+        out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions), second_foot=C.second_foot(free, lesions, **operating_point),
+                                 **C.overall_leads(free, lesions, **operating_point))
     return out
 
 

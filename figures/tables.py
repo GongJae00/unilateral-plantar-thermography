@@ -35,11 +35,11 @@ def latex(text):
     return text.replace('%', r'\%').replace(' °C', r'\,°C').replace(MINUS, r'$-$')
 
 
-def table(caption, label, columns, rows, note, environment='table*', placement='', tabular='tabular*', size=r'\small'):
+def table(caption, label, columns, rows, note, tabular='tabular*', size=r'\small'):
     """A LaTeX table in booktabs rules: rows holds its header and body, note the lines under it."""
-    return '\n'.join([rf'\begin{{{environment}}}{placement}', rf'\caption{{{latex(caption)}}}', rf'\label{{tab:{label}}}', size,
+    return '\n'.join([r'\begin{table}', rf'\caption{{{latex(caption)}}}', rf'\label{{tab:{label}}}', size,
                       rf'\begin{{{tabular}}}{columns}', r'\toprule', *rows, r'\bottomrule', rf'\end{{{tabular}}}', r'\par\smallskip\footnotesize',
-                      *note, rf'\end{{{environment}}}']) + '\n'
+                      *note, r'\end{table}']) + '\n'
 
 
 def sources():
@@ -84,12 +84,12 @@ def lesion_conditions():
         of_foot = f"{percent(foot['of_rise'][0])}\N{EN DASH}{percent(foot['of_rise'][1])}" if foot['share'] else '---'
         wounds = limits.get('wound', dict(share=0))['share']
         calluses = (1 - wounds) * limits['callus'] * sum(share * law.CONFIG['callus']['site_share'][zone] for zone, share in shares.items())
-        return ' & '.join([name.replace('\n', ' '), *(percent(sum(shares.get(zone, 0) for region in regions for zone in REGIONS[region])) for regions in sites.values()),
-                           '\N{EN DASH}'.join(f'{top:g}' for top in sorted({tops.min(), tops.max()})), percent(calluses), percent(wounds), of_foot,
-                           percent(CONDITIONS['by_condition'][condition][f'{RISE:g}']['reached'])]) + r' \\'
+        return ' & '.join([name, *(percent(sum(shares.get(zone, 0) for region in regions for zone in REGIONS[region])) for regions in sites.values()),
+                           '\N{EN DASH}'.join(f'{top:g}' for top in sorted({tops.min(), tops.max()})), percent(calluses), percent(wounds),
+                           percent(CONDITIONS['by_condition'][condition][f'{RISE:g}']['reached']), of_foot]) + r' \\'
 
-    rows = [r' & \multicolumn{4}{c}{Site, \%} & & \multicolumn{4}{c}{Percentage} \\', r'\cmidrule(lr){2-5}\cmidrule(l){7-10}',
-            r'Condition & Toes & Heads & Midfoot & Heel & Depth, mm & Callus & Wound & Foot & ' + latex(f'{RISE:g} °C') + r' \\', r'\midrule',
+    rows = [r' & \multicolumn{4}{c}{Site, \%} & Depth, & \multicolumn{3}{c}{Lesions, \%} & Whole foot, \\', r'\cmidrule(lr){2-5}\cmidrule(lr){7-9}',
+            r'Condition & Toes & Heads & Midfoot & Heel & mm & Callus & Wound & ' + latex(f'Reach {RISE:g} °C') + r' & \% of rise \\', r'\midrule',
             *(row(*named) for named in NAMES.items())]
     rises = [f'{rise:g}' for rise in RISES]
     shallow = {condition: percent(1 - limits['deep_share']) for condition, limits in law.CONDITIONS.items()}
@@ -99,13 +99,13 @@ def lesion_conditions():
         f"{', '.join(rises[:-1])} and {rises[-1]} °C that it reaches within {1 + heat.MOST_PERFUSION / heat.DERMIS[1]:g} times the perfusion of normal skin. Site, of all lesions drawn. Heads, the metatarsal heads. "
         f"Depth, of the top of the inflamed tissue, {law.CONFIG['dermis_top_mm']} mm in {shallow['pre_ulcer']}% of pre-ulcerative inflammation, all ulcers, {shallow['infection']}% of infections and {shallow['osteomyelitis']}% of "
         'osteomyelitis. Callus and wound, the lesions under a callus, which cools the skin over it, and with an open wound, whose bed is cooler than the skin '
-        f"around it. Foot, the part of the rise by which the whole foot warms as well, in {warmer['infection']}% of infections, {warmer['osteomyelitis']}% of osteomyelitis and all Charcot feet. {RISE:g} °C, the lesions that reach that rise. "
+        f"around it. Whole foot, the part of the rise by which the rest of the foot warms as well, in {warmer['infection']}% of infections, {warmer['osteomyelitis']}% of osteomyelitis and all Charcot feet. "
         'Sources: the sites of pre-ulcerative inflammation, ulcers and infection \\cite{bus2013,bus2021} and of Charcot feet \\cite{bradley2025,giurato2026}, and the width, wound and warmth of the foot in '
         'pre-ulcerative inflammation \\cite{stess1986,nishide2009,oe2017,renero2018,bougrine2022,schuster2017}, deep tissue injury \\cite{higashino2014,koerner2019}, ulcers '
         '\\cite{stess1986,holman2024,collins2025}, infection and osteomyelitis \\cite{hutting2020,vannetten2013,collins2025} and Charcot feet \\cite{vannetten2013}. The sites of deep tissue injury and '
         'osteomyelitis, the shapes, depths and calluses and the width in Charcot feet are our choice.')
     return table('Conditions After Which the Lesions Were Drawn.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrr@{}}', rows, [note],
-                 size=r'\small\setlength{\tabcolsep}{3pt}')
+                 size=r'\small\setlength{\tabcolsep}{2.5pt}')
 
 
 def procedure():
@@ -114,14 +114,17 @@ def procedure():
         ('1', r"$f \leftarrow$ weighted mean of the pixels in each cell of the sole map"),
         ('2', r"$d \leftarrow f$ minus the foot's mean"),
         ('3', r"$p \leftarrow$ mean and SD of $d$ in each cell over other people's lesion-free feet"),
-        ('4', r"$r \leftarrow 0$; $t, t_w \leftarrow$ the one-foot thresholds"),
-        ('', r"$w \leftarrow$ how much warmer the foot is than its own pattern leads one to expect"),
-        ('5', r"\textbf{if} the other foot is imaged:"),
-        ('', r"\quad $r \leftarrow$ the other foot's $d$, mirrored, its toe rows the highest $d$ nearby"),
-        ('', r"\quad $w \leftarrow$ the foot's mean minus the other foot's; $t, t_w \leftarrow$ the two-foot thresholds"),
-        ('6', r"$m \leftarrow M(d, p, r)$, the lesion's rise in each cell, standardized over lesion-free feet"),
-        ('7', r"alarm $\leftarrow$ $\max m \geq t$ \textbf{or} $w \geq t_w$"),
-        ('8', r"mark $\leftarrow$ the cell of $\max m$")]
+        ('4', r"\textbf{if} this foot alone is imaged:"),
+        ('5', r"\quad $r \leftarrow 0$"),
+        ('6', r"\quad $w \leftarrow$ how much warmer the foot is than its own pattern leads one to expect"),
+        ('7', r"\quad $t, t_w \leftarrow$ the one-foot thresholds"),
+        ('8', r"\textbf{else}:"),
+        ('9', r"\quad $r \leftarrow$ the other foot's $d$, mirrored, its toe rows the highest $d$ nearby"),
+        ('10', r"\quad $w \leftarrow$ the foot's mean minus the other foot's"),
+        ('11', r"\quad $t, t_w \leftarrow$ the two-foot thresholds"),
+        ('12', r"$m \leftarrow M(d, p, r)$, the lesion's rise in each cell, standardized over lesion-free feet"),
+        ('13', r"alarm $\leftarrow$ $\max m \geq t$ \textbf{or} $w \geq t_w$"),
+        ('14', r"mark $\leftarrow$ the cell of $\max m$")]
     training = law.CONFIG['training']
     note = latex(
         f'In $f$, the weight of a pixel rises from 0 at the outline to 1 at {EDGE_MM:g} mm inside it and is 0 on a steep edge more than {GATE_DROP_C} °C colder than the skin around, as between toes. '
@@ -138,7 +141,7 @@ def procedure():
         f"As lesion-free feet differ from one another, the toes were offset by up to {train.REGION_C['toes']:g} °C and slopes of up to {train.REGION_C['length']:g} °C from heel to toe and {train.REGION_C['width']:g} °C from side "
         f"to side were added, each on {100 * train.REGION_P:g}%. "
         f"On {100 * train.EDGE_P:g}% the outermost cells were mixed with a background of {train.SURROUND_C[0]:g} to {train.SURROUND_C[1]:g} °C, as a blurred or misplaced outline mixes them.")
-    return table('Procedure for One Foot, With the Other Foot Where It Is Imaged.', 'procedure', r'{@{}p{1.2em}@{}p{\dimexpr\textwidth-1.2em\relax}@{}}',
+    return table('Procedure for One Foot, With the Other Foot Where It Is Imaged.', 'procedure', r'{@{}r@{\hspace{0.8em}}p{\dimexpr\textwidth-1.9em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
                  [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.15}')
 
@@ -186,7 +189,7 @@ def detectors():
             row(r'\quad Denoising autoencoder', ['denoising_one_foot'], ['denoising_two_foot']),
             *block('Trained on planted lesions'),
             row(r'\quad Linear model', ['linear_one_foot'], ['linear_two_foot']),
-            row(r'\quad Without lesion-free mean, SD', ['no_people_one_foot'], ['no_people_two_foot']),
+            row(r'\quad Model without lesion-free mean and SD', ['no_people_one_foot'], ['no_people_two_foot']),
             rf"\quad Model & {percent(model['one_foot'])} & Reference & {percent(model['two_foot'])} & Reference \\"]
     literal = ' and '.join(sorted({percent(ALARM['lesion_free_alarm'][rule]) for rule in criteria.LITERAL_RULES}))
     note = latex(
@@ -198,7 +201,7 @@ def detectors():
         'whole feet. The center-surround row holds the better of two ways to standardize the filter. Every detector but the rules and the angiosome estimator also has the alarm of the whole '
         'foot ($w$ in Table~\\ref{tab:procedure}). PaDiM reads the features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a detector that uses one foot only or, for the six-site rule, needs both. Abbreviation: SD, standard deviation.')
     return table(f'Located Sensitivity to Pre-Ulcerative Lesions of {RISE:g} °C by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrlrl@{}}', rows, [note],
-                 environment='table', placement='[!t]')
+                 size=r'\small\setlength{\tabcolsep}{3pt}')
 
 
 def outside_training():
@@ -230,10 +233,9 @@ def outside_training():
         "because a camera and its room shift the level that it reads, and the model's output takes the whole alarm rate. The alarm rate is of "
         "thermograms without a planted lesion, and the best rule is the one that locates the most of the lesions. The difference is the model's located sensitivity minus that rule's, in percentage points and "
         f'before rounding, with its 95% confidence interval in brackets over {criteria.DRAWS} resamples of people or sessions, which choose the best rule again and, except for INAOE\'s thresholds on another camera, set the thresholds again. '
-        f"With those thresholds and one foot, the model alarmed on {at_groups['R0']}% of STANDUP's people without neuropathy or ischemia, {at_groups['R1']}% of those with neuropathy alone and "
+        f"With INAOE's thresholds and one foot, the model alarmed on {at_groups['R0']}% of STANDUP's people without neuropathy or ischemia, {at_groups['R1']}% of those with neuropathy alone and "
         f"{at_groups['R2']}% of its high-risk group.")
-    return table(f'Located Sensitivity to Lesions of {RISE:g} °C Outside the Model\u2019s Training.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrrrl@{}}', rows, [note],
-                 environment='table', placement='[!t]')
+    return table(f'Located Sensitivity to Lesions of {RISE:g} °C Outside the Model\u2019s Training.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrrrl@{}}', rows, [note])
 
 
 if __name__ == '__main__':

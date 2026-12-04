@@ -1,5 +1,6 @@
-"""How the figures draw a foot: a thermogram's pixels or the layer's cells as a smooth field inside the foot's smooth outline, the mean
-sole, the labels beside and under a foot, the circle in which a mark is credited, and an image turned back as the camera saw it."""
+"""How the figures draw a foot: the feet fit to be drawn, a thermogram's pixels or the layer's cells as a smooth field inside the foot's smooth
+outline, the mean sole, the labels beside and under a foot, the circle in which a mark is credited, and an image turned back as the camera
+saw it."""
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import ListedColormap
@@ -7,14 +8,26 @@ from matplotlib.patches import Circle, Polygon
 from scipy import ndimage
 
 from comparison.criteria import LOCATED_CM
-from data.inaoe import MM_PER_CSV_PIXEL
+from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.style import MODEL, ZERO
 from layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
+from layer.cells import trimmed_outline
 
 UPSAMPLE = 8         # display pixels per cell side in the foot maps
 PAD = 7              # empty cells around the layer's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)
 UNREAD = '#cfcfcf'   # cells of the foot without a value: an input without enough skin, or a detector's unread rim
 PIXEL_CM = MM_PER_CSV_PIXEL / 10    # of INAOE's thermograms
+STRAIGHT_CM = 5.0    # the longest straight stretch along the side of a foot drawn as an example
+
+
+def round_sided(unit, side):
+    """Whether no side of an INAOE foot's outline stays within one pixel's width for more than STRAIGHT_CM, which would read as a foot cut
+    by its image."""
+    temp, _ = load_foot(unit, side)
+    outline = trimmed_outline(temp, temp > 0, MM_PER_CSV_PIXEL)
+    rows, stretch = np.flatnonzero(outline.any(1)), int(STRAIGHT_CM / PIXEL_CM) + 1
+    sides = outline[rows].argmax(1), outline[rows, ::-1].argmax(1)
+    return min(np.ptp(np.lib.stride_tricks.sliding_window_view(edge, stretch), axis=1).min() for edge in sides) > 1
 
 
 def pixel_grid(shape):

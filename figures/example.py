@@ -1,7 +1,7 @@
-"""Figure 4: one planted pre-ulcerative lesion as each detector reads it, as its margin over its threshold: the foot alone by the best
-one-foot rule and the model, then the same foot with the other one by the best form of the rule and the model. The lesion is one of
+"""Figure 4: one planted pre-ulcerative lesion as each detector reads it: the thermograms of the two feet, then each detector's margin over
+its threshold, with the foot alone by the best one-foot rule and the model and with both feet by the best form of the rule and the model. The lesion is one of
 those off the toes that both of the model's readings locate and neither rule does, the one whose margins lie nearest to the medians
-over them. The model's weights read its cells again and the lesion is planted again on the native pixels, so the figure needs the
+over them on a pair of round_sided feet. The model's weights read its cells again and the lesion is planted again on the native pixels, so the figure needs the
 reported run and INAOE's thermograms. figures/framework.py draws the same case.
 
     uv run python -m figures.example [--out <dir>]
@@ -12,14 +12,15 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C, located
 from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, load_foot
 from detectors.rules import deviation, foot_sites, lesion_free_atlases, tolerant_map
-from figures.feet import cell_xy, credit_circle, label, outline_on_cells, smooth_map, thermogram_on_cells, under, unread_foot
-from figures.style import MM, MODEL, TEXT_MM, group_heading, save
+from figures.feet import cell_xy, credit_circle, outline_on_cells, round_sided, smooth_map, thermogram_on_cells, under, unread_foot
+from figures.style import MM, MODEL, TEXT_MM, axes_at, group_heading, save
 from layer.atlas import cell_points
 from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
 from lesions import law
@@ -28,7 +29,8 @@ from lesions.placement import TOE_ZONES, foot_frame, lesion_center, peak_distanc
 
 BUILD = REPORTED / 'test'
 LABELS = dict(one_range='Above the median', one_atlas='$z$-score', one_hottest='Maximum', one_itr='Six-site range', tolerant='Tolerant form', one_foot='Model', two_foot='Model')
-MARGINS = dict(cmap='cividis', vmin=-3, vmax=1)
+MARGIN_COLORS = LinearSegmentedColormap.from_list('margin', [(0, '#f3f6fa'), (0.75, '#27496d'), (0.75, '#e0663a'), (1, '#f7b267')])    # darker toward the threshold and warm over it, so that gray is left to what is not read
+MARGINS = dict(cmap=MARGIN_COLORS, vmin=-3, vmax=1)
 MARK = dict(marker='X', ms=3.9, mfc='white', mec=MODEL, mew=0.6, ls='none')    # a detector's mark
 
 
@@ -47,7 +49,8 @@ def typical_case(table, points):
     margin = {d: ((lesions[d] - threshold) / iqr).to_numpy() for d, (threshold, iqr) in points.items()}
     typical = np.logical_and.reduce([where if detector in READINGS else ~where for detector, where in found.items()]) & ~lesions.zone.isin(TOE_ZONES).to_numpy()
     distance = sum((m[typical] - np.median(m[typical])) ** 2 for m in margin.values())
-    return lesions[typical].iloc[np.argmin(distance)]
+    nearest = (lesions[typical].iloc[k] for k in np.argsort(distance))
+    return next(lesion for lesion in nearest if all(round_sided(lesion.unit, side) for side in 'LR'))
 
 
 def case_readings(lesion):
@@ -75,12 +78,6 @@ def case_outcome(readings, point, cells):
     threshold, iqr = point
     mark = np.unravel_index(np.nanargmax(readings), cells['mask'].shape)
     return dict(margins=(readings - threshold) / iqr, mark=mark, distance=peak_distance(mark, cells['zone'], cells['cm']), alarmed=readings[mark] >= threshold)
-
-
-def threshold_edge(outcome):
-    """The cell farthest to the right among those at or over the threshold."""
-    over = np.argwhere(np.nan_to_num(outcome['margins'], nan=-9) >= 0)
-    return over[over[:, 1].argmax()]
 
 
 def margin_map(ax, outcome, cells, foot, at_sites=False):
@@ -147,42 +144,33 @@ def example(out):
     extent = (0, cols * cm[1], rows * cm[0], 0)    # cm, the toe tip at the top
     center = cell_xy(lesion_center(cells['zone']), cm)
 
-    height_mm = 74
-    fig = plt.figure(figsize=(TEXT_MM * MM, height_mm * MM))
-    fig.set_layout_engine('none')    # the grid below places the panels and headings, not the style's constrained layout
-    grid = fig.add_gridspec(2, 9, width_ratios=[1, 0.15, 1, 1, 0.95, 1, 0.15, 1, 1], height_ratios=[47, 1.8], wspace=0.06,
-                            hspace=0.26, top=1 - 12 / height_mm, bottom=10 / height_mm, left=0.01, right=0.985)
+    height_mm, width_mm = 79, 24.5
+    fig = plt.figure(figsize=(TEXT_MM * MM, height_mm * MM), layout='none')
+    left_mm = [k * (width_mm + 2.6) + gap for k, gap in enumerate((2, 2, 7, 7, 12, 12))]    # six panels at one pitch, the pairs set apart
 
-    def panel(column, title, below):
-        ax = fig.add_subplot(grid[0, column])
+    def panel(k, title, below):
+        ax = axes_at(fig, left_mm[k], 7.5, width_mm, 55)
         under(ax, below)
-        ax.set_title(title, loc='left', fontweight='bold')
+        ax.set_title(f"({'abcdef'[k]}) {title}", loc='left', fontweight='bold')
         ax.set_axis_off()
         return ax
 
-    temp_range, sides = temperature_range(pixels), dict(L='left', R='right')
-    other_side = sides['L' if lesion.side == 'R' else 'R']
-    thermograms = {'target': panel(0, '(a) Foot', sides[lesion.side]), 'other': panel(5, '(d) Other foot', f'{other_side}, mirrored')}
-    for name, ax in thermograms.items():
-        shown = thermogram_on_cells(ax, *(pixels[part][name] for part in ('images', 'outlines', 'cells')), extent, cmap='inferno', vmin=temp_range[0], vmax=temp_range[1])
-    credit_circle(thermograms['target'], center)
-    bar = fig.colorbar(shown, cax=fig.add_subplot(grid[1, 0:3]), orientation='horizontal', extend='both', extendfrac=0.03)
-    bar.set_label('Temperature (°C)')
-
-    maps = {}
-    for column, letter, (detector, outcome) in zip((2, 3, 7, 8), 'bcef', outcomes.items()):
+    (low, high), sides, other_side = temperature_range(pixels), dict(L='left', R='right'), 'L' if lesion.side == 'R' else 'R'
+    panels = [panel(0, 'Foot', sides[lesion.side]), panel(1, 'Other foot', f'{sides[other_side]}, mirrored')]
+    for ax, name in zip(panels, ('target', 'other')):
+        temperature = thermogram_on_cells(ax, *(pixels[part][name] for part in ('images', 'outlines', 'cells')), extent, cmap='inferno', vmin=low, vmax=high)
+    credit_circle(panels[0], center)
+    for k, (detector, outcome) in enumerate(outcomes.items(), 2):
         result = 'located' if outcome['distance'] <= C.LOCATED_CM else f"alarm {outcome['distance']:.1f} cm away"
-        maps[detector] = panel(column, f'({letter}) {LABELS[detector]}', result if outcome['alarmed'] else 'no alarm')
-        shown = margin_map(maps[detector], outcome, cells, feet['target'], detector == 'one_itr')
-    margin_bar(fig, shown, fig.add_subplot(grid[1, 5:9]))
-    for first, second, heading in [(thermograms['target'], maps['one_foot'], 'One foot'), (thermograms['other'], maps['two_foot'], 'With the other foot')]:
-        group_heading(fig, first, second, heading, above_mm=6.0)
-    fig.canvas.draw()
-
-    edge, mark = (cell_xy(cell, cm) for cell in (threshold_edge(outcomes['one_foot']), outcomes['one_foot']['mark']))
-    for text, xy, at in [('2 cm around\nthe center', (center[0] + 0.95 * C.LOCATED_CM, center[1] + 0.3 * C.LOCATED_CM), center[1] + 2.6),
-                         ('threshold', edge, center[1] - 2.4), ('mark', (mark[0] + 0.45, mark[1]), mark[1])]:
-        label(maps['one_foot'], text, xy, (extent[1] + 2.0, at))
+        panels.append(panel(k, LABELS[detector], result if outcome['alarmed'] else 'no alarm'))
+        margin = margin_map(panels[k], outcome, cells, feet['target'], detector == 'one_itr')
+    for ax in panels:
+        ax.set(xlim=(-0.5, extent[1] + 0.5), ylim=(extent[2] + 0.6, -0.8))
+    for k, heading in ((0, 'Thermograms'), (2, 'One foot'), (4, 'Both feet')):
+        group_heading(fig, panels[k], panels[k + 1], heading, above_mm=6.0)
+    bar_axes = lambda first, last: axes_at(fig, left_mm[first], 68, left_mm[last] + width_mm - left_mm[first], 1.8)
+    fig.colorbar(temperature, cax=bar_axes(0, 1), orientation='horizontal', extend='both', extendfrac=0.03).set_label('Temperature (°C)')
+    margin_bar(fig, margin, bar_axes(2, 5))
     save(fig, out, 'fig4_example')
 
 

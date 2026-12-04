@@ -26,19 +26,16 @@ LEFT_MM = {'territories': 2, 'uncooled': 34, 'plantar arteries': 76, 'PT': 108, 
 COLD = LinearSegmentedColormap.from_list('cold', ['white', '#9db7d5'])    # light enough for the marks
 OTHER_PEAK = dict(marker='o', ls='none', ms=3.0, mfc='white', mec=MODEL, mew=0.5)
 ADDED_PEAK = dict(marker='o', ls='none', ms=3.2, mfc=MODEL, mec='white', mew=0.3)
-LABELS = {'MPA,\nLPA': (28, 8.3), 'LPA': (40, 31), 'MPA': (50, 8.1), 'MCA': (99, 12), 'LCA': (99, 30)}    # the cell each name is centered on
+LABELS = {'MPA,\nLPA': (31, 8.0), 'LPA': (42, 30), 'MPA': (51, 8.8), 'MCA': (99, 12), 'LCA': (99, 29.5)}    # the cell each name is centered on
 
 
 def borders(feet, cm):
-    """In cm from the toe tip and the medial edge, where half of the feet's masks put the borders of INAOE's cut: the heel's
-    front edge, the line along the front of the foot and the one along the heel, and the lower edge of what both plantar
-    arteries feed."""
-    covered = np.maximum(np.mean([foot['mask'] for foot in feet.values()], 0), 0.02)
-    share = {name: np.mean([foot['territories'][name] for foot in feet.values()], 0) / covered for name in ANGIOSOMES}
-    return dict(heel=np.argmax((share['MCA'] + share['LCA'])[:, GRID[1] // 2] > 0.5) * cm[0],
-                plantar=np.argmax(share['MPA'][60] < 0.5) * cm[1],
-                calcaneal=np.argmax(share['LCA'][100] > 0.5) * cm[1],
-                both=np.argmax(share['LPA'][:, 8] < 0.5) * cm[0])
+    """In cm from the toe tip and the medial edge, where half of the feet put the borders of INAOE's cut: the heel's front edge, the line
+    along the front of the foot and the one along the heel, and the lower edge of what both plantar arteries feed."""
+    share = {name: np.mean([foot['territories'][name] for foot in feet.values()], 0) for name in ANGIOSOMES}
+    end = lambda along: np.flatnonzero(along > 0.5)[-1] + 1
+    return dict(heel=end(share['LPA'][:, GRID[1] // 2]) * cm[0], plantar=end(share['MPA'][60]) * cm[1],
+                calcaneal=end(share['MCA'][100]) * cm[1], both=end(share['LPA'][:, 8]) * cm[0])
 
 
 def sole(fig, case, cm):
@@ -100,7 +97,7 @@ def territories(out):
     left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
     bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(3))
     bar.set_label('Cooling (°C)')
-    for case, text, cell in [('uncooled', 'alarm', lateral_alarm(record['uncooled']['other_peaks'], range(40, 70))), ('uncooled', 'lateral heel', (90, 37)),
+    for case, text, cell in [('uncooled', 'alarm', lateral_alarm(record['uncooled']['other_peaks'], range(40, 70))), ('uncooled', 'lateral heel', (92, 41.3)),
                              ('PT', 'alarm,\nuncooled too', lateral_alarm(record['PT']['other_peaks'], range(25, 65))),
                              ('PT', 'alarm only\nwhen cooled', lateral_alarm(record['PT']['added_peaks'], range(85, 110)))]:
         label(panels[case], text, cell_xy(cell, cm), (GRID[1] * cm[1] + 0.3, (cell[0] + 0.5) * cm[0]))

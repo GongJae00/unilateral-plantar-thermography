@@ -18,11 +18,11 @@ from matplotlib.colors import LinearSegmentedColormap, to_hex
 from scipy import ndimage
 
 from alarm.net import D, P_MEAN, P_SD, R, R_VALID
-from comparison.criteria import LOCATED_CM, tables
+from comparison.criteria import tables
 from data.external import iac_capture, read_outlines
 from data.inaoe import MM_PER_CSV_PIXEL
 from figures.example import BUILD as LESIONS
-from figures.example import case_outcome, case_pixels, case_readings, margin_map, operating_points, temperature_range, threshold_edge, typical_case
+from figures.example import MARGIN_COLORS, case_outcome, case_pixels, case_readings, margin_map, operating_points, temperature_range, typical_case
 from figures.feet import PIXEL_CM, UPSAMPLE, as_captured, cell_xy, credit_circle, draw_outline, image_map, outline_on_cells, pixel_grid, smooth_map, smooth_outline
 from figures.style import MM
 from layer.atlas import GRID, cells_origin
@@ -37,9 +37,9 @@ GRID_LINE = '#8c8c8c'    # Fig. 1(c): the layer's cells outside the foot; white 
 FOOT_PANEL_MM = (16.2, 37.4)    # every foot panel of Fig. 1, width and height on the page
 FOOT_MARGIN_CM = 0.3    # its room around the larger of the case's two feet, which sets the print scale
 ZOOM = 2.5    # Fig. 1(b)'s inset of the toes
+LESION_ZOOM = 2.2    # Fig. 1(f)'s inset of the lesion, a square as wide as a foot panel
 CAPTURE = 'ESP006_T15'    # Fig. 1(a)'s IAC-TecMed capture: of the captures whose two rough outlines agree, the one whose two rough outlines agree at the median Dice
 CAPTURE_MARGIN_CM = 1.4    # what Fig. 1(a) shows of that frame around its two feet
-LABEL_MM = 3.5    # a line of Fig. 1(f)'s labels
 DEVIATION_LIMIT, SPREAD_LIMIT = 2.5, 1.6    # degC, the ends of Fig. 1(d)'s two color bars
 
 
@@ -89,16 +89,6 @@ def color_strip(name, cmap, n=1200):
 def degree_ticks(low, high):
     """The even degrees inside a color bar's range, for TikZ."""
     return ', '.join(str(degree) for degree in range(2 * int(np.ceil(low / 2)), int(high) + 1, 2))
-
-
-def spread_labels(pointers):
-    """The panel's labels beside it, in the order of what they point at: TikZ's x/y/height/text of each, in mm, the heights as near to
-    their targets as LABEL_MM for every line lets them be."""
-    pointers = sorted(pointers, key=lambda pointer: pointer[1])
-    room = np.array([LABEL_MM * (1 + text.count('\\\\')) for _, _, text in pointers])
-    offsets = np.cumsum(room) - room / 2
-    start = np.mean([y for _, y, _ in pointers] - offsets)
-    return ', '.join(f'{x:.2f}/{y:.2f}/{start + offset:.2f}/{{{text}}}' for (x, y, text), offset in zip(pointers, offsets))
 
 
 def capture_panel():
@@ -218,20 +208,16 @@ def input_panels(canvas, cells, planes, feet):
 
 
 def output_panel(canvas, cells, outcome, foot):
-    """Fig. 1(f): the output of the one-foot reading as margin over the threshold, and its labels."""
+    """Fig. 1(f): the output of the one-foot reading as margin over the threshold, whole and the lesion at LESION_ZOOM; and where the
+    inset's square lies on the whole map."""
     cm = cells['cm']
     left, top = canvas.centered(GRID, cm)
-    foot_panel(canvas, 'f_one_foot', lambda ax: margin_map(ax, outcome, cells, foot), left, top)
-    at = lambda cell: (canvas.page((cell[1] + 0.5) * cm[1], left), canvas.page((cell[0] + 0.5) * cm[0], top))
-    (lesion_x, lesion_y), peak, read = at(lesion_center(cells['zone'])), at(outcome['mark']), ~np.isnan(outcome['margins'])
-    credit = LOCATED_CM * canvas.mm_per_cm
-    edge_row = int(0.8 * GRID[0])
-    rim = (np.flatnonzero(read[edge_row])[-1] + np.flatnonzero(cells['mask'][edge_row])[-1]) / 2 + 0.5
-    pointers = [(*at(threshold_edge(outcome)), 'threshold, $t$'), (peak[0] + 0.9, peak[1], 'mark'),
-                (lesion_x + 0.8 * credit, lesion_y + 0.6 * credit, '2\\,cm around the\\\\[-0.3ex]lesion\'s center')]
-    if (cells['mask'] & ~read).any():
-        pointers.append((*at((edge_row, rim)), 'not read'))
-    return dict(pointers=spread_labels(pointers))
+    draw = lambda ax: margin_map(ax, outcome, cells, foot)
+    foot_panel(canvas, 'f_one_foot', draw, left, top)
+    half = canvas.width / LESION_ZOOM / 2
+    x, y = (at - half for at in cell_xy(lesion_center(cells['zone']), cm))
+    foot_panel(canvas, 'f_lesion', draw, x, y, LESION_ZOOM)
+    return dict(lbl=canvas.page(x, left), lbt=canvas.page(y, top), lbw=canvas.page(2 * half, 0))
 
 
 def framework(out):
@@ -247,10 +233,10 @@ def framework(out):
     (capture, capture_ticks), (foot, foot_ticks) = capture_panel(), foot_panels(canvas, pixels)
     lengths = dict(footw=FOOT_PANEL_MM[0], footh=FOOT_PANEL_MM[1]) | capture | foot | weight_panels(canvas, pixels)
     input_panels(canvas, cells, planes['two_foot'], feet)
-    labels = output_panel(canvas, cells, case_outcome(readings['one_foot'], points['one_foot'], cells), feet['target'])
-    values = {name: f'{value:.2f}' for name, value in lengths.items()} | capture_ticks | foot_ticks | labels
-    values |= dict(deviationlimit=f'{DEVIATION_LIMIT:g}', sdmax=f'{SPREAD_LIMIT:g}', zoom=f'{ZOOM:g}')
-    bars = dict(temperature='inferno', weight=WEIGHT, deviation='RdBu_r', sd='Purples', margin='cividis')
+    lengths |= output_panel(canvas, cells, case_outcome(readings['one_foot'], points['one_foot'], cells), feet['target'])
+    values = {name: f'{value:.2f}' for name, value in lengths.items()} | capture_ticks | foot_ticks
+    values |= dict(deviationlimit=f'{DEVIATION_LIMIT:g}', sdmax=f'{SPREAD_LIMIT:g}', zoom=f'{ZOOM:g}', lesionzoom=f'{LESION_ZOOM:g}')
+    bars = dict(temperature='inferno', weight=WEIGHT, deviation='RdBu_r', sd='Purples', margin=MARGIN_COLORS)
     bar_ends = [color_strip(f'bar_{name}', cmap) for name, cmap in bars.items()]
     (PANELS / 'values.tex').write_text(''.join([*bar_ends, *(f'\\def\\{name}{{{value}}}\n' for name, value in values.items())]))
 

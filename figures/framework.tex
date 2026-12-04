@@ -8,6 +8,7 @@
 \definecolor{ink}{HTML}{1B1B1B}
 \definecolor{flow}{HTML}{404040}
 \definecolor{block}{HTML}{C9D3E0}
+\definecolor{unread}{HTML}{CFCFCF}
 \newcommand{\foot}[2]{\node[anchor=north west, inner sep=0] at (#1) {\includegraphics[width=\footw mm]{panels/#2.png}};}
 \newcommand{\heading}[2]{\node[anchor=north west, inner sep=0, font=\fontsize{8}{9.6}\selectfont\bfseries] at (#1) {#2};}
 \newcommand{\under}[2]{\node[anchor=north, inner sep=0, align=center] at (#1) {\vphantom{Ap}#2};}    % one first-line height, so labels share a baseline
@@ -21,12 +22,13 @@
     \draw[ink, line width=0.4pt, line join=round] (0, 0) -- (\barw, 0) -- (\barw + 1.1*#5, -0.65) -- (\barw, -1.3) -- (0, -1.3) -- (-1.1*#4, -0.65) -- cycle;
   \end{scope}}
 \newcommand{\tick}[3]{\draw[ink, line width=0.4pt] (#1, #2 - 1.3) -- (#1, #2 - 1.9); \node[anchor=north, inner sep=0] at (#1, #2 - 2.3) {#3};}
-\newcommand{\pointer}[2]{\draw[white, line width=1.1pt] #1 -- #2; \draw[ink, line width=0.35pt] #1 -- #2;}    % a label's line, readable on the map and off it
+\newcommand{\named}[3]{\begin{scope}[shift={(#1)}] #2 \end{scope} \node[anchor=west, inner sep=0, align=left] at ([xshift=2.4mm] #1) {#3};}    % a mark of the map and its name
 \newcommand{\optional}[2]{\draw[ink!60, line width=0.5pt, dash pattern=on 1.6pt off 1.4pt, rounded corners=1mm] (#1, #2 + 0.6) rectangle (#1 + \fw, #2 - \fh - 0.6);}    % the other foot, used where it is imaged
 \begin{document}
 \fontsize{7}{8.4}\selectfont
 \begin{tikzpicture}[x=1mm, y=1mm, line cap=round,
   flowarrow/.style={-{Stealth[length=1.7mm, width=1.3mm]}, flow, line width=0.5pt},
+  other/.style={rounded corners=0.8mm, dash pattern=on 1.6pt off 1.4pt},
   netarrow/.style={-{Stealth[length=1.1mm, width=0.9mm]}, flow, line width=0.35pt}]
 \pgfmathsetmacro{\fw}{\footw}
 \pgfmathsetmacro{\fh}{\footh}
@@ -52,6 +54,7 @@
 \heading{\xc, 0}{(c) Alignment}
 \under{\xa + \capturew/2, -4.6}{IAC-TecMed, outlined in this study}
 \under{\xi + \pair/2, -4.6}{INAOE, outlined by the database}
+\under{\xc + \pair/2, -4.6}{right feet mirrored}
 \node[anchor=north west, inner sep=0] at (\xa, \ytop) {\includegraphics[width=\capturew mm]{panels/a_capture.png}};
 \node[inner sep=0] at (\xa + \capturew + \either/2, \ymid) {or};
 \foot{\xi, \ytop}{a_target} \foot{\xi + \fw + \g, \ytop}{a_other} \optional{\xi + \fw + \g}{\ytop}
@@ -96,12 +99,22 @@
 \pgfmathsetmacro{\bw}{2.7}
 \pgfmathsetmacro{\xf}{\xu + 6*\step + \bw + 11.5}
 \pgfmathsetmacro{\xl}{\xf + \fw + 2.6}
-% the fields of (c) become d and r; p comes from other people's feet
+% the foot of (c) becomes d and gives its rise as a whole, w; the other foot becomes r; p comes from other people's feet
 \pgfmathsetmacro{\xr}{\xd + 3.5*\fw + 3*\g}
+\pgfmathsetmacro{\xs}{\xd + 3*\fw + 2.5*\g}
+\pgfmathsetmacro{\xq}{\xc + \fw/2}
+\pgfmathsetmacro{\xo}{\xc + 1.5*\fw + \g}
+\pgfmathsetmacro{\xrise}{\xf - 5.4}
+\pgfmathsetmacro{\yown}{\ybar - 11.6}
+\pgfmathsetmacro{\yother}{\ybar - 13.6}
 \pgfmathsetmacro{\ybranch}{\yhead - 4.4}
-\draw[flowarrow, rounded corners=0.8mm] (\xc + \pair/2, \ybar - 9.6) -- (\xc + \pair/2, \ybar - 12.2) -- (\xr, \ybar - 12.2) -- (\xr, \ytoptwo - 1.5);
-\draw[flowarrow, rounded corners=0.8mm] (\xr, \ybranch) -- (\xd + \fw/2, \ybranch) -- (\xd + \fw/2, \ytoptwo - 1.5);
-\node[anchor=west, inner sep=0] at (\xc + \pair/2 + 1.2, \ybar - 10.9) {$f$};
+\pgfmathsetmacro{\yrise}{\ytoptwo - 6.2}
+\draw[flowarrow, other] (\xo, \ybar - 9.4) -- (\xo, \yother) -- (\xr, \yother) -- (\xr, \ytoptwo - 1.5);
+\draw[white, line width=2pt] (\xrise, \yother + 1) -- (\xrise, \yother - 1);
+\draw[flowarrow, rounded corners=0.8mm] (\xq, \ybar - 9.4) -- (\xq, \yown) -- (\xs, \yown) -- (\xs, \ybranch) -- (\xd + \fw/2, \ybranch) -- (\xd + \fw/2, \ytoptwo - 1.5);
+\draw[flowarrow, rounded corners=0.8mm] (\xrise, \yown) -- (\xrise, \yrise) -- (\xf + 0.5, \yrise);
+\node[anchor=east, inner sep=0] at (\xq - 1, \ybar - 10.3) {$f$};
+\node[anchor=north east, inner sep=0, align=right] at (\xrise - 1, \yhead - 3.2) {foot's rise above\\[-0.2ex]its own pattern, $w$};
 \heading{\xd, \yhead}{(d) Model inputs}
 \heading{\xu - 2, \yhead}{(e) U-Net, $M$}
 \heading{\xf, \yhead}{(f) Alarm and location}
@@ -145,14 +158,26 @@
   \draw[netarrow] (\xdc - \step + \bw + 0.3, \yzero - \nexttop - 0.9) -- (\xdc - 0.3, \yzero - \low + 0.9);
 }
 \pgfmathsetmacro{\xout}{\xu + 6*\step + \bw}
-\draw[flowarrow] (\xout + 1, \yzero - 3.6) -- (\xf + 0.5, \yzero - 3.6);
-\node[anchor=south, inner sep=0, align=center] at (\xout/2 + \xf/2 + 0.4, \yzero - 2.6) {lesion's\\[-0.3ex]rise, $m$};
+\pgfmathsetmacro{\ym}{\yrise - 8}
+\draw[flowarrow] (\xout + 1, \ym) -- (\xf + 0.5, \ym);
+\node[anchor=north, inner sep=0, align=center] at (\xout/2 + \xf/2 + 0.4, \ym - 1) {lesion's\\[-0.3ex]rise, $m$};
+\node[inner sep=0] at (\xf - 2, \yrise/2 + \ym/2) {or};
 
-% (f): the one-foot reading's decision, its marks named beside it
+% (f): the one-foot reading's decision, its lesion enlarged and the marks named under it
 \foot{\xf, \ytoptwo}{f_one_foot}
-\foreach \tox/\toy/\labely/\name in \pointers {
-  \pointer{(\xl - 0.6, \ytoptwo - \labely)}{(\xf + \tox, \ytoptwo - \toy)}
-  \node[anchor=west, inner sep=0, align=left] at (\xl, \ytoptwo - \labely) {\name};}
+\begin{scope}
+  \clip (\xl, \ytoptwo) rectangle ++(\fw, -\fw);
+  \foot{\xl, \ytoptwo}{f_lesion}
+\end{scope}
+\draw[ink, line width=0.4pt] (\xl, \ytoptwo) rectangle ++(\fw, -\fw);
+\draw[ink, line width=0.4pt] (\xf + \lbl, \ytoptwo - \lbt) rectangle ++(\lbw, -\lbw);
+\draw[ink!60, line width=0.3pt] (\xf + \lbl + \lbw, \ytoptwo - \lbt) -- (\xl, \ytoptwo);
+\draw[ink!60, line width=0.3pt] (\xf + \lbl + \lbw, \ytoptwo - \lbt - \lbw) -- (\xl, \ytoptwo - \fw);
+\under{\xl + \fw/2, \ytoptwo - \fw - 1.1}{lesion, $\times$\lesionzoom}
+\named{\xl + 1, \ytoptwo - \fw - 7}{\draw[ink, line width=1.5pt] (-0.5, -0.5) -- (0.5, 0.5) (-0.5, 0.5) -- (0.5, -0.5); \draw[white, line width=0.7pt] (-0.5, -0.5) -- (0.5, 0.5) (-0.5, 0.5) -- (0.5, -0.5);}{mark}
+\named{\xl + 1, \ytoptwo - \fw - 10.6}{\draw[ink, line width=0.6pt] (0, 0) ellipse (0.8 and 0.95);}{threshold, $t$}
+\named{\xl + 1, \ytoptwo - \fw - 14.2}{\draw[ink, line width=0.7pt, dash pattern=on 1.7pt off 1.2pt, line cap=butt] (0, 0) circle (1.1);}{2\,cm around the center}
+\named{\xl + 1, \ytoptwo - \fw - 17.8}{\fill[unread] (-0.9, -0.9) rectangle (0.9, 0.9);}{not read}
 \under{\xf + \fw/2, \ylabeltwo}{located}
 \pgfmathsetmacro{\wmargin}{172.8 - \xf}
 \colorbar{\xf + 1.1, \ybartwo}{\wmargin - 1.1}{bar_margin}{1}{0}

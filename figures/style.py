@@ -1,6 +1,6 @@
-"""What the paper's figures share: the venue's width, the colors of the model and the rules, the names of the readings and conditions, the
-mark of a paired difference, the panels and rows that compare the model with its best rule, the percent axes, and panels and headings placed
-in mm."""
+"""What the paper's figures share: the venue's width, the colors of the model and the rules, the line of the other reading, the names of the
+readings and conditions, the mark of a paired difference, the panels and rows that compare the model with its best rule, the percent axes,
+and panels and headings placed in mm."""
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import PercentFormatter
@@ -10,11 +10,13 @@ plt.style.use('figures/paper.mplstyle')
 MM = 1 / 25.4
 TEXT_MM = 174
 MODEL, RULE, OTHER = '#1b1b1b', '#3b6ea8', '#b5b4b0'
-ZERO, SEPARATOR, GUIDE_TEXT = '#808080', '#9a9a9a', '#404040'
+ZERO, GUIDE_TEXT = '#808080', '#404040'
+OTHER_READING = dict(ls=':', lw=1.1, zorder=2)     # a line of the reading that its panel is not about, in the color of its detector
 FEET = dict(one_foot='One foot', two_foot='Both feet')      # the model's readings, in the order of every figure and table
-NAMES = dict(pre_ulcer='Pre-ulcerative\ninflammation', deep_injury='Deep tissue\ninjury', ulcer='Open\nulcer', infection='Infection',
-             osteomyelitis='Osteomyelitis', charcot='Charcot\nfoot')      # the conditions, in the same way
-COMPARISON_MM, KEY_MM = 97, 6      # the height of a figure of two comparisons and the rows beside them, and of its key over them
+NAMES = dict(pre_ulcer='Pre-ulcerative inflammation', deep_injury='Deep tissue injury', ulcer='Open ulcer', infection='Infection',
+             osteomyelitis='Osteomyelitis', charcot='Charcot foot')      # the conditions, in the same way
+MODEL_MARK, RULE_MARK = dict(marker='o', ls='none', color=MODEL, ms=3.6, zorder=3), dict(marker='s', ls='none', color=RULE, mfc='white', ms=3.6, zorder=2)      # a row's values
+COMPARISON_MM = 91      # the height of a figure of two comparisons and the rows beside them
 
 
 def difference_marks(ax, center, position, low, high, vertical):
@@ -41,18 +43,16 @@ def three_panels():
     """A figure with two comparisons over their differences and, beside them, rows over the whole height: (figure, the two pairs of axes, the
     rows' axes)."""
     fig = plt.figure(figsize=(TEXT_MM * MM, COMPARISON_MM * MM))
-    fig.get_layout_engine().set(rect=(0, 0, 1, 1 - KEY_MM / COMPARISON_MM))
-    grid = fig.add_gridspec(2, 4, height_ratios=[2.1, 1], width_ratios=[1, 1, 1.1, 0.7])
-    return fig, [[fig.add_subplot(grid[row, column]) for row in range(2)] for column in range(2)], [fig.add_subplot(grid[:, column]) for column in (2, 3)]
+    grid = fig.add_gridspec(2, 5, height_ratios=[2.1, 1], width_ratios=[1, 1, 0.03, 1.05, 0.7])     # the third column keeps the rows' names away from the second panel
+    return fig, [[fig.add_subplot(grid[row, column]) for row in range(2)] for column in range(2)], [fig.add_subplot(grid[:, column]) for column in (3, 4)]
 
 
-def comparison_panels(axes, x, leads, title, xlabel, tick_labels, differences, guide=None, guide_label=None, others=()):
+def comparison_panels(axes, x, leads, gaps, title, xlabel, tick_labels, differences, others=()):
     """One comparison per x in two axes: above, the located sensitivity of the model and of the best rule (the point estimate's rule at each x,
-    dashed) over others, (values, style) of further lines; below, the paired difference with its 95 % interval; on both, a guide at the
-    comparison the paper states. Returns the lines of the best rule and the model."""
-    (sensitivity, difference), lead = axes, curves(leads)
-    for values, style in others:
-        sensitivity.plot(x, values, **style)
+    dashed) over others, (values, style) of further lines; below, a paired difference of gaps with its 95 % interval. Returns the lines of
+    the best rule, the model and the others."""
+    (sensitivity, difference), lead, gap = axes, curves(leads), curves(gaps)
+    further = [sensitivity.plot(x, values, **style)[0] for values, style in others]
     rule, = sensitivity.plot(x, lead['best'], '--s', color=RULE, mfc='white', ms=3.2, lw=1.0, zorder=3)
     model, = sensitivity.plot(x, lead['method'], '-o', color=MODEL, ms=3.2, lw=1.2, zorder=4)
     sensitivity.set(ylim=(0, 1), xticks=x)
@@ -60,39 +60,34 @@ def comparison_panels(axes, x, leads, title, xlabel, tick_labels, differences, g
     sensitivity.tick_params(labelbottom=False)
 
     difference.axhline(0, color=ZERO, lw=0.8, zorder=1)
-    difference_marks(difference, lead['gap'], x, lead['low'], lead['high'], vertical=True)
+    difference_marks(difference, gap['gap'], x, gap['low'], gap['high'], vertical=True)
     difference.set(ylim=differences, xlabel=xlabel)
     difference.set_xticks(x, tick_labels)
     percent(sensitivity.yaxis, difference.yaxis)
-
-    if guide is not None:
-        for ax in axes:
-            ax.axvline(guide, color=SEPARATOR, lw=0.6, ls=':', zorder=0)
-        at_end = guide == x[-1]    # the label stands over the curves, where the panel has room
-        sensitivity.annotate(guide_label, (guide, 0.985), xytext=(-3 if at_end else 3, 0), textcoords='offset points', color=GUIDE_TEXT,
-                             fontsize=plt.rcParams['legend.fontsize'], ha='right' if at_end else 'left', va='top', linespacing=1.1)
-    return rule, model
+    return rule, model, *further
 
 
-def key(fig, over, handles, labels):
-    """The key in the room over the panels, from the left edge of one of them."""
-    fig.canvas.draw()
-    fig.set_layout_engine('none')    # the panels stay where the layout put them
-    fig.legend(handles, labels, loc='upper left', bbox_to_anchor=(over.get_position().x0, 1 - 0.5 / COMPARISON_MM), ncol=len(labels), handlelength=2.4, columnspacing=1.4, borderpad=0, borderaxespad=0)
+def guide(axes, at, text, height):
+    """A line through both axes at the comparison the paper states, named beside it at a height where no curve runs."""
+    for ax in axes:
+        ax.axvline(at, color=OTHER, lw=0.6, zorder=0)
+    at_end = at > np.mean(axes[0].get_xlim())
+    axes[0].annotate(text, (at, height), xytext=(-3 if at_end else 3, 0), textcoords='offset points', color=GUIDE_TEXT,
+                     fontsize=plt.rcParams['legend.fontsize'], ha='right' if at_end else 'left', va='top', linespacing=1.1)
 
 
-def comparison_rows(sensitivity, difference, y, leads, rule_label):
-    """One row per comparison at the heights y: the located sensitivity of the model and of its best rule on one axis, their paired
-    difference on the axis beside it. Returns the two marks' handles."""
-    values = curves(leads)
-    rule, = sensitivity.plot(values['best'], y, 's', color=RULE, mfc='white', ms=3.6, zorder=2, label=rule_label)
-    model, = sensitivity.plot(values['method'], y, 'o', color=MODEL, ms=3.6, zorder=3, label='model')
-    difference.axvline(0, color=ZERO, lw=0.8)
-    difference_marks(difference, values['gap'], y, values['low'], values['high'], vertical=False)
-    difference.spines['left'].set_visible(False)    # the zero line is the panel's vertical
-    difference.tick_params(axis='y', length=0)
-    percent(sensitivity.xaxis, difference.xaxis)
-    return rule, model
+def key(ax, handles, labels):
+    """The key of two panels that share their axis and lines, in the empty top of the second."""
+    ax.legend(handles, labels, loc='upper left', handlelength=2.3, handletextpad=0.6, labelspacing=0.35, borderpad=0, borderaxespad=0.2)
+
+
+def difference_rows(ax, y, gaps):
+    """One paired difference with its 95 % interval per row, beside the rows' values."""
+    gap = curves(gaps)
+    ax.axvline(0, color=ZERO, lw=0.8)
+    difference_marks(ax, gap['gap'], y, gap['low'], gap['high'], vertical=False)
+    ax.spines['left'].set_visible(False)    # the zero line is the panel's vertical
+    ax.tick_params(axis='y', length=0)
 
 
 def percent(*axes):

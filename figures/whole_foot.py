@@ -15,14 +15,14 @@ import numpy as np
 from comparison import conditions, criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.example import BUILD, planted_thermogram
-from figures.feet import PIXEL_CM, image_map, under
-from figures.style import MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, axes_at, percent, save
+from figures.feet import PIXEL_CM, image_map, round_sided, under
+from figures.style import MM, MODEL, NAMES, OTHER, OTHER_READING, RULE, TEXT_MM, axes_at, percent, save
 from layer.cells import trimmed_outline
 from lesions.build import stored_cells
 
 SHOWN_C, AS_EXPECTED_C = 3.0, 0.5      # the Charcot feet's peak rise, and how near to its own pattern the lesion-free foot drawn lies
-HEIGHT_MM, TOP_MM, PANEL_MM = 62, 10.5, 37
-FOOT_MM, LEVELS_MM, SHARES_MM, SHARE_MM, GAP_MM = 19, (59, 32), 103.5, 20.8, 2.4      # the panels' left edges and widths
+HEIGHT_MM, TOP_MM, PANEL_MM = 57, 10.5, 37
+FOOT_MM, LEVELS_MM, SHARES_MM, SHARE_MM, GAP_MM = 18.5, (57, 28), 113, 18.4, 2      # the panels' left edges and widths
 
 
 def foot_means(reads):
@@ -31,20 +31,20 @@ def foot_means(reads):
 
 def typical_pair(free, charcot):
     """The Charcot foot whose rise above its own pattern is nearest to the median, and the lesion-free foot of another person, as warm as its
-    pattern leads one to expect, with the nearest mean."""
-    warm = charcot.loc[(charcot.one_foot_whole_c - charcot.one_foot_whole_c.median()).abs().idxmin()]
+    pattern leads one to expect, with the nearest mean; both of them round_sided."""
+    nearest = lambda reads, apart: next(read for read in map(reads.loc.__getitem__, apart.abs().sort_values(kind='stable').index) if round_sided(read.unit, read.side))
+    warm = nearest(charcot, charcot.one_foot_whole_c - charcot.one_foot_whole_c.median())
     others = free[(free.unit != warm.unit) & (free.one_foot_whole_c.abs() < AS_EXPECTED_C)]
-    return others.loc[(others['mean'] - warm['mean']).abs().idxmin()], warm
+    return nearest(others, others['mean'] - warm['mean']), warm
 
 
 def named(fig, name, left):
     fig.text(left / TEXT_MM, 1 - 4.5 / HEIGHT_MM, name, fontweight='bold', fontsize=plt.rcParams['axes.titlesize'])
 
 
-def pair_panels(fig, free, charcot):
-    natural, warm = typical_pair(free, charcot)
+def pair_panels(fig, pair):
     images = []
-    for read, name in ((natural, 'Lesion-free'), (warm, NAMES['charcot'].replace('\n', ' '))):
+    for read, name in zip(pair, ('Lesion-free', NAMES['charcot'])):
         if name == 'Lesion-free':
             temp, _ = load_foot(read.unit, read.side)
             outline = trimmed_outline(temp, temp > 0, MM_PER_CSV_PIXEL)
@@ -65,20 +65,22 @@ def pair_panels(fig, free, charcot):
     named(fig, '(a) Two equally warm feet', 2)
 
 
-def levels_panel(fig, free, charcot):
-    """Every foot's mean over the mean that its own pattern leads one to expect."""
+def levels_panel(fig, free, charcot, pair):
+    """Every foot's mean over the mean that its own pattern leads one to expect, the pair ringed."""
     alone = json.loads(conditions.RESULTS.read_text())['whole_foot_alone']['one_foot_whole_c']['threshold_c']
     in_method = json.loads(C.RESULTS.read_text())['thresholds']['one_foot']['one_foot_whole_c']
     left, width = LEVELS_MM
     ax = axes_at(fig, left, TOP_MM, width, PANEL_MM)
     for reads, color, label in ((free, OTHER, 'lesion-free'), (charcot, RULE, 'Charcot')):
         ax.plot(reads['mean'] - reads.one_foot_whole_c, reads['mean'], 'o', ms=2.2, mew=0, color=color, alpha=0.8, label=label)
-    points = ax.legend(loc='lower right', handletextpad=0.1, borderaxespad=0, borderpad=0, markerscale=1.5)
-    ends = np.array([20, 37])
-    lines = [ax.plot(ends, ends + above, color=MODEL, lw=0.8, ls=style, label=label)[0] for above, style, label in ((in_method, ':', 'alarm in the method'), (alone, '--', 'alarm alone'), (0, '-', 'as expected'))]
-    ax.legend(handles=lines, loc='upper left', handlelength=1.8, handletextpad=0.4, borderaxespad=0.4, borderpad=0)
-    ax.add_artist(points)
-    ax.set(xlim=(24, 36), ylim=(20, 43), xticks=[24, 28, 32, 36], yticks=[20, 24, 28, 32, 36], xlabel='Expected from the pattern (°C)', ylabel='Mean of the foot (°C)')
+    for read in pair:
+        ax.plot(read['mean'] - read.one_foot_whole_c, read['mean'], 'o', ms=4.2, mew=0.9, mfc='none', mec=MODEL)
+    ax.legend(loc='lower right', handletextpad=0.1, borderaxespad=0, borderpad=0, markerscale=1.5)
+    ends = np.array([24, 34])
+    for above, style, name in ((in_method, '-.', 'alarm,\nin the method'), (alone, '--', 'alarm, alone'), (0, '-', 'as expected')):
+        ax.plot(ends, ends + above, color=MODEL, lw=0.8, ls=style)
+        ax.annotate(name, (ends[1], ends[1] + above), xytext=(2, 0), textcoords='offset points', va='center', linespacing=1.1, annotation_clip=False)
+    ax.set(xlim=(24, 34), ylim=(20, 38), xticks=[24, 28, 32], yticks=[20, 24, 28, 32, 36], xlabel='Expected from its pattern (°C)', ylabel='Mean of the foot (°C)')
     named(fig, '(b) Level and pattern', left)
 
 
@@ -87,18 +89,18 @@ def shares_panels(fig):
     record = json.loads(conditions.RESULTS.read_text())['whole_foot']
     for k, (condition, rises) in enumerate(record.items()):
         ax, at = axes_at(fig, SHARES_MM + k * (SHARE_MM + GAP_MM), TOP_MM, SHARE_MM, PANEL_MM), [float(rise) for rise in rises]
-        ax.plot(at, [lead['two_foot']['method'] for lead in rises.values()], color=MODEL, lw=1.0, ls=':', label='above the other foot')
-        ax.plot(at, [lead['one_foot']['method'] for lead in rises.values()], '-o', color=MODEL, ms=3, lw=1.2, label='above its own pattern')
-        ax.plot(at, [lead['one_foot']['best'] for lead in rises.values()], '--s', color=RULE, mfc='white', ms=3, lw=1.0, label='median of six sites')
+        for reading, whose, name, line in (('two_foot', 'method', 'other foot', dict(color=MODEL, **OTHER_READING)), ('one_foot', 'method', 'own pattern', dict(color=MODEL, marker='o', ms=3, lw=1.2)),
+                                           ('one_foot', 'best', 'six sites', dict(color=RULE, ls='--', marker='s', mfc='white', ms=3, lw=1.0))):
+            ax.plot(at, [lead[reading][whose] for lead in rises.values()], label=name, **line)
         ax.set(ylim=(0, 1), xticks=[1, 2, 3, 4], xlabel='Peak rise (°C)' if k == 1 else '')
-        ax.set_title(NAMES[condition].replace('\n', ' '), fontsize=plt.rcParams['legend.fontsize'], pad=2)
+        ax.set_title(NAMES[condition], fontsize=plt.rcParams['legend.fontsize'], pad=2)
         percent(ax.yaxis)
         if k:
             ax.tick_params(labelleft=False)
         else:
             ax.set_ylabel('Feet alarmed on (%)')
+            ax.legend(loc='lower right', handlelength=1.6, handletextpad=0.4, borderaxespad=0, borderpad=0.2)
     named(fig, '(c) Alarms on the whole foot', SHARES_MM)
-    fig.legend(*ax.get_legend_handles_labels(), loc='lower right', bbox_to_anchor=((SHARES_MM + 3 * SHARE_MM + 2 * GAP_MM + 1) / TEXT_MM, 0), ncol=3, handlelength=1.8, columnspacing=1.0, handletextpad=0.4, borderpad=0, borderaxespad=0.1)
 
 
 def whole_foot(out):
@@ -108,8 +110,9 @@ def whole_foot(out):
     charcot = charcot.sort_values('weight', ascending=False, kind='stable').drop_duplicates('foot').reset_index(drop=True)      # the site where most Charcot feet are affected
     free, charcot = (reads.assign(mean=foot_means(reads)) for reads in (free, charcot))
     fig = plt.figure(figsize=(TEXT_MM * MM, HEIGHT_MM * MM), layout='none')
-    pair_panels(fig, free, charcot)
-    levels_panel(fig, free, charcot)
+    pair = typical_pair(free, charcot)
+    pair_panels(fig, pair)
+    levels_panel(fig, free, charcot, pair)
     shares_panels(fig)
     save(fig, out, 'fig7_whole_foot')
 

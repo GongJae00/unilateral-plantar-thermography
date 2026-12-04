@@ -1,13 +1,12 @@
 """The pre-ulcerative lesions each detector locates, along the axes the paper reports. Every comparison is comparison.criteria's on
 INAOE: the model with one foot against the best one-foot rule, and the model with both feet against the best form of the rule.
 
-  by_rise        at every peak rise, the share of the lesions that reach it, each detector's located share, and both leads over all
-                 lesions, by region of the sole and by the lesion's width at the skin
+  by_rise        at every peak rise, the share of the lesions that reach it, each detector's located share, what the other foot adds to
+                 the model, and both leads over all lesions, by region of the sole and by the lesion's width at the skin
   by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
                  keeps 2.2 degC and so alarms on more people
   matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at ALARM_RATE
   missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
-  second_foot    the model with both feet minus the model with one
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
 
 Writes results/located.json:
@@ -50,7 +49,7 @@ def by_rise(table, free):
         lesions = C.lesion_reads(table, rise)
         found = C.located_by(free, lesions, C.DETECTORS)
         out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions), located={d: C.located_share(f, lesions) for d, f in found.items()},
-                                **C.leads(free, lesions, groups(lesions)))
+                                second_foot=C.second_foot(free, lesions), **C.leads(free, lesions, groups(lesions)))
     return out
 
 
@@ -97,8 +96,7 @@ def located_readouts(directory):
     table = C.tables(directory)
     free, lesions = C.free_units(table), C.lesion_reads(table, RISE)
     return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
-                        missed_by_the_rule=missed_by_the_rule(free, lesions), second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
-                        one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
+                        missed_by_the_rule=missed_by_the_rule(free, lesions), one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
 
 
 if __name__ == '__main__':
