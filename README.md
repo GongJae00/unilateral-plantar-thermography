@@ -28,10 +28,10 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 
 | In the paper | Drawn by | Records |
 |---|---|---|
-| Figure 1, the framework | `figures/framework.py` | |
+| Figure 1, the framework | `figures/framework.py` | `located` |
 | Figure 2, the planted lesions | `figures/lesions.py` | |
 | Figure 3, one foot by rise, alarm rate, place and width | `figures/one_foot.py` | `located` |
-| Figure 4, one lesion as each detector reads it | `figures/example.py` | |
+| Figure 4, one lesion as each detector reads it | `figures/example.py` | `located` |
 | Figure 5, what the model reads and where it holds a lesion | `figures/internals.py` | `references`, `internals` |
 | Figure 6, the other foot and the six conditions | `figures/other_foot.py` | `located`, `mirrored_warmth`, `conditions` |
 | Figure 7, cold arterial territories | `figures/territories.py` | `territories` |
