@@ -14,7 +14,7 @@ import numpy as np
 from layer.atlas import GRID
 from layer.cells import mean_offset
 
-BLOCK = 8            # cells, about 1.6 cm
+BLOCK = 8            # cells, about 1.2 by 1.4 cm
 MOST_FEET = 0.8      # a block is read where more than this share of the feet cover it
 SHRINKAGE = 0.02     # of the covariance to its diagonal
 

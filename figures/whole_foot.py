@@ -1,7 +1,7 @@
 """Figure 7: a foot that is warm as a whole, read alone. A lesion-free foot and a Charcot foot of another person with the same mean temperature
-(typical_pair); how warm each lesion-free foot is against what its own pattern leads one to expect, and where the same feet lie as Charcot
-feet; and the share of feet that each reading of the whole foot alarms on by itself, by condition and peak rise. From
-results/conditions.json and the reported run's lesions.
+(typical_pair); how warm each lesion-free foot is against what its own pattern leads one to expect, and where the same feet lie with a Charcot lesion at
+the site where the condition occurs most, with the thresholds of this reading alone and inside the method; and the share of feet that each reading of the whole foot alarms on by itself, by condition and peak rise. From
+results/conditions.json, results/alarm.json and the reported run's lesions.
 
     uv run python -m figures.whole_foot [--out <dir>]
 """
@@ -16,7 +16,7 @@ from comparison import conditions, criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.example import BUILD, planted_thermogram
 from figures.feet import PIXEL_CM, image_map, under
-from figures.style import GUIDE_TEXT, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, axes_at, percent, save
+from figures.style import MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, axes_at, percent, save
 from layer.cells import trimmed_outline
 from lesions.build import stored_cells
 
@@ -65,20 +65,20 @@ def pair_panels(fig, free, charcot):
     named(fig, '(a) Two equally warm feet', 2)
 
 
-def levels_panel(fig, free, charcot, threshold):
+def levels_panel(fig, free, charcot):
     """Every foot's mean over the mean that its own pattern leads one to expect."""
+    alone = json.loads(conditions.RESULTS.read_text())['whole_foot_alone']['one_foot_whole_c']['threshold_c']
+    in_method = json.loads(C.RESULTS.read_text())['thresholds']['one_foot']['one_foot_whole_c']
     left, width = LEVELS_MM
     ax = axes_at(fig, left, TOP_MM, width, PANEL_MM)
     for reads, color, label in ((free, OTHER, 'lesion-free'), (charcot, RULE, 'Charcot')):
         ax.plot(reads['mean'] - reads.one_foot_whole_c, reads['mean'], 'o', ms=2.2, mew=0, color=color, alpha=0.8, label=label)
+    points = ax.legend(loc='lower right', handletextpad=0.1, borderaxespad=0, borderpad=0, markerscale=1.5)
     ends = np.array([20, 37])
-    ax.plot(ends, ends, color=MODEL, lw=0.8)
-    ax.plot(ends, ends + threshold, color=MODEL, lw=0.8, ls='--')
-    for offset, text, side in ((0, 'as expected', -1), (threshold, 'threshold', 1)):      # beside the ends of the two lines
-        ax.annotate(text, (34.2, 34.2 + offset), xytext=(0, 2 * side), textcoords='offset points', rotation=45, transform_rotates_text=True, rotation_mode='anchor',
-                    ha='center', va='bottom' if side > 0 else 'top', color=GUIDE_TEXT, fontsize=plt.rcParams['legend.fontsize'])
-    ax.set(xlim=(24, 36), ylim=(20, 38.5), xticks=[24, 28, 32, 36], yticks=[20, 24, 28, 32, 36], xlabel='Expected from the pattern (°C)', ylabel='Mean of the foot (°C)')
-    ax.legend(loc='lower right', handletextpad=0.1, borderaxespad=0, borderpad=0, markerscale=1.5)
+    lines = [ax.plot(ends, ends + above, color=MODEL, lw=0.8, ls=style, label=label)[0] for above, style, label in ((in_method, ':', 'alarm in the method'), (alone, '--', 'alarm alone'), (0, '-', 'as expected'))]
+    ax.legend(handles=lines, loc='upper left', handlelength=1.8, handletextpad=0.4, borderaxespad=0.4, borderpad=0)
+    ax.add_artist(points)
+    ax.set(xlim=(24, 36), ylim=(20, 43), xticks=[24, 28, 32, 36], yticks=[20, 24, 28, 32, 36], xlabel='Expected from the pattern (°C)', ylabel='Mean of the foot (°C)')
     named(fig, '(b) Level and pattern', left)
 
 
@@ -105,12 +105,11 @@ def whole_foot(out):
     table = C.tables(BUILD)
     table = table[table.dataset == 'INAOE']
     free, charcot = table[table.read == 'free'].reset_index(drop=True), C.lesion_reads(table, SHOWN_C, condition='charcot')
-    charcot = charcot.drop_duplicates('foot').reset_index(drop=True)
+    charcot = charcot.sort_values('weight', ascending=False, kind='stable').drop_duplicates('foot').reset_index(drop=True)      # the site where most Charcot feet are affected
     free, charcot = (reads.assign(mean=foot_means(reads)) for reads in (free, charcot))
-    threshold = C.detector_thresholds(C.free_units(table), 'one_foot_whole_c')['one_foot_whole_c']
     fig = plt.figure(figsize=(TEXT_MM * MM, HEIGHT_MM * MM), layout='none')
     pair_panels(fig, free, charcot)
-    levels_panel(fig, free, charcot, threshold)
+    levels_panel(fig, free, charcot)
     shares_panels(fig)
     save(fig, out, 'fig7_whole_foot')
 

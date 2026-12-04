@@ -34,11 +34,11 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 | Figure 4, one lesion as each detector reads it | `figures/example.py` | `located` |
 | Figure 5, what the model reads and where it holds a lesion | `figures/internals.py` | `references`, `internals` |
 | Figure 6, the other foot and the six conditions | `figures/other_foot.py` | `located`, `mirrored_warmth`, `conditions` |
-| Figure 7, a foot that is warm as a whole | `figures/whole_foot.py` | `conditions` |
+| Figure 7, a foot that is warm as a whole | `figures/whole_foot.py` | `alarm`, `conditions` |
 | Figure 8, cold arterial territories | `figures/territories.py` | `territories` |
 | Table 1, the data | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
-| Table 3, the procedure | `figures/tables.py` | |
+| Table 3, the procedure | `figures/tables.py` | `alarm` |
 | Table 4, a second simulation and three other cameras | `figures/tables.py` | `alarm`, `conditions`, `cameras`, `standup` |
 | Table 5, the other detectors | `figures/tables.py` | `alarm`, `rivals` |
 | The alarm rate of the 2.2 °C rule | | `alarm_rate` |

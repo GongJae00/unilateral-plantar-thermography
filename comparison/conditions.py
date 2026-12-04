@@ -6,6 +6,7 @@ way, on INAOE.
                      as a whole, and an alarm on the right foot is already of use
   whole_foot         for the conditions that warm the foot as a whole, the share of feet that how warm the foot is alarms on alone, at the
                      alarm rate: above its own pattern or above the other foot (alarm/whole_foot.py), each against its level
+  whole_foot_alone   of each of these readings, the SD over the lesion-free feet and the threshold that it has alone at the alarm rate
   second_simulation  both leads on the lesions of lesions/second_simulation.py, whose heat solution and shapes the model was not
                      trained on, at every rise
 
@@ -43,6 +44,11 @@ def whole_foot(table, condition):
     return {rise: {reading: C.lead(free, lesions, f'{reading}_whole_c', ['one_level'], radius_cm=np.inf) for reading in READINGS} for rise, lesions in at_rise.items()}
 
 
+def whole_foot_alone(table):
+    free, people = table[table.read == 'free'], C.free_units(table)
+    return {column: dict(sd_c=free[column].std(), threshold_c=C.value_at_rank(people[column], round(C.ALARM_RATE * len(people)))) for column in WHOLE_FOOT}
+
+
 def condition_readouts(directory, second_simulation, workers=6):
     table = C.tables(directory)
     table = table[table.dataset == 'INAOE']
@@ -50,7 +56,7 @@ def condition_readouts(directory, second_simulation, workers=6):
         over = lambda conditions, readout: dict(zip(conditions, pool.map(readout, conditions, chunksize=1)))
         return C.plain(dict(by_condition=over(CONDITIONS, partial(by_rise, table)), on_the_foot=over(CONDITIONS, partial(by_rise, table, radius_cm=np.inf)),
                             whole_foot=over([name for name, law in LAWS.items() if 'whole_foot' in law], partial(whole_foot, table)),
-                            whole_foot_sd_c=table[table.read == 'free'][WHOLE_FOOT].std().to_dict(), second_simulation=by_rise(C.tables(second_simulation))))
+                            whole_foot_alone=whole_foot_alone(table), second_simulation=by_rise(C.tables(second_simulation))))
 
 
 if __name__ == '__main__':
