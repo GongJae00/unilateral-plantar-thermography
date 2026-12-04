@@ -75,8 +75,19 @@ def computed(ax, values, foot, extent, high, cmap=COMPUTED, low=0):
     return shown
 
 
+def crop_to_foot(ax, foot, extent):
+    """Cuts an axis's images to the foot on them, so that none reaches the edge of its tile, where a viewer would round it to whole pixels."""
+    left, right, bottom, top = extent
+    rows, cols = (slice(max(np.flatnonzero(foot.any(axis))[0] - 2, 0), np.flatnonzero(foot.any(axis))[-1] + 3) for axis in (1, 0))
+    across, down = left + (right - left) * np.arange(foot.shape[1] + 1) / foot.shape[1], top + (bottom - top) * np.arange(foot.shape[0] + 1) / foot.shape[0]
+    for image in ax.images:
+        image.set_data(image.get_array()[rows, cols])
+        image.set_extent((across[cols.start], across[min(cols.stop, foot.shape[1])], down[min(rows.stop, foot.shape[0])], down[rows.start]))
+
+
 def close_to_foot(ax, foot, extent, margin=0.04):
     """Centers a foot in its tile and scales it to the tile, a margin of the tile's height and width free around it."""
+    crop_to_foot(ax, foot, extent)
     left, right, bottom, top = extent
     (first, last), (near, far) = ((np.flatnonzero(foot.any(axis))[[0, -1]] + [0, 1]) / foot.shape[1 - axis] * (end - start) + start
                                   for axis, start, end in ((1, top, bottom), (0, left, right)))

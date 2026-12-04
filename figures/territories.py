@@ -9,15 +9,16 @@ import json
 from pathlib import Path
 
 import numpy as np
+from matplotlib.patches import Polygon
 
 from comparison.territories import RESULTS, lesion_free_feet
 from data.inaoe import ANGIOSOMES, REPORTED
 from figures.feet import cell_xy, mean_sole
-from figures.style import COLUMN_MM, axes_at, canvas, letter_at, save, text_at
+from figures.style import COLUMN_MM, MODEL, axes_at, canvas, letter_at, save, text_at
 from layer.atlas import GRID
 
 TOP_MM, SOLE_MM, LEFT_MM = 5, 40, (9, 41, 65)
-LATERAL_CALCANEAL = '#d0d0d0'
+COOLED = '#d0d0d0'
 NAMES = {'MPA,\nLPA': (30, 0), 'MPA': (63, 0), 'MCA': (105, 0), 'LPA': (45, 1), 'LCA': (105, 1)}      # the row of each territory's name and whether it stands at the lateral edge
 
 
@@ -40,14 +41,16 @@ def sole(fig, left, cm):
     return ax, patch
 
 
-def lateral_heel(ax, patch, border, cm):
-    """The lateral calcaneal artery's territory, the only one that the cooling leaves warm."""
-    ax.fill_between([border['calcaneal'], GRID[1] * cm[1]], border['heel'], GRID[0] * cm[0], color=LATERAL_CALCANEAL, lw=0, zorder=0).set_clip_path(patch)
+def cooled(ax, border, cm):
+    """The posterior tibial artery's territories, all but the lateral heel."""
+    length, width = GRID[0] * cm[0], GRID[1] * cm[1]
+    x, y = border['calcaneal'], border['heel']
+    sole_patch = mean_sole(ax, cm, fc=COOLED, ec='none', zorder=0)
+    sole_patch.set_clip_path(Polygon([(0, 0), (width, 0), (width, y), (x, y), (x, length), (0, length)], transform=ax.transData))
 
 
 def territories_panel(fig, left, border, cm):
     ax, patch = sole(fig, left, cm)
-    lateral_heel(ax, patch, border, cm)
     length, width = GRID[0] * cm[0], GRID[1] * cm[1]
     for x, y in (((border['plantar'],) * 2, (0, border['heel'])), ((0, border['plantar']), (border['both'],) * 2), ((0, width), (border['heel'],) * 2), ((border['calcaneal'],) * 2, (border['heel'], length))):
         ax.plot(x, y, color='black', lw=0.6)[0].set_clip_path(patch)
@@ -59,10 +62,11 @@ def territories_panel(fig, left, border, cm):
 
 def alarms_panel(fig, left, border, cm, record, case, name):
     """The marks of the alarms on the feet in one state."""
-    ax, patch = sole(fig, left, cm)
-    lateral_heel(ax, patch, border, cm)
+    ax, _ = sole(fig, left, cm)
+    if case != 'uncooled':
+        cooled(ax, border, cm)
     for peaks in (record[case][kind] for kind in ('other_peaks', 'added_peaks')):
-        ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), ls='none', marker='o', ms=1.5, mew=0, color='black', zorder=4, clip_on=False)
+        ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), ls='none', marker='o', ms=1.7, mew=0, color=MODEL, zorder=4, clip_on=False)
     text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 3.8, name, ha='center')
     text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 7.2, f'{100 * record[case]["people"]:.0f}% of people', ha='center')
 

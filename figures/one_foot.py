@@ -13,12 +13,13 @@ import numpy as np
 from comparison import criteria as C
 from comparison.located import RESULTS, RULES_AT_A_RATE
 from data.inaoe import REPORTED
-from figures.style import FEET, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, with_ends
+from figures.style import MARKS, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, with_ends
 from lesions.build import RISE
 
 REGIONS = dict(hallux='Hallux', lesser_toes='Lesser\ntoes', heads='Metatarsal\nheads', midfoot='Midfoot', heel='Heel')
 WIDTHS = {'under 2 cm': '< 2', '2 to 3 cm': '2–3', '3 to 4 cm': '3–4', 'over 4 cm': '> 4'}
-TOP_MM, PANEL_MM = 5, 42
+TOP_MM, PANEL_MM = 5, 37
+BESIDE = dict(one_foot=-0.013, two_foot=0.013)      # of the main comparison's alarm rate, so that its intervals stand apart
 PLACES_MM = (12.5, 45.5), (63, 68), (136, 37.5)      # the left edge and the width of each panel
 
 
@@ -35,7 +36,7 @@ def curves_panel(ax, located):
                 share, alarmed = max((C.located_share(C.located(lesions, thresholds), lesions), C.fires(free, thresholds).mean()) for thresholds in at_rate)
                 points.append((alarmed, share))
             ax.plot(*np.transpose(points), color=SIDES[side]['color'], ls=style['ls'])
-            with_ends(ax, [C.ALARM_RATE], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
+            with_ends(ax, [C.ALARM_RATE + BESIDE[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
     ax.axvline(C.ALARM_RATE, color='#8c8c8c', lw=0.8, ls=(0, (1, 1.5)), zorder=0)
     ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)', ylabel='Lesions located (%)')
     percent(ax.xaxis)
@@ -58,11 +59,11 @@ def one_foot(out):
     groups_panel(regions, located, REGIONS)
     groups_panel(widths, located, WIDTHS)
     widths.set_xlabel('Width (cm)')
-    key(regions, {f'{name}, {FEET[reading].lower()}': look | style for name, look in zip(('Model', 'Best rule'), SIDES.values()) for reading, style in READS.items()}, loc='upper center', ncols=2, columnspacing=1.5)
+    key(regions, MARKS, loc='upper center', ncols=2, columnspacing=1.5)
     for ax, (left, _), letter in zip((curves, regions, widths), PLACES_MM, 'abc'):
         ax.set(ylim=(0, 1), yticks=np.linspace(0, 1, 6))
         percent(ax.yaxis)
-        letter_at(fig, left, TOP_MM - 1.5, letter)
+        letter_at(fig, 0 if ax is curves else left, TOP_MM - 1.5, letter)
         if ax is not curves:
             ax.set_yticklabels([])
     save(fig, out, 'fig5_one_foot')

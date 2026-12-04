@@ -8,6 +8,7 @@ comparison.criteria's, over people, or CINVESTAV's sessions.
                      chosen again on each resample, and the share of the camera's lesion-free captures each alarms on. They leave out
                      the one-foot alarm of the whole foot, which reads a foot's level, since a camera and its room shift that level
 
+  one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both, at the camera's own thresholds
   whole_foot         for the conditions that warm the foot as a whole, the lesions build whole_foot, at every rise and the camera's own
                      thresholds: how often the foot alarms at all (on_the_foot) and how often it does by how warm it is alone (alone), as
                      comparison/conditions.py reads INAOE
@@ -61,8 +62,10 @@ def camera_readouts(directory, warm_feet, workers=6):
     cases = list(product([C.tables(warm_feet)], CAMERAS, WHOLE_FOOT_CONDITIONS))
     with Pool(workers) as pool:
         warm = dict(zip([case[1:] for case in cases], pool.starmap(warm_foot, cases, chunksize=1)))
-    return C.plain({camera: camera_lead(thresholds, C.free_units(table, camera), C.lesion_reads(table, dataset=camera))
-                    | dict(whole_foot={condition: warm[camera, condition] for condition in WHOLE_FOOT_CONDITIONS}) for camera in CAMERAS})
+    units = {camera: (C.free_units(table, camera), C.lesion_reads(table, dataset=camera)) for camera in CAMERAS}
+    return C.plain({camera: camera_lead(thresholds, *units[camera])
+                    | dict(one_foot_against_two_foot_rules=C.lead(*units[camera], 'one_foot', C.RULES['two_foot']),
+                           whole_foot={condition: warm[camera, condition] for condition in WHOLE_FOOT_CONDITIONS}) for camera in CAMERAS})
 
 
 if __name__ == '__main__':

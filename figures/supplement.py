@@ -185,7 +185,7 @@ def planted(out, table):
 
 BLOCK = (2, 3)      # channels drawn of each level, down and across
 WITHOUT = {'nothing': 'Whole model', 'skip, full resolution': 'Without skip at 16', 'skip, half': 'Without skip at 32', 'skip, quarter': 'Without skip at 64', 'all skips': 'Without skips',
-           'lesion-free reference': 'Without mean and SD'}
+           'lesion-free reference': 'Mean and SD held flat'}
 
 
 def lesion_channels(level, zone, mask, count):

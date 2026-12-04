@@ -24,11 +24,11 @@ from lesions.placement import TOE_ZONES, foot_frame
 
 WARMING, OVER_MEAN = dict(low=0, high=3), dict(low=-5, high=6)                # degC, what the lesion adds and the foot over its mean
 SKIN_MM, FAT_MM = 2.1, dict(forefoot=12.1, heel=19.1)      # how deep the skin and the fat reach
-LAYERS = dict(Skin=1.0, Fat=7, Muscle=21)                   # the names of the tissue and how deep they are written beside the last section
+LAYERS = {'Skin': 1.0, 'Fat': 7, 'Muscle\nor bone': 21}                   # the names of the tissue and how deep they are written beside the last section
 SECTION = (96, 30)                                         # the width and the depth in mm of a section
 LENGTH_CM = (18, 21)                                       # of the feet drawn
 LEFT_MM, PITCH_MM, PANEL_MM = 12, 25.4, 23.4
-TOPS_MM, HEIGHTS_MM = (5, 33, 61.5), (18, 28, 28)
+TOPS_MM, HEIGHTS_MM = (5, 32, 59), (17, 26.5, 26.5)
 
 
 def typical_lesion(lesions, condition, drawn_people):
@@ -98,9 +98,9 @@ def lesions(out):
         ax.text(SECTION[0] / 2 + 4.5, depth, layer, va='center')
     text_at(fig, LEFT_MM + (5 * PITCH_MM + PANEL_MM) / 2, TOPS_MM[0] + HEIGHTS_MM[0] + 7.2, 'Distance across the foot (mm)', ha='center')
     right = left + PANEL_MM + 1.4
-    color_bar(fig, warming, right, TOPS_MM[1], HEIGHTS_MM[1], [0, 1, 2, 3], '°C')
-    color_bar(fig, over_mean, right, TOPS_MM[2], HEIGHTS_MM[2], [-4, -2, 0, 2, 4], '°C')
-    for top, letter in zip(TOPS_MM, 'abc'):
+    for shown, top, height, ticks in ((warming, TOPS_MM[1], HEIGHTS_MM[1], [0, 1, 2, 3]), (over_mean, TOPS_MM[2], HEIGHTS_MM[2], [-4, -2, 0, 2, 4])):
+        color_bar(fig, shown, right, top + 1.5, height - 3, ticks, '°C')
+    for top, letter in zip((TOPS_MM[0] - 4.2, *TOPS_MM[1:]), 'abc'):
         letter_at(fig, 0, top + 2.6, letter)
     save(fig, out, 'fig3_lesions')
 

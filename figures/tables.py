@@ -94,8 +94,9 @@ def lesion_conditions():
     header = [r' & \multicolumn{2}{c}{Width, cm} & & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
               latex(rf'Condition & Simulated & Published & Depth, mm & Callus & Wound & Warm foot & Reaching {RISE:g} °C \\'), r'\midrule']
     note = latex(
-        f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}, of which a Charcot foot has none. "
-        'The depth is that of the top of the inflamed tissue. In a warm foot the rest of the foot warms by at least half of the peak rise. '
+        f"The width is that of the skin at half of the peak rise or more, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
+        'The depth is that of the top of the inflamed tissue. In a warm foot the rest warms by at least half of the peak rise. '
+        f'The last column is the share that can reach {RISE:g} °C within the perfusion limit. '
         'Depths, calluses, wounds, Charcot widths and the sites of deep tissue injury and osteomyelitis were assumed.')
     return table('Conditions of the Simulated Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lccccccr@{}}', [*header, *(row(*named) for named in NAMES.items())], [note])
 
@@ -121,10 +122,10 @@ def procedure():
         'Lesion-free feet are those of other people. In $r$, a cell of the toes holds the highest $d$ nearby. '
         'With one foot, $w = \\mathbf{1}^{\\top}\\Sigma^{-1}(f - \\mu)/\\mathbf{1}^{\\top}\\Sigma^{-1}\\mathbf{1}$ '
         f"over blocks of {BLOCK} $\\times$ {BLOCK} cells, where $\\mu$ and $\\Sigma$ are the mean and the covariance of lesion-free feet. "
-        f"On INAOE, $t_w$ is {whole_foot['one_foot']:.1f} °C with one foot and {whole_foot['two_foot']:g} °C with both. The supplement gives the settings of the U-Net $M$.")
+        f"On INAOE, $t_w$ is {whole_foot['one_foot']:.1f} °C with one foot and {whole_foot['two_foot']:g} °C with both. Settings of the U-Net $M$ are in the supplement.")
     return table('Alarm and Mark for One Foot or Both Feet.', 'procedure', r'{@{}r@{\hspace{0.8em}}p{\dimexpr\textwidth-1.9em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
-                 [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.15}')
+                 [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.05}')
 
 
 def percent(value, digits=2):
@@ -153,8 +154,8 @@ def by_dataset():
     people = {group: STANDUP['alarm_rate'][group]['people'] for group in of_risk}
     own = [(r'\enspace INAOE', ALARM['people'], {reading: main[reading]['all'] | rate for reading in FEET}), (r'\quad Second simulation', ALARM['people'], {reading: second[reading] | rate for reading in FEET}),
            (r'\enspace STANDUP', at_risk['people'], at_risk['own_thresholds']), (r'\quad No neuropathy or ischemia', people['R0'], of_risk['R0']), (r'\quad Neuropathy alone', people['R1'], of_risk['R1']), (r'\quad High risk', people['R2'], of_risk['R2']),
-           *((rf'\enspace {name}', CAMERAS[camera]['people'], CAMERAS[camera]['own_thresholds']) for camera, name in CAMERA_NAMES.items())]
-    of_inaoe = [(r'\enspace STANDUP', at_risk['people'], at_risk['inaoe_thresholds']), *((rf'\enspace {name}', CAMERAS[camera]['people'], CAMERAS[camera]['inaoe_thresholds']) for camera, name in CAMERA_NAMES.items())]
+           *((rf'\enspace {name}', PEOPLE[camera], CAMERAS[camera]['own_thresholds']) for camera, name in CAMERA_NAMES.items())]
+    of_inaoe = [(r'\enspace STANDUP', at_risk['people'], at_risk['inaoe_thresholds']), *((rf'\enspace {name}', PEOPLE[camera], CAMERAS[camera]['inaoe_thresholds']) for camera, name in CAMERA_NAMES.items())]
 
     def row(name, people, leads):
         cells = [[percent(leads[reading][share]) for share in ('best_alarm', 'method_alarm', 'best', 'method')] + [difference(leads[reading])] for reading in FEET]
@@ -168,11 +169,11 @@ def by_dataset():
     note = latex(
         "The rule is the best one of each row. Differences are in percentage points, the model's lesions located minus the rule's, with 95% CIs. "
         'INAOE\'s thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. '
-        f"STANDUP's groups by risk share the thresholds set on all its people. The alarm rates count IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and CINVESTAV's {CAMERAS['CINVESTAV']['people']} series as people.")
+        f"STANDUP's groups by risk share the thresholds set on all its people. The alarm rate is that of IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and of CINVESTAV's {CAMERAS['CINVESTAV']['people']} series.")
     return table(f'Pre-Ulcerative Lesions of {RISE:g} °C Located on Each Dataset.', 'datasets', r'{\textwidth}{@{\extracolsep{\fill}}lcccccl@{\hspace{6pt}}ccccl@{}}', rows, [note], size=r'\small\setlength{\tabcolsep}{1.5pt}')
 
 
-CAMERA_NAMES = dict(IAC='IAC-TecMed', CINVESTAV='CINVESTAV')
+CAMERA_NAMES, PEOPLE = dict(IAC='IAC-TecMed', CINVESTAV='CINVESTAV'), dict(IAC=CAMERAS['IAC']['people'], CINVESTAV=CINVESTAV_PEOPLE)
 
 
 def detectors():

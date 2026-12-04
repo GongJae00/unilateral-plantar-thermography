@@ -18,7 +18,7 @@ from comparison import criteria as C
 from data.external import iac_capture, outlined_feet, read_outlines
 from data.inaoe import N_FOLDS
 from figures.example import BUILD, OVER_MEAN, detector_tile
-from figures.feet import cell_xy, cells_grid, close_to_foot, filled, lesion_ring, mean_sole, pixel_grid, smooth_outline, thermogram
+from figures.feet import cell_xy, cells_grid, close_to_foot, crop_to_foot, filled, lesion_ring, mean_sole, pixel_grid, smooth_outline, thermogram
 from figures.style import TEXT_MM, THERMAL, axes_at, canvas, save, text_at, tile_at
 from layer.atlas import GRID, cell_points
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, inaoe_pairs, trimmed_outline
@@ -29,8 +29,8 @@ from lesions.placement import foot_frame, lesion_center
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
 NAMES = dict(a='Segmentation', b='Simulated lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
 WARMING_C, SPREAD_C = 2.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
-TOPS_MM, FOOT_MM, MAP_MM = (4.5, 62), 40, 35        # the tops of the rows, and the height of the feet in the first and of the maps in the second
-TILE_MM, SIGN_MM, ARROW_MM, LINES = 16.8, 4.6, 9.2, 8      # the width of a foot's tile, what a sign of the sum and an arrow take, and the cells between two lines of the atlas's grid
+TOPS_MM, FOOT_MM, MAP_MM = (4.5, 60), 38, 34        # the tops of the rows, and the height of the feet in the first and of the maps in the second
+TILE_MM, SIGN_MM, ARROW_MM, LINES = 16.8, 5.2, 10, 8      # the width of a foot's tile, what a sign of the sum and an arrow take, and the cells between two lines of the atlas's grid
 OTHERS, SEED = (3, 5), 5                            # lesion-free feet drawn, down and across
 LEVELS = [(16, 1.8, 11.6), (32, 2.6, 5.8), (64, 3.6, 2.9), (128, 5.2, 1.6)]      # the channels of each level of the U-Net, and the width and the height in mm of its blocks
 CONVOLUTION_MM, LEVEL_MM = 4.4, 3.3                 # between the two blocks of a level, and between one level and the next
@@ -105,7 +105,9 @@ def registered_tiles(fig, case, left, scale):
         else:
             points = cell_points(outline, EXTERNAL_FIT_PIXEL_MM)
             cm = np.linalg.norm(points[1], axis=1) / GRID * pixel_mm / 10
-            thermogram(ax, image, outline, *cells_grid(points, cm), *scale)
+            on_atlas, extent = cells_grid(points, cm)
+            crop_to_foot(ax, thermogram(ax, image, outline, on_atlas, extent, *scale)[1], extent)
+            mean_sole(ax, cm, fc='none', ec='white', lw=0.7, ls=(0, (3, 1.5)))
         length, width = np.array(GRID) * cm
         ax.hlines(np.arange(0, GRID[0] + 1, LINES) * cm[0], 0, width, color='white', lw=0.35, alpha=0.8)
         ax.vlines(np.arange(0, GRID[1] + 1, LINES) * cm[1], 0, length, color='white', lw=0.35, alpha=0.8)
@@ -208,10 +210,9 @@ def framework(out):
     right, through = u_net(page, lefts['f'])
     arrow(page, (edges[-1][1] + 1.2, through), (lefts['f'] - 0.3, through))
     arrow(page, (right + 0.3, through), (lefts['g'] - 1.2, through))
-    below, middle = TOPS_MM[1] + MAP_MM + 2.7, lefts['g'] + width / 2      # the foot's mean goes past the model
-    page.plot([edges[-1][1] + 1.2, middle, middle], [below, below, below - 1], color='black', lw=0.8, solid_joinstyle='miter')
-    arrow(page, (middle, below - 0.5), (middle, TOPS_MM[1] + MAP_MM + 0.4))
-    page.text((edges[-1][1] + middle) / 2, below, 'Rise of the whole foot', ha='center', va='center', bbox=dict(fc='white', ec='none', pad=1.5))
+    past = TEXT_MM - 1.6      # the foot's mean goes past the model
+    arrow(page, (past, TOPS_MM[0] + FOOT_MM + 4.8), (past, TOPS_MM[1] - 1.2))
+    page.text(past - 1.4, TOPS_MM[0] + FOOT_MM + 11.4, 'Rise of the whole foot', ha='right')
     ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)

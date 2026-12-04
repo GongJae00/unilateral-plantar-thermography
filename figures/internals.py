@@ -20,12 +20,12 @@ from figures.style import MM, NAMES, TEXT_MM, axes_at, canvas, color_bar, letter
 
 CHANNELS = ['16', '32', '64', '128', '64', '32', '16']      # of LEVELS
 HALVES = {'Encoder channels': (0, 4), 'Decoder channels': (4, 7)}      # the first level and the one after the last
-STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('black', 'white') for marker, ls in (('o', '-'), ('^', (0, (4, 2))), ('s', ':'))]))
+STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('black', 'white') for marker, ls in (('o', '-'), ('^', (0, (4, 2))), ('D', ':'))]))
 SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
 LIMITS = dict(low=-3, high=3.5)                             # degC over the foot's mean, the thermogram's
-TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 31), 0.3
+TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 29.5), 0.3
 KINDS = {(2.6, 0.95): 'Warm one spot', (6, 0.765): 'Warm the whole foot'}      # the conditions above and below, named where the plot is free
-CURVES_MM = dict(top=48, height=34, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
+CURVES_MM = dict(top=45.5, height=31, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
 
 
 def halves(fig, left, pitch, top, below, indent=1):
@@ -61,7 +61,7 @@ def response_panel(fig, record):
     ax = axes_at(fig, CURVES_MM['response'][0], CURVES_MM['top'], CURVES_MM['response'][1], CURVES_MM['height'])
     ax.axhline(0, color='black', lw=0.5)
     ax.plot(np.mean(rings, 1), list(record['response']['change_by_distance_cm'].values()), color='black', marker='o')
-    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance to the warmer skin (cm)', ylabel='Change of the output (SD)')
+    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance to the warmer skin (cm)', ylabel='Output change (SD)')
 
 
 def separation_panel(fig, record):
@@ -69,19 +69,22 @@ def separation_panel(fig, record):
     (left, width), top, height = CURVES_MM['separation'], CURVES_MM['top'], CURVES_MM['height']
     ax, stages = axes_at(fig, left, top, width, height), ['place', *LEVELS, 'output']
     for condition, style in STYLES.items():
-        ax.plot(np.arange(len(stages)) + 0.5, [record['separation'][condition][stage] for stage in stages], color='black', label=NAMES[condition], **style)
+        values, at = [record['separation'][condition][stage] for stage in stages], np.arange(len(stages)) + 0.5
+        ax.plot(at[1:-1], values[1:-1], color='black', label=NAMES[condition], **style)      # the levels follow on each other, the location and the output stand by themselves
+        ax.plot(at[[0, -1]], [values[0], values[-1]], color='black', **style | dict(ls='none'))
     for (x, y), warmed in KINDS.items():
         ax.text(x, y, warmed, ha='center', va='center')
     ax.axhline(0.5, color='black', lw=0.5, zorder=0)
     ax.set(xlim=(0, len(stages)), ylim=(0.4, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
-    ax.set_xticks(np.arange(len(stages)) + 0.5, ['Location\nonly', *CHANNELS, 'Output'])
+    ax.set_xticks(np.arange(len(stages)) + 0.5, ['Location', *CHANNELS, 'Output'])
+    ax.tick_params(axis='x', pad=4.5)
     ax.legend(loc='center left', bbox_to_anchor=(1.035, 0.5), borderaxespad=0, labelspacing=0.6, handlelength=2.6)
-    halves(fig, left + width / len(stages), width / len(stages), top + height + 4.8, below=True)
+    halves(fig, left + width / len(stages), width / len(stages), top + height + 5.2, below=True)
 
 
 def internals(out):
     record = json.loads(RESULTS.read_text())['one_foot']
-    fig = canvas(TEXT_MM, CURVES_MM['top'] + CURVES_MM['height'] + 9)
+    fig = canvas(TEXT_MM, CURVES_MM['top'] + CURVES_MM['height'] + 9.4)
     level_tiles(fig)
     separation_panel(fig, record)
     response_panel(fig, record)

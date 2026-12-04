@@ -11,11 +11,11 @@ import numpy as np
 
 from comparison.conditions import RESULTS
 from comparison.criteria import RESULTS as ALARM
-from figures.style import FEET, NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, text_at
+from figures.style import MARKS, MM, NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, text_at
 from lesions.build import RISES
 
 MEASURES = dict(by_condition='Lesions located (%)', on_the_foot='Feet alarmed (%)')
-LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 30), (5, 37.5)
+LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10.5, 40)
 
 
 def conditions(out):
@@ -39,8 +39,7 @@ def conditions(out):
                 ax.set_yticklabels([])
             else:
                 ax.set_ylabel(label)
-    key(panels['by_condition', 'infection'], dict(zip(('Model', 'Best rule'), SIDES.values())), loc='upper left')
-    key(panels['by_condition', 'osteomyelitis'], {name: dict(color='black', marker='o') | READS[reading] for reading, name in FEET.items()}, loc='upper left')
+    key(panels['by_condition', 'pre_ulcer'], MARKS, loc='center', bbox_to_anchor=(0.5, 1 - 1.8 / fig.get_figheight() * MM), bbox_transform=fig.transFigure, ncols=4, columnspacing=2.5, borderaxespad=0)
     text_at(fig, LEFT_MM + (5 * PITCH_MM + width) / 2, TOPS_MM[1] + height + 7.6, 'Peak rise (°C)', ha='center')
     for top, letter in zip(TOPS_MM, 'ab'):
         letter_at(fig, 0, top - 1.6, letter)
