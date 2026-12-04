@@ -1,4 +1,4 @@
-"""Figure 6: inside the model, with one foot: what each level holds for a lesion on one foot, how well each level tells the lesions of every condition from
+"""Figure 7: inside the model, with one foot: what each level holds for a lesion on one foot, how well each level tells the lesions of every condition from
 lesion-free feet, and how the output at a point answers to warmer skin around it. From results/internals.json, and the maps from the reported
 run's weights and lesions.
 
@@ -24,6 +24,7 @@ STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('bla
 SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
 LIMITS = dict(low=-3, high=3.5)                             # degC over the foot's mean, the thermogram's
 TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 31), 0.3
+KINDS = {(2.6, 0.95): 'Warm one spot', (6, 0.765): 'Warm the whole foot'}      # the conditions above and below, named where the plot is free
 CURVES_MM = dict(top=48, height=34, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
 
 
@@ -60,7 +61,7 @@ def response_panel(fig, record):
     ax = axes_at(fig, CURVES_MM['response'][0], CURVES_MM['top'], CURVES_MM['response'][1], CURVES_MM['height'])
     ax.axhline(0, color='black', lw=0.5)
     ax.plot(np.mean(rings, 1), list(record['response']['change_by_distance_cm'].values()), color='black', marker='o')
-    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance of the warmer skin (cm)', ylabel='Change of the output (SD)')
+    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance to the warmer skin (cm)', ylabel='Change of the output (SD)')
 
 
 def separation_panel(fig, record):
@@ -68,10 +69,12 @@ def separation_panel(fig, record):
     (left, width), top, height = CURVES_MM['separation'], CURVES_MM['top'], CURVES_MM['height']
     ax, stages = axes_at(fig, left, top, width, height), ['place', *LEVELS, 'output']
     for condition, style in STYLES.items():
-        ax.plot(np.arange(len(stages)) + 0.5, [record['separation'][condition][stage] for stage in stages], color='black', label=NAMES[condition].replace('tive inf', 'tive\ninf'), **style)
+        ax.plot(np.arange(len(stages)) + 0.5, [record['separation'][condition][stage] for stage in stages], color='black', label=NAMES[condition], **style)
+    for (x, y), warmed in KINDS.items():
+        ax.text(x, y, warmed, ha='center', va='center')
     ax.axhline(0.5, color='black', lw=0.5, zorder=0)
     ax.set(xlim=(0, len(stages)), ylim=(0.4, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
-    ax.set_xticks(np.arange(len(stages)) + 0.5, ['Place', *CHANNELS, 'Output'])
+    ax.set_xticks(np.arange(len(stages)) + 0.5, ['Location\nonly', *CHANNELS, 'Output'])
     ax.legend(loc='center left', bbox_to_anchor=(1.035, 0.5), borderaxespad=0, labelspacing=0.6, handlelength=2.6)
     halves(fig, left + width / len(stages), width / len(stages), top + height + 4.8, below=True)
 
@@ -84,7 +87,7 @@ def internals(out):
     response_panel(fig, record)
     for left, top, letter in ((0, TOP_MM - 5, 'a'), (0, CURVES_MM['top'] - 1.5, 'b'), (CURVES_MM['response'][0] - 12.5, CURVES_MM['top'] - 1.5, 'c')):
         letter_at(fig, left, top, letter)
-    save(fig, out, 'fig6_internals')
+    save(fig, out, 'fig7_internals')
 
 
 if __name__ == '__main__':

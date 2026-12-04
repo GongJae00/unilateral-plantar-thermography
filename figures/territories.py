@@ -1,4 +1,4 @@
-"""Figure 7: the arterial territories of the sole, and where the model alarms with one foot on the lesion-free feet of the people with diabetes as they are and with the
+"""Figure 8: the arterial territories of the sole, and where the model alarms with one foot on the lesion-free feet of the people with diabetes as they are and with the
 posterior tibial artery's territories cooled, from results/territories.json. The territories are INAOE's cut of the sole, so the figure needs the
 reported run's cells.
 
@@ -63,20 +63,21 @@ def alarms_panel(fig, left, border, cm, record, case, name):
     lateral_heel(ax, patch, border, cm)
     for peaks in (record[case][kind] for kind in ('other_peaks', 'added_peaks')):
         ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), ls='none', marker='o', ms=1.5, mew=0, color='black', zorder=4, clip_on=False)
-    text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 3.8, f'{name}, {100 * record[case]["people"]:.0f}%', ha='center')
+    text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 3.8, name, ha='center')
+    text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 7.2, f'{100 * record[case]["people"]:.0f}% of people', ha='center')
 
 
 def territories(out):
     feet = lesion_free_feet(REPORTED / 'test')
     cm = np.median([foot['cm'] for foot in feet.values()], 0)
     border, record = borders(feet, cm), json.loads(RESULTS.read_text())['one_foot']
-    fig = canvas(COLUMN_MM, TOP_MM + SOLE_MM + 5)
+    fig = canvas(COLUMN_MM, TOP_MM + SOLE_MM + 8.2)
     territories_panel(fig, LEFT_MM[0], border, cm)
     for left, case, name in zip(LEFT_MM[1:], ('uncooled', 'posterior_tibial'), ('As imaged', 'Cooled')):
         alarms_panel(fig, left, border, cm, record, case, name)
     for left, letter in zip((0, *LEFT_MM[1:]), 'abc'):
         letter_at(fig, left, TOP_MM - 1.4, letter)
-    save(fig, out, 'fig7_territories')
+    save(fig, out, 'fig8_territories')
 
 
 if __name__ == '__main__':

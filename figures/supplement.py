@@ -28,7 +28,7 @@ from lesions.build import RISES, stored_cells
 SEED = 20261204
 SETS = dict(INAOE='INAOE', IAC='IAC-TecMed', CINVESTAV='CINVESTAV', STANDUP='STANDUP')
 GROUPS = {'INAOE,\nno diabetes': 'CG', 'INAOE,\ndiabetes': 'DM', 'IAC-TecMed': 'IAC', 'CINVESTAV': 'CINVESTAV'}
-COMPONENTS, SHOWN_COMPONENTS = 12, 4      # principal components of the curve and of the maps
+COMPONENTS = 4                          # principal components drawn
 STILL_COVERED = 0.9                     # a cell is compared where this share of the feet cover it
 HEAD = 0.35                             # the part of the feet's length from the toes down beside which a STANDUP image shows the person's head
 
@@ -106,14 +106,14 @@ def principal_components(maps):
 
 
 WARM_OVER_MEAN = dict(low=-5, high=7)      # degC, of feet with a lesion over their mean without it
-TILE_MM = 16.4                             # the width of a map on the sole
+TILE_MM, SIGNED = 17, 'RdBu_r'               # the width of a map on the sole, and the colors of what adds to or takes from the mean
 
 
-def sole_tile(fig, left, top, height, values, cm, low, high):
+def sole_tile(fig, left, top, height, values, cm, low, high, cmap=THERMAL):
     """A map of the cells inside the mean sole, NaN where it has no value; returns the drawn image."""
     length, width = np.array(GRID) * cm
     ax = tile_at(fig, left, top, TILE_MM, height)
-    shown = ax.imshow(filled(values, np.isfinite(values)), extent=(0, width, length, 0), interpolation='bilinear', cmap=THERMAL, vmin=low, vmax=high)
+    shown = ax.imshow(filled(values, np.isfinite(values)), extent=(0, width, length, 0), interpolation='bilinear', cmap=cmap, vmin=low, vmax=high)
     shown.set_clip_path(mean_sole(ax, cm, fc='none', ec='#8c8c8c', lw=0.5))
     margin = 0.04 * length
     half = (length / 2 + margin) * TILE_MM / height
@@ -124,8 +124,8 @@ def sole_tile(fig, left, top, height, values, cm, low, high):
 def atlas(out, table):
     """Figure S2."""
     maps, cm = lesion_free_maps(table), np.median(inaoe_pairs()[1], 0)
-    height, tops, pitch, right = 28, (8, 39.5), TILE_MM + 1.4, 97
-    fig = canvas(TEXT_MM, 69)
+    height, tops, pitch, right = 26, (8, 39), TILE_MM + 3.4, 118
+    fig = canvas(TEXT_MM, tops[1] + height + 1.5)
     for row, (reduce, style, ticks) in enumerate(((np.nanmean, dict(low=-3, high=3), [-2, 0, 2]), (np.nanstd, dict(low=0, high=SPREAD_C), [0, 0.5, 1, 1.5]))):
         for k, (name, group) in enumerate(GROUPS.items()):
             shown = sole_tile(fig, 5 + k * pitch, tops[row], height, np.where(np.isfinite(maps[group]).mean(0) > 0.5, reduce(maps[group], 0), np.nan), cm, **style)
@@ -134,15 +134,12 @@ def atlas(out, table):
                     text_at(fig, 5 + k * pitch + TILE_MM / 2, tops[0] - 1.4 - 3.1 * line, part, ha='center')
         color_bar(fig, shown, 5 + len(GROUPS) * pitch, tops[row], height, ticks, '°C')
     components, shares = principal_components(np.concatenate([maps['CG'], maps['DM']]))
-    for k in range(SHOWN_COMPONENTS):
-        shown = sole_tile(fig, right + k * pitch, tops[0], height, components[k], cm, -2, 2)
-        text_at(fig, right + k * pitch + TILE_MM / 2, tops[0] - 1.4, f'{100 * shares[k]:.0f}%', ha='center')
-    color_bar(fig, shown, right + SHOWN_COMPONENTS * pitch, tops[0], height, [-2, 0, 2], '°C')
-    ax = axes_at(fig, right + 10, tops[1], 56, height - 6)
-    ax.plot(np.arange(1, COMPONENTS + 1), np.cumsum(shares[:COMPONENTS]), color='black', marker='o')
-    ax.set(xlim=(0, COMPONENTS + 1), ylim=(0, 1), yticks=np.linspace(0, 1, 6), xticks=range(2, COMPONENTS + 1, 2), xlabel='Components', ylabel='Variance (%)')
-    percent(ax.yaxis)
-    for left, row, letter in ((0, 0, 'a'), (0, 1, 'b'), (right - 5, 0, 'c'), (right - 5, 1, 'd')):
+    for k in range(COMPONENTS):
+        left, top = right + k % 2 * pitch, tops[k // 2]
+        shown = sole_tile(fig, left, top, height, components[k], cm, -2, 2, SIGNED)
+        text_at(fig, left + TILE_MM / 2, top - 1.4, f'{100 * shares[k]:.0f}%', ha='center')
+    color_bar(fig, shown, right + 2 * pitch, tops[0], tops[1] + height - tops[0], [-2, -1, 0, 1, 2], '°C')
+    for left, row, letter in ((0, 0, 'a'), (0, 1, 'b'), (right - 7, 0, 'c')):
         letter_at(fig, left, tops[row] + 2.6, letter)
     save(fig, out, 'figS2_atlas')
 
@@ -171,7 +168,7 @@ def planted(out, table):
     rng, left, top, width, height, apart = np.random.default_rng(SEED), 21, 4.5, 13.5, 16.9, 0.9
     fig = canvas(TEXT_MM, top + len(NAMES) * (height + 0.3))
     for row, (condition, drawn) in enumerate(drawn_lesions(table, rng).items()):
-        text_at(fig, left - 1.5, top + (row + 0.5) * (height + 0.3), NAMES[condition].replace('ive i', 'ive\ni').replace('sue i', 'sue\ni'), ha='right', va='center', linespacing=1.1)
+        text_at(fig, left - 1.5, top + (row + 0.5) * (height + 0.3), NAMES[condition].replace('sue i', 'sue\ni'), ha='right', va='center', linespacing=1.1)
         for column, lesion in enumerate(drawn):
             ax = tile_at(fig, left + column * (width + 0.3) + column // RISE_FEET * apart, top + row * (height + 0.3), width, height)
             temp, change, outline, center = planted_thermogram(lesion)
@@ -187,7 +184,8 @@ def planted(out, table):
 
 
 BLOCK = (2, 3)      # channels drawn of each level, down and across
-WITHOUT = {'nothing': 'Whole model', 'skip, full resolution': 'No skip at 16', 'skip, half': 'No skip at 32', 'skip, quarter': 'No skip at 64', 'all skips': 'No skips', 'lesion-free reference': 'Mean and SD flat'}
+WITHOUT = {'nothing': 'Whole model', 'skip, full resolution': 'Without skip at 16', 'skip, half': 'Without skip at 32', 'skip, quarter': 'Without skip at 64', 'all skips': 'Without skips',
+           'lesion-free reference': 'Without mean and SD'}
 
 
 def lesion_channels(level, zone, mask, count):
@@ -225,8 +223,8 @@ def channels(out, table):
     ax, at = axes_at(fig, 12, top, 74, height), np.arange(len(LEVELS)) + 0.5
     of_channels = [record['channels'][level] for level in LEVELS]
     ax.bxp([dict(whislo=of['0.05'], q1=of['0.25'], med=of['0.5'], q3=of['0.75'], whishi=of['1'], fliers=[]) for of in of_channels], positions=at, widths=0.4, showfliers=False,
-           **{f'{part}props': dict(lw=0.7, color='black') for part in ('box', 'whisker', 'cap', 'median')})
-    ax.plot(at, [record['separation']['pre_ulcer'][level] for level in LEVELS], color=MODEL, marker='o', label='Whole level')
+           patch_artist=True, boxprops=dict(lw=0.7, fc='#d9d9d9'), **{f'{part}props': dict(lw=0.7, color='black') for part in ('whisker', 'cap', 'median')})
+    ax.plot(at, [record['separation']['pre_ulcer'][level] for level in LEVELS], color='black', marker='o', label='Whole level')
     ax.set(xlim=(0, len(LEVELS)), ylim=(0.5, 1), yticks=np.linspace(0.5, 1, 6), ylabel='AUC')
     ax.set_xticks(at, CHANNELS)
     ax.legend(loc='upper left')

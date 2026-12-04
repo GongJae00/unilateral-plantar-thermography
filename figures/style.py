@@ -14,7 +14,7 @@ THERMAL, COMPUTED = 'inferno', 'gray'
 SIDES = dict(method=dict(color=MODEL, marker='o'), best=dict(color='black', marker='s'))      # the model and the best rule
 READS = dict(one_foot=dict(ls='-'), two_foot=dict(ls=(0, (4, 2)), mfc='white'))               # how each reads
 FEET = dict(one_foot='One foot', two_foot='Both feet')      # the model's readings, in the order of every figure and table
-NAMES = dict(pre_ulcer='Pre-ulcerative inflammation', deep_injury='Deep tissue injury', ulcer='Open ulcer', infection='Infection',
+NAMES = dict(pre_ulcer='Pre-ulcerative', deep_injury='Deep tissue injury', ulcer='Open ulcer', infection='Infection',
              osteomyelitis='Osteomyelitis', charcot='Charcot foot')      # the conditions, in the same way
 
 

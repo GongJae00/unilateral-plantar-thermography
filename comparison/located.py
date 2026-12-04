@@ -8,7 +8,7 @@ INAOE: the model with one foot against the best one-foot rule, and the model wit
   unread         the share of the lesions without a cell that the model reads with one foot, by region, and how many of them it locates
   missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
-  not_chosen_on        both leads at RISE in the people on whom no choice of the model's design was made, the others of CONFIG's chosen_on
+  not_chosen_on        both leads at RISE in the 46 people left out of CONFIG's chosen_on, on whose lesions the model's final design was not chosen
 
 Writes results/located.json:
     uv run python -m comparison.located

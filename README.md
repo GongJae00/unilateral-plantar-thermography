@@ -12,10 +12,10 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 <br>
 
 <p align="center">
-  <img src="figures/fig2_framework.png" alt="The framework in seven panels: the segmented feet, a planted lesion, the atlas registered to both feet, lesion-free feet of other people, the model's inputs, the U-Net, and its output with the alarm." width="100%">
+  <img src="figures/fig2_framework.png" alt="The framework in seven panels: the segmented feet, a simulated lesion added to one, both feet on the atlas, lesion-free feet of other people, the model's inputs, the U-Net, and its output with the alarm." width="100%">
 </p>
 
-<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added to one foot, and the circle is 2 cm around its center. The other foot is read where it is imaged. The U-Net's boxes are its channels, as many as the numbers say. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
+<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added to one foot, and the circle is 2 cm around its center. The other foot is read where it is imaged. The numbers at the U-Net are its channels. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
 
 <br>
 
@@ -43,24 +43,24 @@ On INAOE the model is 37 percentage points ahead of the best one-foot rule (95% 
 
 ## Where each result comes from
 
-`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records, except the curves of Figure 4a, which are read from the run at every alarm rate. The feet they show, the counts of people and the settings come from the run, the datasets and the code.
+`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records, except the curves of Figure 5a, which are read from the run at every alarm rate. The feet they show, the counts of people and the settings come from the run, the datasets and the code.
 
 | In the paper | Drawn by | Records |
 |---|---|---|
 | Figure 1, the question | `figures/question.py` | |
 | Figure 2, the framework | `figures/framework.py` | |
-| Figure 3, the planted lesions | `figures/lesions.py` | |
-| Figure 4, the lesions located by alarm rate, region and width | `figures/one_foot.py` | `located` |
-| Figure 5, twelve lesions as the best rule, a denoising autoencoder and the model read them | `figures/example.py` | |
-| Figure 6, inside the model | `figures/internals.py` | `internals` |
-| Figure 7, cold arterial territories | `figures/territories.py` | `territories` |
+| Figure 3, the simulated lesions | `figures/lesions.py` | |
+| Figure 4, the six conditions by peak rise | `figures/conditions.py` | `alarm`, `conditions` |
+| Figure 5, the lesions located by alarm rate, region and width | `figures/one_foot.py` | `located` |
+| Figure 6, eight lesions as the best rule and the model read them | `figures/example.py` | |
+| Figure 7, inside the model | `figures/internals.py` | `internals` |
+| Figure 8, cold arterial territories | `figures/territories.py` | `territories` |
 | Figures S1 to S4, the supplement | `figures/supplement.py` | `internals` |
 | Table 1, the datasets | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
 | Table 3, the procedure | `figures/tables.py` | `alarm` |
-| Table 4, the six conditions by peak rise | `figures/tables.py` | `alarm`, `conditions` |
-| Table 5, the datasets and a second simulation | `figures/tables.py` | `alarm`, `located`, `conditions`, `cameras`, `standup` |
-| Table 6, the other detectors | `figures/tables.py` | `alarm`, `rivals` |
+| Table 4, the datasets and a second simulation | `figures/tables.py` | `alarm`, `located`, `conditions`, `cameras`, `standup` |
+| Table 5, the other detectors | `figures/tables.py` | `alarm`, `rivals` |
 | In the text alone | | `alarm_rate`, `references`, `mirrored_warmth` |
 
 | Term in the paper | In the code |

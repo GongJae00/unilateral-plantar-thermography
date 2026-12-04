@@ -1,6 +1,6 @@
-"""Figure 5: planted 2 °C pre-ulcerative lesions on twelve people's feet, and what the best one-foot rule, the best detector that learns only
-lesion-free feet, and the model read of them with one foot (shown_lesions). The weights read the lesions' cells again and the lesions are planted again
-on the native pixels, so the figure needs the reported run and INAOE's thermograms. What the other figures need of a case is here too.
+"""Figure 6: planted 2 °C pre-ulcerative lesions on eight people's feet, and what the best one-foot rule and the model read of them with one foot
+(shown_lesions). The weights read the lesions' cells again and the lesions are planted again on the native pixels, so the figure needs the reported run
+and INAOE's thermograms. What the other figures need of a case is here too.
 
     uv run python -m figures.example [--out <dir>]
 """
@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-import torch
+from matplotlib.lines import Line2D
 from matplotlib.patheffects import withStroke
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
@@ -16,11 +16,9 @@ from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C
 from comparison.rivals import scored_reads
 from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, load_foot
-from detectors import lesion_free
-from detectors.filters import read_signals
 from detectors.rules import foot_sites
 from figures.feet import cell_xy, cells_grid, close_to_foot, computed, lesion_ring, round_sided, thermogram
-from figures.style import TEXT_MM, canvas, color_bar, save, text_at, tile_at
+from figures.style import MM, TEXT_MM, canvas, color_bar, save, text_at, tile_at
 from layer.atlas import cell_points
 from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
 from lesions import law
@@ -28,16 +26,17 @@ from lesions.build import SEEDS, planted_lesion, stored_cells
 from lesions.placement import foot_frame, lesion_center
 
 BUILD = REPORTED / 'test'
-PLACES = dict(hallux='Hallux', MTH1='1st metatarsal', MTH3_4='3rd–4th metatarsal', midfoot_lateral='Midfoot', heel='Heel')
+PLACES = dict(hallux='Hallux', MTH1='1st', MTH3_4='3rd–4th', MTH5='5th', midfoot_lateral='Midfoot', heel='Heel')
+HEADS, NOT_LOCATED = 'Metatarsal heads', 'Not located by the model'
+EACH = {NOT_LOCATED: 2}       # lesions drawn of those that the model does not locate, and one at every place
 EXAMPLE = 'DM055_F'
-EACH = 2             # lesions drawn at each place, and of those not located
 # People with diabetes whose outlines show the toes.
 TOES_SHOWN = {5, 8, 12, 13, 23, 24, 25, 30, 32, 34, 36, 41, 43, 56, 57, 78, 91, 93, 95, 102, 104, 105, 110, 114, 118, 121}
-ROWS = dict(thermogram='Thermogram', one_itr='Best rule', denoising_one_foot='Denoising\nautoencoder', one_foot='Model')
+ROWS = dict(thermogram='Thermogram', one_itr='Best rule', one_foot='Model')
 OVER_MEAN = dict(low=-5, high=4)                  # degC, of a thermogram over the foot's mean
 FULL = 1.5                                        # thresholds, the bright end of a detector's map
 ALARM = dict(marker='+', ls='none', ms=4.4, mew=0.9, color='black', path_effects=[withStroke(linewidth=1.9, foreground='white')])
-LEFT_MM, TOP_MM, TILE_MM, GAP_MM, GROUP_MM = 19, 5, (11, 23), 0.3, 1.1
+LEFT_MM, TOP_MM, TILE_MM, GAP_MM, GROUP_MM = 4.5, 9.4, (19.1, 31.5), 0.4, 1.6
 
 
 def case_cells(lesion):
@@ -62,21 +61,12 @@ def six_sites(lesion, cells):
     return out
 
 
-def autoencoder_map(lesion, cells, name='denoising_one_foot'):
-    spec, fold = lesion_free.DETECTORS[name], person_folds()[lesion.foot]
-    _, _, fit = lesion_free.fold_inputs(spec, fold)
-    signal, valid = read_signals(spec, cells['temp'][None], cells['mask'][None], cells['ref_temp'], cells['ref_mask'], cells['cm'])
-    w, model = valid & fit['covered'], lesion_free.NETS[spec['kind']](spec)
-    model.load_state_dict(torch.load(REPORTED / 'weights' / name / f'fold{fold}.pt', map_location='cpu'))
-    return lesion_free.MAPS[spec['kind']](spec, model.eval(), lesion_free.standardized(signal, w, fit).astype(np.float32), w, cells['cm'])[0]
-
-
 def model_map(lesion, cells):
     planes, nets = case_planes(lesion, cells)
     return alarm_map(nets, planes)[0]
 
 
-MAPS = dict(one_itr=six_sites, denoising_one_foot=autoencoder_map, one_foot=model_map)
+MAPS = dict(one_itr=six_sites, one_foot=model_map)
 
 
 def planted_thermogram(lesion):
@@ -91,15 +81,15 @@ def planted_thermogram(lesion):
 
 
 def shown_lesions(table):
-    """{place: EACH lesions}: of the lesions that the model locates there, those whose output lies nearest to their median, and of all the lesions that it
-    does not locate, those nearest to theirs, each on a foot that shows its toes and is not cut by its image, of a person not drawn yet."""
+    """{place: lesions}: of the lesions that the model locates there, the one whose output lies nearest to their median, and of all the lesions that it
+    does not locate, the two nearest to theirs, each on a foot that shows its toes and is not cut by its image, of a person not drawn yet."""
     lesions, free = C.lesion_reads(table), C.free_units(table)
     located, drawn, people = C.located_by(free, lesions, ['one_foot'])['one_foot'], {}, set()
-    for place, of_place in [*((name, located & (lesions.zone == zone)) for zone, name in PLACES.items()), ('Missed', ~located)]:
+    for place, of_place in [*((name, located & (lesions.zone == zone)) for zone, name in PLACES.items()), (NOT_LOCATED, ~located)]:
         shown, drawn[place] = lesions[of_place], []
         for at in (shown.one_foot - shown.one_foot.median()).abs().sort_values(kind='stable').index:
             lesion = shown.loc[at]
-            if len(drawn[place]) < EACH and int(lesion.unit[2:5]) in TOES_SHOWN and lesion.unit not in people and round_sided(lesion.unit, lesion.side):
+            if len(drawn[place]) < EACH.get(place, 1) and int(lesion.unit[2:5]) in TOES_SHOWN and lesion.unit not in people and round_sided(lesion.unit, lesion.side):
                 drawn[place].append(lesion)
                 people.add(lesion.unit)
     return drawn
@@ -146,22 +136,27 @@ def example(out):
     thresholds = {detector: C.detector_thresholds(free, detector)[detector] for detector in MAPS}
     width, height = TILE_MM
     fig = canvas(TEXT_MM, TOP_MM + len(ROWS) * (height + GAP_MM) + 1)
-    for group, (place, lesions) in enumerate(shown_lesions(table).items()):
-        left = LEFT_MM + group * (EACH * (width + GAP_MM) + GROUP_MM) + (place not in PLACES.values()) * GROUP_MM
-        text_at(fig, left + (EACH * (width + GAP_MM) - GAP_MM) / 2, TOP_MM - 1.4, place, ha='center')
-        for k, lesion in enumerate(lesions):
+    right = LEFT_MM
+    for place, lesions in shown_lesions(table).items():
+        left = right + (place == NOT_LOCATED) * GROUP_MM
+        text_at(fig, left + (len(lesions) * (width + GAP_MM) - GAP_MM) / 2, TOP_MM - 1.4, place, ha='center')
+        for lesion in lesions:
             cells = case_cells(lesion)
-            tiles = {row: tile_at(fig, left + k * (width + GAP_MM), TOP_MM + r * (height + GAP_MM), width, height) for r, row in enumerate(ROWS)}
+            tiles = {row: tile_at(fig, right + (place == NOT_LOCATED) * GROUP_MM, TOP_MM + r * (height + GAP_MM), width, height) for r, row in enumerate(ROWS)}
             shown['thermogram'], foot, extent = thermogram_tile(tiles['thermogram'], lesion, cells)
             for detector, read in MAPS.items():
                 shown[detector] = detector_tile(tiles[detector], detector, read(lesion, cells), thresholds, cells, foot, extent)
                 lesion_ring(tiles[detector], np.array(cell_xy(lesion_center(cells['zone']), cells['cm'])))
+            right += width + GAP_MM
+    heads = [LEFT_MM + (list(PLACES).index(zone) + of_tile) * (width + GAP_MM) for zone, of_tile in (('MTH1', 0.04), ('MTH5', 0.94))]
+    text_at(fig, np.mean(heads), 3, HEADS, ha='center')
+    fig.add_artist(Line2D(np.array(heads) / TEXT_MM, [1 - 4 * MM / fig.get_figheight()] * 2, color='black', lw=0.6))
     for r, name in enumerate(ROWS.values()):
-        text_at(fig, LEFT_MM - 1.5, TOP_MM + r * (height + GAP_MM) + height / 2, name, ha='right', va='center', linespacing=1.15)
-    right = left + EACH * (width + GAP_MM) + 1
+        text_at(fig, LEFT_MM - 1.3, TOP_MM + r * (height + GAP_MM) + height / 2, name, ha='right', va='center', rotation=90)
+    right += GROUP_MM + 1
     color_bar(fig, shown['thermogram'], right, TOP_MM, height, [-4, -2, 0, 2, 4], '°C')
-    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM, 3 * height + 2 * GAP_MM, [0, 0.5, 1], 'Output / threshold', apart=5.6)
-    save(fig, out, 'fig5_example')
+    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM, 2 * height + GAP_MM, [0, 0.5, 1, 1.5], 'Output / threshold', apart=5.6)
+    save(fig, out, 'fig6_example')
 
 
 if __name__ == '__main__':

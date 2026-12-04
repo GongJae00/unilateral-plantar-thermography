@@ -1,4 +1,4 @@
-"""Figure 4: the pre-ulcerative lesions that the model and the best rule locate with one foot and with both, against the share of lesion-free
+"""Figure 5: the pre-ulcerative lesions that the model and the best rule locate with one foot and with both, against the share of lesion-free
 people alarmed, by the lesion's region of the sole and by its width. The first panel's curves are read from the reported run's tables
 (comparison/criteria.py), the others from results/located.json.
 
@@ -35,7 +35,8 @@ def curves_panel(ax, located):
                 share, alarmed = max((C.located_share(C.located(lesions, thresholds), lesions), C.fires(free, thresholds).mean()) for thresholds in at_rate)
                 points.append((alarmed, share))
             ax.plot(*np.transpose(points), color=SIDES[side]['color'], ls=style['ls'])
-            with_ends(ax, [C.ALARM_RATE + dict(one_foot=-0.012, two_foot=0.012)[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
+            with_ends(ax, [C.ALARM_RATE], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
+    ax.axvline(C.ALARM_RATE, color='#8c8c8c', lw=0.8, ls=(0, (1, 1.5)), zorder=0)
     ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)', ylabel='Lesions located (%)')
     percent(ax.xaxis)
 
@@ -64,7 +65,7 @@ def one_foot(out):
         letter_at(fig, left, TOP_MM - 1.5, letter)
         if ax is not curves:
             ax.set_yticklabels([])
-    save(fig, out, 'fig4_one_foot')
+    save(fig, out, 'fig5_one_foot')
 
 
 if __name__ == '__main__':

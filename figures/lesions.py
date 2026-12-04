@@ -14,7 +14,7 @@ from comparison.located import width_at_skin
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.example import BUILD, planted_thermogram
 from figures.feet import PIXEL_CM, close_to_foot, lesion_ring, pixel_grid, round_sided, thermogram
-from figures.style import NAMES, TEXT_MM, axes_at, canvas, color_bar, letter_at, save, text_at, tile_at
+from figures.style import NAMES, TEXT_MM, THERMAL, axes_at, canvas, color_bar, letter_at, save, text_at, tile_at
 from figures.tissue import ACROSS_MM, DEPTHS_MM, section
 from layer.atlas import GRID
 from layer.cells import inaoe_pairs
@@ -23,13 +23,12 @@ from lesions.build import RISE, SEEDS, planted_lesion, stored_reads
 from lesions.placement import TOE_ZONES, foot_frame
 
 WARMING, OVER_MEAN = dict(low=0, high=3), dict(low=-5, high=6)                # degC, what the lesion adds and the foot over its mean
-ISOTHERMS, INFLAMED = np.arange(0.5, 4, 0.5), '#f0b8a8'                                # degC, and the color of the inflamed tissue
 SKIN_MM, FAT_MM = 2.1, dict(forefoot=12.1, heel=19.1)      # how deep the skin and the fat reach
 LAYERS = dict(Skin=1.0, Fat=7, Muscle=21)                   # the names of the tissue and how deep they are written beside the last section
 SECTION = (96, 30)                                         # the width and the depth in mm of a section
 LENGTH_CM = (18, 21)                                       # of the feet drawn
 LEFT_MM, PITCH_MM, PANEL_MM = 12, 25.4, 23.4
-TOPS_MM, HEIGHTS_MM = (5, 34, 65), (19, 30, 30)
+TOPS_MM, HEIGHTS_MM = (5, 33, 61.5), (18, 28, 28)
 
 
 def typical_lesion(lesions, condition, drawn_people):
@@ -47,8 +46,8 @@ def typical_lesion(lesions, condition, drawn_people):
 
 
 def section_panel(ax, row):
-    """The tissue under a lesion, cut across the foot through its center: its isotherms of ISOTHERMS, the lower borders of the skin and the fat, the
-    inflamed tissue, and the callus or the wound."""
+    """The tissue under a lesion, cut across the foot through its center: how far it warms, the lower borders of the skin and the fat, the inflamed tissue's
+    outline, and the callus or the wound."""
     temp, _ = load_foot(row.unit, row.side)
     _, lesion, _ = planted_lesion(row.condition, row.zone, int(row.k), SEEDS['INAOE'], row.foot, temp, temp > 0, foot_frame(temp, temp > 0, MM_PER_CSV_PIXEL), MM_PER_CSV_PIXEL)
     warming, inflamed = section(lesion, float(temp[temp > 0].mean()), RISE)
@@ -56,10 +55,12 @@ def section_panel(ax, row):
     callus, wound = lesion['callus_mm'] * np.clip(2.5 * (1 - (2 * across / max(10 * lesion['callus_cm'], 1)) ** 2), 0, 1), 10 * lesion['wound_cm']
     crater = np.where(abs(across) < wound / 2, 2 * (1 - (2 * across / max(wound, 1)) ** 4), 0)
     width, middle = np.ptp(across[inflamed > 0.5 * inflamed.max()]), lesion['depth_mm']
-    ax.add_patch(Rectangle((-width / 2, middle - lesion['thick_mm'] / 2), width, lesion['thick_mm'], fc=INFLAMED, ec='none'))
-    ax.contour(across, depths, warming, levels=ISOTHERMS, colors='black', linewidths=0.6)
+    half_mm = (np.diff(across[:2])[0] / 2, np.diff(depths[:2])[0] / 2)
+    ax.imshow(warming, extent=(across[0] - half_mm[0], across[-1] + half_mm[0], depths[-1] + half_mm[1], depths[0] - half_mm[1]), interpolation='bicubic', aspect='auto', cmap=THERMAL,
+              vmin=WARMING['low'], vmax=WARMING['high'])
+    ax.add_patch(Rectangle((-width / 2, middle - lesion['thick_mm'] / 2), width, lesion['thick_mm'], fc='none', ec='white', lw=0.8))
     for depth in (SKIN_MM, FAT_MM[lesion['sole']]):
-        ax.axhline(depth, color='#8c8c8c', lw=0.6, ls=(0, (4, 2)), zorder=0)
+        ax.axhline(depth, color='white', lw=0.5, ls=(0, (4, 2)))
     ax.fill_between(across, crater, -5, color='white', lw=0, zorder=2)
     ax.fill_between(across, -callus, 0, color='#8c8c8c', lw=0, zorder=3)
     ax.plot(across, crater - callus, color='black', lw=0.6, zorder=4)
@@ -82,7 +83,7 @@ def lesions(out):
     for column, (condition, name) in enumerate(NAMES.items()):
         lesion, left = typical_lesion(planted[planted.condition == condition], condition, people), LEFT_MM + column * PITCH_MM
         people.append(lesion.unit)
-        text_at(fig, left + PANEL_MM / 2, TOPS_MM[0] - 1.6, name.removesuffix(' inflammation'), ha='center')
+        text_at(fig, left + PANEL_MM / 2, TOPS_MM[0] - 1.6, name, ha='center')
         ax = axes_at(fig, left, TOPS_MM[0], PANEL_MM, HEIGHTS_MM[0])
         section_panel(ax, lesion)
         if column == 0:
@@ -94,7 +95,7 @@ def lesions(out):
         warming = foot_tile(skin, change, outline, center, **WARMING, edge=True)
         over_mean = foot_tile(whole, image - (image - change)[outline].mean(), outline, center, **OVER_MEAN)
     for layer, depth in LAYERS.items():
-        ax.text(SECTION[0] / 2 + 2, depth, layer, va='center')
+        ax.text(SECTION[0] / 2 + 4.5, depth, layer, va='center')
     text_at(fig, LEFT_MM + (5 * PITCH_MM + PANEL_MM) / 2, TOPS_MM[0] + HEIGHTS_MM[0] + 7.2, 'Distance across the foot (mm)', ha='center')
     right = left + PANEL_MM + 1.4
     color_bar(fig, warming, right, TOPS_MM[1], HEIGHTS_MM[1], [0, 1, 2, 3], '°C')

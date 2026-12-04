@@ -1,5 +1,5 @@
-"""Figure 2: the method from the thermogram to the alarm, on one capture of IAC-TecMed: the outlined feet, a planted lesion, the atlas fitted to both
-feet, lesion-free feet on the atlas, the model's inputs, its blocks, and its output with both feet. The model's weights read the capture again, so the
+"""Figure 2: the method from the thermogram to the alarm, on one capture of IAC-TecMed: the outlined feet, a planted lesion, both feet moved onto the
+atlas, lesion-free feet on the atlas, the model's inputs, its blocks, and its output with both feet. The model's weights read the capture again, so the
 figure needs the reported run and the thermograms of IAC-TecMed and INAOE.
 
     uv run python -m figures.framework [--out <dir>]
@@ -18,22 +18,22 @@ from comparison import criteria as C
 from data.external import iac_capture, outlined_feet, read_outlines
 from data.inaoe import N_FOLDS
 from figures.example import BUILD, OVER_MEAN, detector_tile
-from figures.feet import cell_xy, cells_grid, close_to_foot, filled, lesion_ring, pixel_grid, smooth_outline, thermogram
-from figures.style import TEXT_MM, THERMAL, axes_at, canvas, color_bar, save, text_at, tile_at
-from layer.atlas import GRID, cell_points, cells_origin
+from figures.feet import cell_xy, cells_grid, close_to_foot, filled, lesion_ring, mean_sole, pixel_grid, smooth_outline, thermogram
+from figures.style import TEXT_MM, THERMAL, axes_at, canvas, save, text_at, tile_at
+from layer.atlas import GRID, cell_points
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, inaoe_pairs, trimmed_outline
 from lesions import law
 from lesions.build import RISE, SEEDS, planted_lesion, stored_cells
 from lesions.placement import foot_frame, lesion_center
 
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
-NAMES = dict(a='Segmentation', b='Planted lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
+NAMES = dict(a='Segmentation', b='Simulated lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
 WARMING_C, SPREAD_C = 2.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
-TOPS_MM, FOOT_MM, MAP_MM = (4.5, 55), 37, 35        # the tops of the rows, and the height of the feet in the first and of the maps in the second
-TILE_MM, SIGN_MM, ARROW_MM = 15.6, 4.6, 9.2         # the width of a foot's tile and what a sign of the sum and an arrow take
+TOPS_MM, FOOT_MM, MAP_MM = (4.5, 62), 40, 35        # the tops of the rows, and the height of the feet in the first and of the maps in the second
+TILE_MM, SIGN_MM, ARROW_MM, LINES = 16.8, 4.6, 9.2, 8      # the width of a foot's tile, what a sign of the sum and an arrow take, and the cells between two lines of the atlas's grid
 OTHERS, SEED = (3, 5), 5                            # lesion-free feet drawn, down and across
 LEVELS = [(16, 1.8, 11.6), (32, 2.6, 5.8), (64, 3.6, 2.9), (128, 5.2, 1.6)]      # the channels of each level of the U-Net, and the width and the height in mm of its blocks
-CONVOLUTION_MM, LEVEL_MM = 4.4, 3.6                 # between the two blocks of a level, and between one level and the next
+CONVOLUTION_MM, LEVEL_MM = 4.4, 3.3                 # between the two blocks of a level, and between one level and the next
 
 
 def drawn_case():
@@ -66,7 +66,7 @@ def arrow(page, start, end):
 
 
 def capture_tile(fig, case, left):
-    """The camera's image around both feet with the outline of each; returns its right edge and the drawn image."""
+    """The camera's image around both feet with the outline of each; returns its right edge and the range of its colors."""
     capture, outlines = case['capture'], read_outlines('IAC', CAPTURE)
     feet = np.logical_or.reduce(list(outlines.values()))
     rows, cols = (np.flatnonzero(feet.any(axis))[[0, -1]] + [-7, 8] for axis in (1, 0))
@@ -77,47 +77,43 @@ def capture_tile(fig, case, left):
     for outline in outlines.values():
         ax.contour(ndimage.gaussian_filter(outline.astype(float), 0.8), levels=[0.5], colors='white', linewidths=0.7)
     ax.set(xlim=cols - 0.5, ylim=rows[::-1] - 0.5)
-    return left + width, shown
-
-
-def foot_tile(fig, case, image, left, low, high, edge=False):
-    """One image of the foot on its own pixels."""
-    ax = tile_at(fig, left, TOPS_MM[0], TILE_MM, FOOT_MM)
-    points, extent = pixel_grid(image.shape, case['capture']['pixel_mm'] / 10)
-    shown, foot = thermogram(ax, image, case['trimmed'], points, extent, low, high, edge)
-    close_to_foot(ax, foot, extent)
-    return ax, shown
+    return left + width, shown.get_clim()
 
 
 def planted_tiles(fig, case, left, scale):
-    """The foot, the planted warming and the foot with it; returns their right edge and the drawn warming."""
-    drawn = []
-    for k, (image, style) in enumerate(((case['warmed'] - case['change'], scale), (case['change'], (0, WARMING_C)), (case['warmed'], scale))):
-        ax, shown = foot_tile(fig, case, image, left + k * (TILE_MM + SIGN_MM), *style, edge=k == 1)
-        drawn.append(shown)
+    """The foot as the camera saw it, the lesion's warmth and the foot with it; returns their right edge."""
+    points, extent = pixel_grid(case['warmed'].shape, case['capture']['pixel_mm'] / 10)
+    for k, (image, limits) in enumerate(((case['warmed'] - case['change'], scale), (case['change'], (0, WARMING_C)), (case['warmed'], scale))):
+        start = left + k * (TILE_MM + SIGN_MM)
+        ax = tile_at(fig, start, TOPS_MM[0], TILE_MM, FOOT_MM)
+        _, foot = thermogram(ax, image, case['trimmed'], points, extent, *limits, edge=k == 1)
+        close_to_foot(ax, foot, extent)
         if k:
-            text_at(fig, left + k * (TILE_MM + SIGN_MM) - SIGN_MM / 2, TOPS_MM[0] + FOOT_MM / 2, '+='[k - 1], ha='center', va='center')
+            text_at(fig, start - SIGN_MM / 2, TOPS_MM[0] + FOOT_MM / 2, '+='[k - 1], ha='center', va='center')
     lesion_ring(ax, (np.array(case['center'][::-1]) + 0.5) * case['capture']['pixel_mm'] / 10)
-    return left + 3 * TILE_MM + 2 * SIGN_MM, drawn[1]
+    return start + TILE_MM
 
 
 def registered_tiles(fig, case, left, scale):
-    """The atlas fitted to the foot and to the other one, mirrored, every eighth line of it; returns the right edge."""
-    cm, other = case['capture']['pixel_mm'] / 10, outlined_feet(case['capture'])['other']
-    trimmed = trimmed_outline(*other, case['capture']['pixel_mm'])
-    for k, (image, outline, points) in enumerate(((case['warmed'], case['trimmed'], case['points']), (other[0], trimmed, cell_points(trimmed, EXTERNAL_FIT_PIXEL_MM)))):
-        ax = tile_at(fig, left + k * (TILE_MM + 0.3), TOPS_MM[0], TILE_MM, FOOT_MM)
-        grid, extent = pixel_grid(image.shape, cm)
-        _, foot = thermogram(ax, image, outline, grid, extent, *scale)
-        origin, basis = cells_origin(points), points[1]
-        corners = origin + np.array([(0, 0), (0, 1), (1, 0), (1, 1)]) @ basis
-        for lines, at in ((GRID[0] // 8, lambda u: [(u, 0), (u, 1)]), (GRID[1] // 8, lambda v: [(0, v), (1, v)])):
-            for line in range(lines + 1):
-                ends = origin + np.array(at(line / lines)) @ basis
-                ax.plot((ends[:, 1] + 0.5) * cm, (ends[:, 0] + 0.5) * cm, color='white', lw=0.4)
-        middle, half = (corners.min(0) + corners.max(0) + 1) / 2 * cm, 0.52 * np.ptp(corners[:, 0]) * cm
-        ax.set(xlim=(middle[1] - half * TILE_MM / FOOT_MM, middle[1] + half * TILE_MM / FOOT_MM), ylim=(middle[0] + half, middle[0] - half))
-    return left + 2 * TILE_MM + 0.3
+    """The atlas, and the foot and the other one as its affine map lays them on the atlas, a right foot mirrored; returns the edges of each."""
+    pixel_mm, other, edges = case['capture']['pixel_mm'], outlined_feet(case['capture'])['other'], []
+    for name, image, outline in (('Atlas', None, None), ('Foot', case['warmed'], case['trimmed']), ('Other foot', other[0], trimmed_outline(*other, pixel_mm))):
+        start = left + len(edges) * (TILE_MM + 0.4)
+        ax, cm = tile_at(fig, start, TOPS_MM[0], TILE_MM, FOOT_MM), case['cells']['cm']
+        if image is None:
+            mean_sole(ax, cm, fc='none', ec='white', lw=0.9)
+        else:
+            points = cell_points(outline, EXTERNAL_FIT_PIXEL_MM)
+            cm = np.linalg.norm(points[1], axis=1) / GRID * pixel_mm / 10
+            thermogram(ax, image, outline, *cells_grid(points, cm), *scale)
+        length, width = np.array(GRID) * cm
+        ax.hlines(np.arange(0, GRID[0] + 1, LINES) * cm[0], 0, width, color='white', lw=0.35, alpha=0.8)
+        ax.vlines(np.arange(0, GRID[1] + 1, LINES) * cm[1], 0, length, color='white', lw=0.35, alpha=0.8)
+        half = 0.53 * length
+        ax.set(xlim=(width / 2 - half * TILE_MM / FOOT_MM, width / 2 + half * TILE_MM / FOOT_MM), ylim=(length / 2 + half, length / 2 - half))
+        text_at(fig, start + TILE_MM / 2, TOPS_MM[0] + FOOT_MM + 3.6, name, ha='center')
+        edges.append((start, start + TILE_MM))
+    return edges
 
 
 def closed(foot):
@@ -144,6 +140,7 @@ def inputs(fig, case, left):
         right = map_tile(fig, start, TOPS_MM[1], MAP_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
         edges.append((start, right))
         text_at(fig, (start + right) / 2, TOPS_MM[1] + MAP_MM + 3.6, name, ha='center')
+    text_at(fig, (start + right) / 2, TOPS_MM[1] + MAP_MM + 7, 'if imaged', ha='center')
     return edges
 
 
@@ -161,7 +158,7 @@ def lesion_free_feet(fig):
 def u_net(page, left):
     """The model as the blocks of channels that its convolutions return, as high as their cells and as wide as their number in order; returns its right edge and
     the height at which it is entered and left."""
-    x, y, centers, levels = left, TOPS_MM[1] + 2.7, [], [0, 1, 2, 3, 2, 1, 0]
+    x, y, centers, levels = left, TOPS_MM[1] + 2.6, [], [0, 1, 2, 3, 2, 1, 0]
     tops = y + np.cumsum([0, *(height + LEVEL_MM for _, _, height in LEVELS)])
     for k, level in enumerate(levels):
         channels, width, height = LEVELS[level]
@@ -184,29 +181,26 @@ def u_net(page, left):
 
 def framework(out):
     case = drawn_case()
-    cells, middle, height = case['cells'], TOPS_MM[0] + FOOT_MM / 2, TOPS_MM[1] + MAP_MM + 4.5
+    cells, middle, height = case['cells'], TOPS_MM[0] + FOOT_MM / 2, TOPS_MM[1] + MAP_MM + 7.8
     fig = canvas(TEXT_MM, height)
     page = axes_at(fig, 0, 0, TEXT_MM, height)      # in mm, for the lines
     page.set(xlim=(0, TEXT_MM), ylim=(height, 0))
     page.set_axis_off()
 
-    right, shown = capture_tile(fig, case, 0)
-    scale = shown.get_clim()
+    right, scale = capture_tile(fig, case, 0)
     lefts = {'a': 0, 'b': right + ARROW_MM}
     arrow(page, (right + 1.2, middle), (lefts['b'] - 1.2, middle))
-    right, warming = planted_tiles(fig, case, lefts['b'], scale)
+    right = planted_tiles(fig, case, lefts['b'], scale)
     lefts['c'] = right + ARROW_MM
     arrow(page, (right + 1.2, middle), (lefts['c'] - 1.2, middle))
-    right = registered_tiles(fig, case, lefts['c'], scale)
-    for k, (image, ticks, name) in enumerate(((shown, [24, 26, 28], 'Temperature (°C)'), (warming, [0, 1, 2], 'Warming (°C)'))):
-        color_bar(fig, image, right + 1.5 + 13.8 * k, TOPS_MM[0], FOOT_MM, ticks, name, apart=(4.6, 3.9)[k])
+    registered = registered_tiles(fig, case, lefts['c'], scale)
 
     lefts['d'], of_others, through = 0, lesion_free_feet(fig), TOPS_MM[1] + MAP_MM / 2
     lefts['e'] = of_others + ARROW_MM
     arrow(page, (of_others + 1.2, through), (lefts['e'] - 1.2, through))
     edges = inputs(fig, case, lefts['e'])
-    start, end, turn = (lefts['c'] + right) / 2, (edges[2][0] + edges[3][1]) / 2, TOPS_MM[0] + FOOT_MM + 4
-    page.plot([start, start, end, end], [TOPS_MM[0] + FOOT_MM + 1.2, turn, turn, turn + 1], color='black', lw=0.8, solid_joinstyle='miter')
+    start, end, turn = (registered[1][0] + registered[2][1]) / 2, (edges[2][0] + edges[3][1]) / 2, TOPS_MM[0] + FOOT_MM + 7.6
+    page.plot([start, start, end, end], [TOPS_MM[0] + FOOT_MM + 4.8, turn, turn, turn + 1], color='black', lw=0.8, solid_joinstyle='miter')
     arrow(page, (end, turn + 1), (end, TOPS_MM[1] - 1.2))
 
     width = MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2
@@ -214,6 +208,10 @@ def framework(out):
     right, through = u_net(page, lefts['f'])
     arrow(page, (edges[-1][1] + 1.2, through), (lefts['f'] - 0.3, through))
     arrow(page, (right + 0.3, through), (lefts['g'] - 1.2, through))
+    below, middle = TOPS_MM[1] + MAP_MM + 2.7, lefts['g'] + width / 2      # the foot's mean goes past the model
+    page.plot([edges[-1][1] + 1.2, middle, middle], [below, below, below - 1], color='black', lw=0.8, solid_joinstyle='miter')
+    arrow(page, (middle, below - 0.5), (middle, TOPS_MM[1] + MAP_MM + 0.4))
+    page.text((edges[-1][1] + middle) / 2, below, 'Rise of the whole foot', ha='center', va='center', bbox=dict(fc='white', ec='none', pad=1.5))
     ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)

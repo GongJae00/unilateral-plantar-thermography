@@ -8,10 +8,11 @@ from lesions import heat, law
 
 DEPTHS_MM = np.arange(0, 1000 * heat.DEEP_M + 0.5, 0.5)
 ACROSS_MM = law.ACROSS[0, ::heat.COARSE] * 10
+SHEETS, WEIGHTS = np.polynomial.legendre.leggauss(16)      # the depths of the slab that its heat is spread over, -1 its top and 1 its bottom
 
 
 def slab_heat(shape, deficit, kernels, perfusion):
-    """The heat that the inflamed slab takes up at each of its depths on the coarse plane, weighted as in heat.slab_kernels."""
+    """The heat per volume that the inflamed slab takes up at each of heat.DEPTHS on the coarse plane, times the root that heat.slab_kernels weights it by."""
     points, gain = np.s_[::heat.COARSE, ::heat.COARSE], perfusion * heat.RHO_C
     root, resting = np.sqrt(shape[points]), kernels['theta'][:, None, None] * (shape * deficit)[points]
     between = lambda q: fft.irfft2(np.einsum('ijkl,jkl->ikl', kernels['between'], fft.rfft2(q)), s=root.shape)
@@ -31,7 +32,9 @@ def section(lesion, skin_c, rise_c):
     shape, closed = law.sized_shape(lesion, kernels), lesion['whole_foot'] * rise_c / deficit_c
     peaks = heat.skin_warmth(shape, deficit, kernels, law.PERFUSIONS).max((1, 2))
     q = slab_heat(shape, deficit, kernels, np.interp((1 - lesion['whole_foot']) * rise_c / (1 - closed), np.r_[0, peaks], np.r_[0, law.PERFUSIONS]))
-    sources, weights = np.maximum(depth + lesion['thick_mm'] / 2 * heat.DEPTHS, 0.3) / 1000, np.sqrt(heat.SHARES / 2 * lesion['thick_mm'] / 1000)
+    q = q / np.sqrt(heat.SHARES / 2 * lesion['thick_mm'] / 1000)[:, None, None]
+    q = np.einsum('sd,dkl->skl', np.vander(SHEETS, 3) @ np.linalg.inv(np.vander(heat.DEPTHS, 3)), q)      # the parabola through the three depths, at SHEETS
+    sources, weights = np.maximum(depth + lesion['thick_mm'] / 2 * SHEETS, 0.3) / 1000, WEIGHTS / 2 * lesion['thick_mm'] / 1000
     n = heat.PLANE // (2 * heat.COARSE)
     modes, spectrum = heat.MODES[np.r_[:n, -n:0], :n + 1], fft.rfft2(q)
     through = lambda z: sum(w * heat.on_modes(heat.green(min(z, s), max(z, s), layers), modes) * part for w, s, part in zip(weights, sources, spectrum))
