@@ -11,7 +11,7 @@ does not resolve single toes and a toe is compared with the other foot's toe whe
 One set of weights gives two readings (configs/alarm.json): the two-foot reading takes the other foot's planes, the
 one-foot reading sets them to zero. The model learns both because training zeroes them on a share of its items
 (alarm/train.py). It is read over the layer's reading region (layer.cells.reading_region) of the cells both feet cover,
-or with one foot of the target's own.
+or with one foot of the target's own. With both feet it also alarms when the foot's mean is `whole_foot_c` above the other foot's.
 """
 import json
 from pathlib import Path
@@ -23,9 +23,11 @@ import torch.nn.functional as F
 
 from layer.cells import TOE_ROWS, reading_region
 
-OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
+# The input planes by number: the target foot's deviation from its own mean (d) and its valid cells, the other foot's (r) and its valid cells, the
+# mean and SD of other people's lesion-free feet (p), and the cell size in cm along and across the foot.
+D, D_VALID, R, R_VALID, P_MEAN, P_SD, ROW_CM, COL_CM = range(8)
+OTHER_FOOT, IN_PLANES = [R, R_VALID], 8
 POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
-IN_PLANES = 8
 CONFIG = json.loads(Path('configs/alarm.json').read_text())
 READINGS = {reading: CONFIG['model'] | recipe for reading, recipe in CONFIG['readings'].items()}     # the recipe each is read by
 
@@ -33,13 +35,13 @@ READINGS = {reading: CONFIG['model'] | recipe for reading, recipe in CONFIG['rea
 def toe_tolerant(planes, window):
     """planes with the other foot read, in the toe rows, as its largest valid cell within window x window cells, and
     valid there wherever any cell of that window is."""
-    other, other_valid = planes[:, 2], planes[:, 3] > 0
+    other, other_valid = planes[:, R], planes[:, R_VALID] > 0
     largest = F.max_pool2d(torch.where(other_valid, other, torch.full_like(other, -1e3))[:, None], window, stride=1, padding=window // 2)[:, 0]
     near = F.max_pool2d(other_valid[:, None].float(), window, stride=1, padding=window // 2)[:, 0] > 0
     toes = torch.zeros_like(other_valid)
     toes[:, :TOE_ROWS] = True
-    planes[:, 2] = torch.where(toes & near, largest, other) * torch.where(toes, near, other_valid)
-    planes[:, 3] = torch.where(toes, near, other_valid).float()
+    planes[:, R] = torch.where(toes & near, largest, other) * torch.where(toes, near, other_valid)
+    planes[:, R_VALID] = torch.where(toes, near, other_valid).float()
     return planes
 
 
@@ -62,13 +64,17 @@ def pair_tensors(temp, mask, ref_temp, ref_mask, cell_cm, device='cpu'):
             as_tensor(np.full(n, cell_cm[0])), as_tensor(np.full(n, cell_cm[1])))
 
 
+def foot_mean(values, valid):
+    """The mean of a batch of maps over each foot's valid cells (1 and 0)."""
+    return (values * valid).sum((-2, -1), keepdim=True) / valid.sum((-2, -1), keepdim=True)
+
+
 def pair_planes(temp, mask, ref_temp, ref_mask, row_cm, col_cm):
     """Six planes per pair of feet, batch first: the target's deviation from its own mean over its valid cells, its valid
     cells, the other foot's deviation from its own mean, its valid cells, and the cell size in cm along and across (a
     small foot has small cells, so a lesion's size in cells depends on the foot)."""
     target_mask, other_mask = mask.float(), ref_mask.float()
-    target = (temp - (temp * target_mask).sum((-2, -1), keepdim=True) / target_mask.sum((-2, -1), keepdim=True)) * target_mask
-    other = (ref_temp - (ref_temp * other_mask).sum((-2, -1), keepdim=True) / other_mask.sum((-2, -1), keepdim=True)) * other_mask
+    target, other = (temp - foot_mean(temp, target_mask)) * target_mask, (ref_temp - foot_mean(ref_temp, other_mask)) * other_mask
     size = torch.ones_like(target_mask)
     return torch.stack([target, target_mask, other, other_mask, size * row_cm[:, None, None], size * col_cm[:, None, None]], 1)
 
@@ -82,7 +88,8 @@ def alarm_planes(temp, mask, ref_temp, ref_mask, row_cm, col_cm, population, rec
     else:
         planes[:, OTHER_FOOT] = 0
     mean, sd = population
-    return torch.cat([planes[:, :4], (mean * planes[:, 1])[:, None], (sd * planes[:, 1])[:, None], planes[:, 4:]], 1)
+    d_valid = planes[:, D_VALID]
+    return torch.cat([planes[:, :P_MEAN], (mean * d_valid)[:, None], (sd * d_valid)[:, None], planes[:, P_MEAN:]], 1)
 
 
 def foot_planes(temp, mask, ref_temp, ref_mask, cell_cm, population, recipe, device='cpu'):
@@ -122,7 +129,7 @@ def load_nets(folder, fold, device, reader=UNet):
     nets = []
     for path in sorted(Path(folder).glob(f'net_fold{fold}_seed*.pt')):
         stored = torch.load(path, map_location=device, weights_only=False)
-        net = reader(IN_PLANES, stored["weights"]["head.weight"].shape[1], 1).to(device)
+        net = reader(IN_PLANES, stored['weights']['head.weight'].shape[1], 1).to(device)
         net.load_state_dict(stored['weights'])
         nets.append((net.eval(), stored['mean'], stored['sd']))
     return nets

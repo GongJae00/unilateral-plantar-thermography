@@ -5,8 +5,7 @@ people with diabetes and the lesions of the six conditions at RISE.
                    without contrast: at the largest output inside a lesion of each condition, and at the largest output of a
                    lesion-free foot, where its false alarm would sit
   response         the gradient of the output with respect to the foot's own temperature, by distance from the cell that is
-                   read: positive inside a spot and negative in the ring of skin around it. With both feet, also the share of
-                   a small rise that the same rise at the mirrored place takes back
+                   read: positive inside a spot and negative in the ring of skin around it
   located_without  the share of pre-ulcerative lesions located once one part of the model is taken away, the thresholds set again: a skip
                    connection at its mean over lesion-free feet, the lesion-free reference at its mean over the foot, or the
                    person's other foot at the mean of lesion-free feet
@@ -29,7 +28,7 @@ import pandas as pd
 import torch
 from scipy.stats import mannwhitneyu
 
-from alarm.net import OTHER_FOOT, READINGS, alarm_map, foot_planes, scored_region
+from alarm.net import D, D_VALID, P_MEAN, P_SD, R, R_VALID, READINGS, alarm_map, foot_mean, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets, foot_scores
 from comparison import criteria as C
 from data.inaoe import N_FOLDS, REPORTED
@@ -39,14 +38,11 @@ from lesions.build import CONDITIONS, RISE, main_reads, stored_cells, stored_rea
 RESULTS = Path('results/internals.json')
 SEED = 20261203
 
-OWN, VALID, REFERENCE = 0, 1, [4, 5]               # input planes (alarm.net.alarm_planes), beside OTHER_FOOT
-OTHER, OTHER_VALID = OTHER_FOOT
-TEMPERATURES = {'own foot': OWN, 'other foot': OTHER, 'lesion-free mean': REFERENCE[0], 'lesion-free SD': REFERENCE[1]}
+TEMPERATURES = {'own foot': D, 'other foot': R, 'lesion-free mean': P_MEAN, 'lesion-free SD': P_SD}      # the input planes that hold them
 
 LESION_FREE = 'lesion-free'
 PATH_STEPS = 32                                    # of the integrated gradients
 CELLS_PER_FOOT = 30                                # of the response
-SMALL_RISE_FWHM_CM = 1.5
 RINGS_CM = np.arange(0, 6.5, 0.5)
 
 SKIPS = ['full resolution', 'half', 'quarter']     # the resolutions a skip connection joins
@@ -62,18 +58,18 @@ PENALTIES = [1e-4, 1e-3, 1e-2, 1e-1, 1.0]          # per training cell
 SD_FLOOR = 0.1                                     # a feature's SD is at least this share of the features' median SD
 
 
-def read_planes(cells, reads, population, reading):
-    """The model's input planes of some reads of one foot, and the cells read for each: of its lesion's zone, or of the whole
-    foot when it is lesion-free."""
-    masks, ref_mask, recipe = cells['mask'][reads], cells['ref_mask'][0], READINGS[reading]
-    planes = foot_planes(cells['temp'][reads], masks, cells['ref_temp'][0], ref_mask, cells['cm'][reads[0]], population, recipe)
-    return planes, np.stack([scored_region(mask, ref_mask, recipe['reads_other_foot']) for mask in masks]) & cells['zone'][reads]
+def read_planes(cells, population, reading):
+    """The model's input planes of one foot's reads, and the cells read for each: of its lesion's zone, or of the whole foot when it is
+    lesion-free."""
+    ref_mask, recipe = cells['ref_mask'][0], READINGS[reading]
+    planes = foot_planes(cells['temp'], cells['mask'], cells['ref_temp'][0], ref_mask, cells['cm'][0], population, recipe)
+    return planes, np.stack([scored_region(mask, ref_mask, recipe['reads_other_foot']) for mask in cells['mask']]) & cells['zone']
 
 
 def without_contrast(planes, plane):
     """One input plane at its mean over the target's valid cells."""
-    valid = planes[:, VALID]
-    return (planes[:, plane] * valid).sum((-2, -1), keepdim=True) / valid.sum((-2, -1), keepdim=True) * valid
+    valid = planes[:, D_VALID]
+    return foot_mean(planes[:, plane], valid) * valid
 
 
 def scaled_output(nets, planes):
@@ -102,12 +98,12 @@ def each_read(directory, count, populations, reading, folds=range(N_FOLDS)):
         fold = person_folds()[foot]
         if fold not in folds:
             continue
-        cells = stored_cells(directory, foot)
         labels = [LESION_FREE, *(condition for condition, reads in of_condition.items() for _ in reads)]
         reads = [free, *(int(row) for rows in of_condition.values() for row in rows)]
-        planes, zones = read_planes(cells, reads, populations[fold], reading)
+        cells = stored_cells(directory, foot, reads=reads)
+        planes, zones = read_planes(cells, populations[fold], reading)
         for k in np.flatnonzero(zones.any((1, 2))):
-            yield foot, fold, labels[k], planes[[k]], zones[k], cells['cm'][free]
+            yield foot, fold, labels[k], planes[[k]], zones[k], cells['cm'][0]
 
 
 # input
@@ -116,50 +112,42 @@ def input_shares(nets, planes, cell):
     """Each temperature input's share of the integrated gradients of the output at a cell, along the straight path from the
     same planes without contrast."""
     start = planes.clone()
-    start[:, [OWN, OTHER, REFERENCE[0]]] = 0       # deviations from a foot's mean
-    start[:, REFERENCE[1]] = without_contrast(planes, REFERENCE[1])
+    start[:, [D, R, P_MEAN]] = 0       # deviations from a foot's mean
+    start[:, P_SD] = without_contrast(planes, P_SD)
     steps = ((torch.arange(PATH_STEPS) + 0.5) / PATH_STEPS)[:, None, None, None]
     path = (start + steps * (planes - start)).requires_grad_(True)
     gradient, = torch.autograd.grad(scaled_output(nets, path)[(slice(None), *cell)].sum(), path)
     carried = (gradient.mean(0) * (planes - start)[0]).sum((-2, -1)).abs()[list(TEMPERATURES.values())]
-    return (carried / carried.sum()).numpy()
+    return (carried / carried.sum()).double().numpy()
 
 
-def input_readout(directory, reading):
-    nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
-    shares = {label: [] for label in [LESION_FREE, *CONDITIONS]}
-    for _, fold, label, planes, zone, _ in each_read(directory, 1, populations, reading):
-        output = alarm_map(nets[fold], planes)[0]
-        peak = np.unravel_index(np.where(zone, output, -np.inf).argmax(), output.shape)
-        shares[label].append(input_shares(nets[fold], planes, peak))
-    return {label: dict(zip(TEMPERATURES, np.mean(values, 0))) for label, values in shares.items()}
+def input_reads(directory, reading, fold):
+    """One row per read of a fold's feet: its label and each input's share of its largest output."""
+    (nets, populations), out = fold_nets(WEIGHTS / reading, 'cpu'), []
+    for _, _, label, planes, zone, cm in each_read(directory, 1, populations, reading, [fold]):
+        peak, = largest_outputs(alarm_map(nets[fold], planes)[0], zone, cm, 1)
+        out.append(dict(label=label) | dict(zip(TEMPERATURES, input_shares(nets[fold], planes, peak))))
+    return pd.DataFrame(out)
 
 
 # response
 
 def response_readout(directory, reading):
-    """The gradient per cell and degC, the mean over sampled cells of the scored region of every lesion-free foot, and the
-    quartiles of the share taken back by the other foot."""
+    """The gradient per cell and degC, the mean over sampled cells of the scored region of every lesion-free foot."""
     nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
-    rng, by_distance, taken_back = np.random.default_rng(SEED), [], []
+    rng, by_distance = np.random.default_rng(SEED), []
     for foot, reads in main_reads(stored_reads(directory)).items():
-        cells, fold = stored_cells(directory, foot), person_folds()[foot]
-        planes, (region,) = read_planes(cells, reads[:1], populations[fold], reading)
+        cells, fold = stored_cells(directory, foot, reads=reads[:1]), person_folds()[foot]
+        planes, (region,) = read_planes(cells, populations[fold], reading)
         planes.requires_grad_(True)
         output = scaled_output(nets[fold], planes)[0]
-        valid, other_valid, cm = cells['mask'][reads[0]], cells['ref_mask'][0], cells['cm'][reads[0]]
-        grid = np.indices(valid.shape)
+        valid, cm, grid = cells['mask'][0], cells['cm'][0], np.indices(cells['mask'][0].shape)
         for cell in rng.choice(np.argwhere(region), CELLS_PER_FOOT, replace=False):
-            gradient = torch.autograd.grad(output[tuple(cell)], planes, retain_graph=True)[0][0].numpy()
+            gradient = torch.autograd.grad(output[tuple(cell)], planes, retain_graph=True)[0][0, D].numpy()
             distance = np.hypot((grid[0] - cell[0]) * cm[0], (grid[1] - cell[1]) * cm[1])
             rings = [valid & (low <= distance) & (distance < high) for low, high in zip(RINGS_CM, RINGS_CM[1:])]
-            by_distance.append([gradient[OWN][ring].mean() if ring.any() else np.nan for ring in rings])
-            rise = np.exp(-distance ** 2 / (2 * (SMALL_RISE_FWHM_CM / 2.355) ** 2))
-            taken_back.append(-(gradient[OTHER] * rise * other_valid).sum() / (gradient[OWN] * rise * valid).sum())
-    readout = dict(gradient_by_distance_cm={f'{low:g}-{high:g}': g for low, high, g in zip(RINGS_CM, RINGS_CM[1:], np.nanmean(by_distance, 0))})
-    if READINGS[reading]['reads_other_foot']:
-        readout['taken_back_by_other_foot'] = dict(zip(('q1', 'median', 'q3'), np.percentile(taken_back, [25, 50, 75])))
-    return readout
+            by_distance.append([gradient[ring].mean() if ring.any() else np.nan for ring in rings])
+    return dict(gradient_by_distance_cm={f'{low:g}-{high:g}': g for low, high, g in zip(RINGS_CM, RINGS_CM[1:], np.nanmean(by_distance, 0))})
 
 
 # located without a part
@@ -186,7 +174,7 @@ def skip_at(mean):
 
 def reference_without_contrast(net, inputs):
     planes = inputs[0].clone()
-    for plane in REFERENCE:
+    for plane in (P_MEAN, P_SD):
         planes[:, plane] = without_contrast(planes, plane)
     return planes
 
@@ -194,7 +182,7 @@ def reference_without_contrast(net, inputs):
 def other_foot_at(lesion_free_mean):
     def replaced(net, inputs):
         planes = inputs[0].clone()
-        planes[:, OTHER] = lesion_free_mean * planes[:, OTHER_VALID]
+        planes[:, R] = lesion_free_mean * planes[:, R_VALID]
         return planes
     return replaced
 
@@ -216,18 +204,17 @@ def located_without(directory, reading, part):
     readings."""
     nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
     reads = main_reads(stored_reads(directory))
-    feet = {foot: stored_cells(directory, foot) for foot in reads}
+    feet = {foot: stored_cells(directory, foot, reads=rows) for foot, rows in reads.items()}
     for fold in nets:
         of_fold = [foot for foot in reads if person_folds()[foot] == fold]
-        lesion_free = torch.cat([read_planes(feet[foot], reads[foot][:1], populations[fold], reading)[0] for foot in of_fold])
+        lesion_free = torch.cat([read_planes(feet[foot], populations[fold], reading)[0][:1] for foot in of_fold])
         for net, _, _ in nets[fold]:
             take_away(part, net, lesion_free, populations[fold][0])
 
     scores = []
-    for foot, of_foot in reads.items():
-        cells = feet[foot] | {name: feet[foot][name][of_foot] for name in ('temp', 'mask', 'zone', 'cm', 'ref')}
-        outputs = foot_scores(cells, [person_folds()[foot]], nets, populations, reading, 'cpu')
-        scores.append(outputs.assign(dataset='INAOE', foot=foot, cache_row=of_foot))
+    for foot, rows in reads.items():
+        outputs = foot_scores(feet[foot], [person_folds()[foot]], nets, populations, reading, 'cpu')
+        scores.append(outputs.assign(dataset='INAOE', foot=foot, cache_row=rows))
     table = C.tables(directory)
     table = table.drop(columns=[reading, f'{reading}_cm']).merge(pd.concat(scores), on=C.KEY)
     lesions = C.lesion_reads(table)
@@ -319,7 +306,7 @@ def level_maps(directory, reading, foot, planes, condition='pre_ulcer'):
     fold, held_out = person_folds()[foot], person_groups()[foot]
     cells = peak_cells(directory, reading, [fold])
     cells = cells[cells.label.isin([condition, LESION_FREE])]
-    (net, _, _), valid = fold_nets(WEIGHTS / reading, 'cpu')[0][fold][0], planes[0, VALID].numpy() > 0
+    (net, _, _), valid = fold_nets(WEIGHTS / reading, 'cpu')[0][fold][0], planes[0, D_VALID].numpy() > 0
     rows, cols = np.indices(valid.shape)
     position = np.stack(position_features(rows.ravel(), cols.ravel(), valid.shape), 1)
     out = {}
@@ -337,13 +324,14 @@ def computed(directory, task):
 
 
 def internal_readouts(directory, workers=6):
-    readouts = dict(input=input_readout, response=response_readout, separation=separation_readout)
-    tasks = [(located_without, reading, part) for reading in READINGS for part in PARTS[reading]]
-    tasks += [(readout, reading) for reading in READINGS for readout in readouts.values()]
+    tasks = [(input_reads, reading, fold) for reading in READINGS for fold in range(N_FOLDS)]
+    tasks += [(readout, reading) for reading in READINGS for readout in (response_readout, separation_readout)]
+    tasks += [(located_without, reading, part) for reading in READINGS for part in PARTS[reading]]
     with get_context('spawn').Pool(workers, initializer=torch.set_num_threads, initargs=(1,)) as pool:      # autograd does not run in a fork
         done = dict(zip(tasks, pool.imap(partial(computed, directory), tasks)))
-    return C.plain({reading: {name: done[readout, reading] for name, readout in readouts.items()} |
-                             dict(located_without={part: done[located_without, reading, part] for part in PARTS[reading]}) for reading in READINGS})
+    shares = lambda reading: pd.concat([done[input_reads, reading, fold] for fold in range(N_FOLDS)]).groupby('label', sort=False).mean().to_dict('index')
+    return C.plain({reading: dict(input=shares(reading), response=done[response_readout, reading], separation=done[separation_readout, reading],
+                                  located_without={part: done[located_without, reading, part] for part in PARTS[reading]}) for reading in READINGS})
 
 
 if __name__ == '__main__':

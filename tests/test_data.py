@@ -6,7 +6,7 @@ import pytest
 
 from comparison.sessions import capture_maps, sessions
 from data.external import captures, outlined_feet
-from data.inaoe import ANGIOSOMES, angiosome_means, load_foot
+from data.inaoe import WORKBOOK, load_foot
 from layer.cells import EXTERNAL_FIT_PIXEL_MM, foot_cells
 from lesions.build import stored_cells, stored_reads
 
@@ -37,9 +37,8 @@ def test_a_session_ends_where_consecutive_captures_differ():
 
 @pytest.mark.parametrize('side', 'RL')
 def test_angiosome_means_are_the_thermogram_means(side, inaoe_thermograms):
-    """The database's sheet gives the means of the released temperatures over its released angiosome masks."""
-    sheet = angiosome_means().loc['DM004', side]
+    """The database's sheet gives the means of the released temperatures over the foot and over its released angiosome masks."""
+    sheet = pd.read_excel(WORKBOOK, sheet_name='DM Group', header=None).set_index(0).loc['DM004']
     temp, angiosomes = load_foot('DM004_M', side)
-    assert temp[temp > 0].mean() == pytest.approx(sheet.foot, abs=1e-6)
-    for name, region in zip(ANGIOSOMES, angiosomes):
-        assert temp[region & (temp > 0)].mean() == pytest.approx(sheet[name], abs=1e-6)
+    regions = [np.ones(temp.shape, bool), *angiosomes]
+    assert [temp[region & (temp > 0)].mean() for region in regions] == pytest.approx(sheet[dict(R=range(6, 11), L=range(12, 17))[side]].tolist(), abs=1e-6)

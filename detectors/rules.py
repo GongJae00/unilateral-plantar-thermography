@@ -36,7 +36,7 @@ from scipy import ndimage
 from data.external import captures, outlined_feet
 from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from layer.atlas import GRID, cell_points, cells_origin
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, person_folds, reading_region, trimmed_outline
+from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, mean_offset, person_folds, reading_region, trimmed_outline
 from lesions.build import stored_cells, stored_reads
 from lesions.placement import LINE_ZONES, foot_frame, map_peak, peak_distance, zone_point
 
@@ -64,12 +64,6 @@ def disc_footprint(radius_cm, row_cm, col_cm):
     hr, hc = int(radius_cm / row_cm), int(radius_cm / col_cm)
     rr, cc = np.ogrid[-hr:hr + 1, -hc:hc + 1]
     return np.hypot(rr * row_cm, cc * col_cm) <= radius_cm
-
-
-def mean_offset(temp, mask, ref_temp, ref_mask):
-    """How much warmer the target is than the other foot, on average over the cells both cover."""
-    both = mask & ref_mask
-    return temp[both].mean() - ref_temp[both].mean()
 
 
 def tolerant_map(temp, mask, ref_temp, ref_mask, cm):

@@ -39,8 +39,8 @@ DEEP_M, N_DEPTHS = 0.04, 801             # the core's depth, and the depths the 
 TOLERANCE = 1e-3                         # of the conjugate gradients, relative
 
 
-def with_callus(site, callus_mm):
-    return [(*KERATIN, callus_mm / 1000), *SOLE[site]] if callus_mm > 0 else SOLE[site]
+def with_callus(sole, callus_mm):
+    return [(*KERATIN, callus_mm / 1000), *SOLE[sole]] if callus_mm > 0 else SOLE[sole]
 
 
 def deficit_profile(layers, depths_m):
@@ -79,37 +79,38 @@ def green(depth, source, layers):
         return own * (admittance + own * share) / (own + admittance * share)
 
     above, below = cut(layers, source)
+    over, between = cut(above, depth)
     upward = [np.full_like(RADIAL_MODES, H_SKIN)]
-    passed = cut(above, depth)
-    for slab in [*passed[0], *passed[1]]:
-        upward.append(through(upward[-1], *slab))
+    for layer in [*over, *between]:
+        upward.append(through(upward[-1], *layer))
     k, w, _ = below[-1]
     to_core = DEEP_M - source - sum(thickness for _, _, thickness in below[:-1])
     downward = k * decay(k, w) / np.tanh(decay(k, w) * to_core)
-    for slab in reversed(below[:-1]):
-        downward = through(downward, *slab)
+    for layer in reversed(below[:-1]):
+        downward = through(downward, *layer)
     temperature = 1 / (upward[-1] + downward)
-    for (k, w, thickness), admittance in zip(reversed(passed[1]), reversed(upward[len(passed[0]):-1])):
+    for (k, w, thickness), admittance in zip(reversed(between), reversed(upward[len(over):-1])):
         angle = np.minimum(decay(k, w) * thickness, 300)
         temperature = temperature / (np.cosh(angle) + admittance / (k * decay(k, w)) * np.sinh(angle))
     return temperature
 
 
-def on_plane(radial, modes):
+def on_modes(radial, modes):
     return np.interp(modes, RADIAL_MODES, radial).astype(np.float32)
 
 
-def slab(depth_mm, thick_mm, layers):
-    """A slab of tissue by its middle depth and thickness: the kernels between its depths and from them to the skin, on the coarse plane's
-    modes, the skin's on the plane's where the heat is the resting deficit's, and theta at the depths. Each depth's temperature and
-    heat carry the square root of the thickness it stands for, which makes the kernels between depths symmetric."""
+def slab_kernels(depth_mm, thick_mm, layers):
+    """What a slab of tissue needs, by its middle depth and thickness: the kernels between its depths and from them to the skin, on the
+    coarse plane's modes; the kernel from the heat that the resting deficit brings to the skin, on the plane's; and theta at the depths.
+    Each depth's temperature and heat carry the square root of the thickness it stands for, which makes the kernels between depths symmetric."""
     depths = np.maximum(depth_mm + thick_mm / 2 * DEPTHS, 0.3) / 1000
     thickness = np.sqrt(SHARES / 2 * thick_mm / 1000)
     coarse = MODES[np.r_[:PLANE // (2 * COARSE), -(PLANE // (2 * COARSE)):0], :PLANE // (2 * COARSE) + 1]
-    own = np.array([[on_plane(t * u * green(min(a, b), max(a, b), layers), coarse) for b, u in zip(depths, thickness)] for a, t in zip(depths, thickness)])
+    between = np.array([[on_modes(t * u * green(min(a, b), max(a, b), layers), coarse) for b, u in zip(depths, thickness)] for a, t in zip(depths, thickness)])
     to_skin = np.array([green(0.0, depth, layers) for depth in depths]) * thickness[:, None]
     theta = deficit_profile(layers, depths) * thickness
-    return own, np.array([on_plane(kernel, coarse) for kernel in to_skin]), on_plane(theta @ to_skin, MODES), theta.astype(np.float32)
+    return dict(between=between, to_skin=np.array([on_modes(kernel, coarse) for kernel in to_skin]), resting_to_skin=on_modes(theta @ to_skin, MODES),
+                theta=theta.astype(np.float32))
 
 
 def spread(heat, kernel):
@@ -125,24 +126,23 @@ def on_fine(warmth_modes):
 
 def cooled_from_the_surface(sink, layers):
     """How far the skin cools around a sink of heat at its surface, as a share of the most."""
-    cooled = spread(sink, on_plane(green(0.0, 0.0, layers), MODES))
+    cooled = spread(sink, on_modes(green(0.0, 0.0, layers), MODES))
     return cooled / cooled.max()
 
 
-def first_order(shape, deficit, tissue):
+def first_order(shape, deficit, kernels):
     """The skin's warmth per unit perfusion rise (K per 1/s) if the slab did not warm."""
-    return RHO_C * spread(shape * deficit, tissue[2])
+    return RHO_C * spread(shape * deficit, kernels['resting_to_skin'])
 
 
-def skin_warmth(shape, deficit, tissue, perfusions):
+def skin_warmth(shape, deficit, kernels, perfusions):
     """The skin's warmth (degC) over the plane at each of some ascending perfusion rises (1/s) in a slab; shape is the rise's
     share at each point of the plane and deficit D there. With v = sqrt(s) T' the slab's warmth solves
     (1 + P rho c sqrt(s) G sqrt(s)) v = P rho c sqrt(s) G theta s D, G the kernels between the slab's depths."""
-    own, to_skin, resting_to_skin, theta = tissue
-    at_rest = spread(shape * deficit, resting_to_skin)
+    at_rest = spread(shape * deficit, kernels['resting_to_skin'])
     points = np.s_[::COARSE, ::COARSE]
-    root, resting = np.sqrt(shape[points]), theta[:, None, None] * (shape * deficit)[points]
-    between_depths = lambda heat: root * fft.irfft2(np.einsum('ijkl,jkl->ikl', own, fft.rfft2(heat)), s=root.shape)
+    root, resting = np.sqrt(shape[points]), kernels['theta'][:, None, None] * (shape * deficit)[points]
+    between_depths = lambda heat: root * fft.irfft2(np.einsum('ijkl,jkl->ikl', kernels['between'], fft.rfft2(heat)), s=root.shape)
     drive = between_depths(resting)
     out, v = [], np.zeros_like(drive)
     for perfusion in perfusions:
@@ -156,5 +156,5 @@ def skin_warmth(shape, deficit, tissue, perfusions):
             v, residual = v + step * direction, residual - step * image
             size, last = np.vdot(residual, residual), size
             direction = residual + size / last * direction
-        out.append(gain * (at_rest - on_fine(np.einsum('jkl,jkl->kl', to_skin, fft.rfft2(root * v)))))
+        out.append(gain * (at_rest - on_fine(np.einsum('jkl,jkl->kl', kernels['to_skin'], fft.rfft2(root * v)))))
     return np.array(out)

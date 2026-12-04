@@ -3,7 +3,7 @@ training or its thresholds. The weights are unchanged, and the pre-ulcerative le
 thresholds are comparison/cameras.py's, at every peak rise.
 
   alarm_rate   the share of its people whom each detector alarms on at INAOE's thresholds, in all and in the set's own groups of
-               risk: R0 without neuropathy or ischemia, R1 with neuropathy, R2 with ischemia
+               risk: R0 without neuropathy or ischemia, R1 with neuropathy alone, R2 its high-risk group, which includes those with ischemia
 
 Reads the lesions builds test, for INAOE's thresholds, and standup, and writes results/standup.json:
     uv run python -m comparison.standup
@@ -21,8 +21,7 @@ RESULTS = Path('results/standup.json')
 
 
 def standup_readouts(inaoe_table, table):
-    inaoe, free = C.free_units(inaoe_table, 'INAOE'), C.free_units(table, 'STANDUP')
-    thresholds = {d: C.detector_thresholds(inaoe, d) for d in C.DETECTORS}
+    thresholds, free = C.all_thresholds(C.free_units(inaoe_table)), C.free_units(table, 'STANDUP')
     risk = free.person.map(standup_listing().risk)
     groups = C.everyone(free) | {group: risk == group for group in sorted(risk.dropna().unique())}
     return C.plain({f'{rise:g}': camera_lead(thresholds, free, C.lesion_reads(table, rise, 'STANDUP')) for rise in RISES}

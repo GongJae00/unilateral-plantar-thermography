@@ -30,17 +30,18 @@ REFERENCES = ["foot's mean", 'skin around', 'other foot', 'skin around, both']
 
 def place_means(temperature, mask, places):
     """The mean over the cells of every place that a foot covers, feet x places; NaN where it covers none."""
-    return np.divide(np.where(mask, temperature, 0) @ places.T, covered := mask.astype(np.float32) @ places.T, where=covered > 0, out=np.full(covered.shape, np.nan))
+    total, covered = np.where(mask, temperature, 0) @ places.T, mask @ places.T
+    return np.divide(total, covered, where=covered > 0, out=np.full(covered.shape, np.nan))
 
 
 def differences(feet, spots, around):
     """Each reference's difference at every spot of every foot, references x feet x spots. feet holds flat temp, mask, ref_temp and
     ref_mask, and spots and the skin around them are places x cells."""
     temp, mask, other, other_mask = feet
-    both, whole = mask & other_mask, np.ones((1, temp.shape[1]), np.float32)
-    spot, from_around = place_means(temp, mask, spots), place_means(temp, mask, spots) - place_means(temp, mask, around)
-    other_spot, other_around = place_means(other, both, spots), place_means(other, both, around)
-    return np.stack([spot - place_means(temp, mask, whole), from_around, place_means(temp, both, spots) - other_spot, from_around - (other_spot - other_around)])
+    both, whole = mask & other_mask, np.ones((1, temp.shape[1]))
+    spot, other_spot = place_means(temp, mask, spots), place_means(other, both, spots)
+    from_around, other_from_around = spot - place_means(temp, mask, around), other_spot - place_means(other, both, around)
+    return np.stack([spot - place_means(temp, mask, whole), from_around, place_means(temp, both, spots) - other_spot, from_around - other_from_around])
 
 
 def standing_out(directory):
@@ -49,15 +50,19 @@ def standing_out(directory):
     rows = rows[rows.dataset == 'INAOE']
     free, lesions = rows[rows.read == 'free'], rows[rows.rise_c == RISE].reset_index(drop=True)
     cells = {foot: stored_cells(directory, foot) for foot in free.foot}
-    flat = lambda foot, read: [c[k][i].reshape(1, -1) for c in [cells[foot]] for k, i in (('temp', read), ('mask', read), ('ref_temp', 0), ('ref_mask', 0))]
-    lesion_free = [np.concatenate(v) for v in zip(*(flat(foot, read) for foot, read in zip(free.foot, free.cache_row)))]
+
+    def flat(foot, read):
+        of_foot = cells[foot]
+        return [values.reshape(1, -1) for values in (of_foot['temp'][read], of_foot['mask'][read], of_foot['ref_temp'][0], of_foot['ref_mask'][0])]
+
+    lesion_free = [np.concatenate(values) for values in zip(*(flat(foot, read) for foot, read in zip(free.foot, free.cache_row)))]
 
     change, sd = np.empty((2, len(lesions), len(REFERENCES)))
     for foot, of_foot in lesions.groupby('foot'):
         spots = cells[foot]['zone'][of_foot.cache_row]
         beyond = np.stack([ndimage.distance_transform_edt(~spot, sampling=cells[foot]['cm'][0]) for spot in spots])
         around = (beyond > AROUND_CM[0]) & (beyond <= AROUND_CM[1])
-        spots, around = (places.reshape(len(places), -1).astype(np.float32) for places in (spots, around))
+        spots, around = (places.reshape(len(places), -1).astype(float) for places in (spots, around))
         unchanged = differences(flat(foot, 0), spots, around)[:, 0]
         others = (free.unit != of_foot.unit.iloc[0]).to_numpy()
         sd[of_foot.index] = np.nanstd(differences([v[others] for v in lesion_free], spots, around), 1).T

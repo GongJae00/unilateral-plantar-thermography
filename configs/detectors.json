@@ -1,7 +1,6 @@
 {
   "sd_floor_degc": 0.1,
   "bank": {"fwhm_cm": [0.75, 1.5, 2.5, 3.5], "surround": 3.0},
-  "linear_training": {"clip_norm": 1.0},
   "detectors": {
     "whitened_two_foot": {"kind": "whitened_matched_filter", "reading": "two_foot", "fwhm_cm": 1.0, "components": 5},
     "center_surround_two_foot": {"kind": "center_surround", "reading": "two_foot", "bank": true, "standardized_by": "scale"},

@@ -8,9 +8,12 @@ way, on INAOE.
                      trained on, at every rise
 
 Writes results/conditions.json:
-    uv run python -m comparison.conditions
+    uv run python -m comparison.conditions [--workers 6]
 """
+import argparse
 import json
+from functools import partial
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -22,24 +25,25 @@ from lesions.build import CONDITIONS, RISES
 RESULTS = Path('results/conditions.json')
 
 
-def by_rise(table, condition='pre_ulcer', rises=RISES, **operating_point):
+def by_rise(table, condition='pre_ulcer', **operating_point):
     free, feet, out = C.free_units(table), table[table.read == 'free'].foot.nunique(), {}
-    for rise in rises:
+    for rise in RISES:
         lesions = C.lesion_reads(table, rise, condition=condition)
-        out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions),
-                                **{reading: C.lead(free, lesions, reading, rules, **operating_point) for reading, rules in C.RULES.items()})
+        out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions), **C.overall_leads(free, lesions, **operating_point))
     return out
 
 
-def condition_readouts(directory, second_simulation):
+def condition_readouts(directory, second_simulation, workers=6):
     table = C.tables(directory)
     table = table[table.dataset == 'INAOE']
-    return C.plain(dict(by_condition={condition: by_rise(table, condition) for condition in CONDITIONS},
-                        on_the_foot={condition: by_rise(table, condition, radius_cm=np.inf) for condition in CONDITIONS},
-                        second_simulation=by_rise(C.tables(second_simulation))))
+    with Pool(workers) as pool:
+        over_conditions = lambda **operating_point: dict(zip(CONDITIONS, pool.map(partial(by_rise, table, **operating_point), CONDITIONS, chunksize=1)))
+        return C.plain(dict(by_condition=over_conditions(), on_the_foot=over_conditions(radius_cm=np.inf), second_simulation=by_rise(C.tables(second_simulation))))
 
 
 if __name__ == '__main__':
-    readouts = condition_readouts(REPORTED / 'test', REPORTED / 'second_simulation')
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--workers', type=int, default=6)
+    readouts = condition_readouts(REPORTED / 'test', REPORTED / 'second_simulation', parser.parse_args().workers)
     RESULTS.write_text(json.dumps(readouts, indent=1) + '\n')
     print('wrote', RESULTS)

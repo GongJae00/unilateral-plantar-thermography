@@ -23,9 +23,9 @@ R_EDGES = spaced(30e-3, 0.5e-3, 110e-3, 1.12)
 RADII = (R_EDGES[1:] + R_EDGES[:-1]) / 2
 
 
-def finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, site):
+def finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, sole):
     """The skin's warmth on RADII per degC of deficit at each of PERFUSIONS."""
-    layers = heat.with_callus(site, callus_mm)
+    layers = heat.with_callus(sole, callus_mm)
     middle = (depth_mm + callus_mm) / 1000
     low, high = max(middle - thick_mm / 2000, 0.3e-3), middle + thick_mm / 2000
     faces = np.r_[np.cumsum([t for _, _, t in layers[:-1]]), low, high]
@@ -55,15 +55,15 @@ def finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, site):
     return np.array([splu((resting + sp.diags(p * exchange)).tocsc()).solve(p * gained).reshape(volume.shape)[:, 0] * to_air / heat.H_SKIN for p in PERFUSIONS])
 
 
-@pytest.mark.parametrize('diameter_cm, depth_mm, thick_mm, callus_mm, site',
+@pytest.mark.parametrize('diameter_cm, depth_mm, thick_mm, callus_mm, sole',
                          [(1.0, 1.0, 1.4, 0.0, 'forefoot'), (2.0, 3.0, 2.0, 1.5, 'forefoot'), (4.0, 6.0, 2.0, 0.0, 'heel'), (3.0, 9.0, 4.0, 0.0, 'heel'),
                           (6.0, 6.0, 8.0, 0.0, 'forefoot')])
-def test_warmth_equals_finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, site):
+def test_warmth_equals_finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, sole):
     at = (np.arange(heat.PLANE) - heat.PLANE // 2) * heat.STEP_M
     shape = np.exp(-np.log(2) * (np.hypot(at[:, None], at[None]) / (diameter_cm / 200)) ** 2).astype(np.float32)
-    slab = heat.slab(depth_mm + callus_mm, thick_mm, heat.with_callus(site, callus_mm))
+    slab = heat.slab_kernels(depth_mm + callus_mm, thick_mm, heat.with_callus(sole, callus_mm))
     plane = heat.skin_warmth(shape, np.ones_like(shape), slab, PERFUSIONS)[:, heat.PLANE // 2, heat.PLANE // 2:]
-    for line, volumes in zip(plane, finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, site)):
+    for line, volumes in zip(plane, finite_volumes(diameter_cm, depth_mm, thick_mm, callus_mm, sole)):
         assert line[0] == pytest.approx(volumes[0], rel=0.02)
         assert np.interp(RADII[RADII < 0.1], at[heat.PLANE // 2:], line / line[0]) == pytest.approx(volumes[RADII < 0.1] / volumes[0], abs=0.01)
 
@@ -72,7 +72,7 @@ def test_warmth_ends_inside_the_plane():
     """At the heel, where no blood under the fat carries heat away, a lesion's warmth falls to the core before it reaches the plane's edge."""
     at = (np.arange(heat.PLANE) - heat.PLANE // 2) * heat.STEP_M
     shape = np.exp(-np.log(2) * (np.hypot(at[:, None], at[None]) / 0.02) ** 2).astype(np.float32)
-    warmth, = heat.skin_warmth(shape, np.ones_like(shape), heat.slab(8.0, 4.0, heat.SOLE['heel']), PERFUSIONS[1:])
+    warmth, = heat.skin_warmth(shape, np.ones_like(shape), heat.slab_kernels(8.0, 4.0, heat.SOLE['heel']), PERFUSIONS[1:])
     assert np.abs(warmth[0]).max() < 1e-3 * warmth.max()
 
 
@@ -80,7 +80,7 @@ def test_warmth_saturates_below_arterial_temperature():
     """The warmed tissue takes up less heat: five times the perfusion warms the skin by less than five times as much, and none of it
     above the deficit."""
     shape = np.ones((heat.PLANE, heat.PLANE), np.float32)
-    once, five_times = heat.skin_warmth(shape, 10 * shape, heat.slab(2.0, 2.0, heat.SOLE['forefoot']), np.array([1e-3, 5e-3])).max((1, 2))
+    once, five_times = heat.skin_warmth(shape, 10 * shape, heat.slab_kernels(2.0, 2.0, heat.SOLE['forefoot']), np.array([1e-3, 5e-3])).max((1, 2))
     assert once < five_times < min(5 * once, 10)
 
 
@@ -95,9 +95,9 @@ def test_warmth_is_resolved(monkeypatch):
     def solve():
         at = (np.arange(heat.PLANE) - heat.PLANE // 2) * heat.STEP_M
         every = round(1e-3 / heat.STEP_M)
-        for diameter_cm, depth_mm, thick_mm, site in ((1.0, 2.0, 2.0, 'forefoot'), (2.5, 8.0, 4.0, 'heel')):
+        for diameter_cm, depth_mm, thick_mm, sole in ((1.0, 2.0, 2.0, 'forefoot'), (2.5, 8.0, 4.0, 'heel')):
             shape = np.exp(-np.log(2) * (np.hypot(at[:, None], at[None]) / (diameter_cm / 200)) ** 2).astype(np.float32)
-            yield heat.skin_warmth(shape, np.ones_like(shape), heat.slab(depth_mm, thick_mm, heat.SOLE[site]), PERFUSIONS)[:, ::every, ::every]
+            yield heat.skin_warmth(shape, np.ones_like(shape), heat.slab_kernels(depth_mm, thick_mm, heat.SOLE[sole]), PERFUSIONS)[:, ::every, ::every]
 
     coarse = list(solve())
     step, plane = heat.STEP_M / 2, heat.PLANE * 2

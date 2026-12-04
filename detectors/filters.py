@@ -31,7 +31,7 @@ import pandas as pd
 import torch
 from scipy import ndimage
 
-from alarm.net import POPULATION_MIN_FEET, READINGS, pair_planes, pair_tensors, scored_region
+from alarm.net import D, D_VALID, POPULATION_MIN_FEET, R, R_VALID, READINGS, pair_planes, pair_tensors, scored_region
 from data.inaoe import N_FOLDS, REPORTED
 from detectors.rules import tolerant_map
 from layer.cells import inaoe_pairs, person_folds
@@ -64,11 +64,9 @@ def correlate(maps, g_rows, g_cols):
 
 def signal_and_validity(planes, other_foot):
     """The whitened filter's signal and its valid cells from a batch of alarm.net.pair_planes (numpy, float64)."""
-    valid = planes[:, 1] > 0
-    signal = planes[:, 0]
+    valid, signal = planes[:, D_VALID] > 0, planes[:, D]
     if other_foot:
-        valid = valid & (planes[:, 3] > 0)
-        signal = signal - planes[:, 2]
+        valid, signal = valid & (planes[:, R_VALID] > 0), signal - planes[:, R]
     return signal * valid, valid
 
 
@@ -190,9 +188,8 @@ def standardized_statistic(spec, null, raw):
 
 def lesion_free_map(directory, foot, row):
     """unstandardized_maps of one foot's lesion-free read, float32."""
-    cells = stored_cells(directory, foot)
-    temp, mask, cell_cm = cells['temp'][[row]], cells['mask'][[row]], cells['cm'][[row]]
-    ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
+    cells = stored_cells(directory, foot, reads=[row])
+    temp, mask, cell_cm, ref_temp, ref_mask = cells['temp'], cells['mask'], cells['cm'], cells['ref_temp'][0], cells['ref_mask'][0]
     maps = unstandardized_maps(temp, mask, ref_temp, ref_mask, cell_cm, scored_regions(mask, ref_mask))
     return {name: of_read[0].astype(np.float32) for name, of_read in maps.items()}
 
@@ -214,8 +211,8 @@ def fit_fold(fold, pairs, scale, free_maps):
 def foot_scores(directory, foot, rows, fits):
     """The largest value of every filter's map over the reading region and its distance to the lesion in cm (columns <filter> and
     <filter>_cm) for the given cache rows of one INAOE foot."""
-    cells = stored_cells(directory, foot)
-    temp, mask, zone, cell_cm = cells['temp'][rows], cells['mask'][rows], cells['zone'][rows], cells['cm'][rows]
+    cells = stored_cells(directory, foot, reads=rows)
+    temp, mask, zone, cell_cm = cells['temp'], cells['mask'], cells['zone'], cells['cm']
     ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
     regions = scored_regions(mask, ref_mask)
     unstandardized = unstandardized_maps(temp, mask, ref_temp, ref_mask, cell_cm, regions)

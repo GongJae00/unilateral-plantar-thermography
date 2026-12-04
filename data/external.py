@@ -25,6 +25,7 @@ IAC = RUNS / 'datasets/iac_tecmed/extracted/Processed'
 IAC_TIMES = ['T0', 'T5', 'T10', 'T15']
 CINVESTAV = RUNS / 'datasets/cinvestav_footsoles/extracted'
 CINVESTAV_PIXEL_MM = 280 / 240
+CINVESTAV_PEOPLE = 17     # in its 108 captures, by Teixeira et al. 2026, doi:10.1177/19322968261432639
 ONE_FOOT = {'IR000097', 'IR000098', 'IR000099', 'IR100105', 'IR100106'}
 STANDUP = RUNS / 'datasets/standup/extracted/STANDUP_Database'
 STANDUP_ENLARGED, STANDUP_FOOT_CM = 4, 19.7
@@ -68,6 +69,11 @@ def standup_listing():
     return pd.read_csv(OUTLINES / 'standup_captures.csv', index_col='name')
 
 
+def read_outlines(dataset, name):
+    """{'image_left', 'image_right': the outline read of the foot on that side of a capture's image}."""
+    return np.load(OUTLINES / f'read_{dataset}' / f'{name}.npz')
+
+
 def on_sensor(image):
     rows, cols = image.shape
     return image.reshape(rows // STANDUP_ENLARGED, STANDUP_ENLARGED, cols // STANDUP_ENLARGED, STANDUP_ENLARGED).mean((1, 3))
@@ -77,16 +83,15 @@ def standup_capture(name):
     """One STANDUP capture by name; its outlines are stored on the sensor's pixels."""
     listed = standup_listing().loc[name]
     gray = np.asarray(Image.open(STANDUP / listed.file).convert('L'), dtype=float)
-    feet = np.load(OUTLINES / 'read_STANDUP' / f'{name}.npz')
-    length = np.mean([np.ptp(np.where(feet[side].any(1))[0]) + 1 for side in ('image_left', 'image_right')])
+    length = np.mean([np.ptp(np.where(outline.any(1))[0]) + 1 for outline in read_outlines('STANDUP', name).values()])
     return dict(dataset='STANDUP', name=name, person=name, pixel_mm=10 * STANDUP_FOOT_CM / length,
                 temp=on_sensor(listed.t_min_c + gray / 255 * (listed.t_max_c - listed.t_min_c)))
 
 
 def outlined_feet(capture):
     """{foot: (its temperature image, its outline)} of a capture, both in left-foot geometry."""
-    read = np.load(OUTLINES / f"read_{capture['dataset']}" / f"{capture['name']}.npz")
-    return dict(target=(capture['temp'], read['image_right']), other=(capture['temp'][:, ::-1], read['image_left'][:, ::-1]))
+    outlines = read_outlines(capture['dataset'], capture['name'])
+    return dict(target=(capture['temp'], outlines['image_right']), other=(capture['temp'][:, ::-1], outlines['image_left'][:, ::-1]))
 
 
 CAPTURES = dict(IAC=(iac_capture, lambda: [f'{person}_{time}' for person in iac_people() for time in IAC_TIMES]),

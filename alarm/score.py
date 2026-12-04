@@ -17,8 +17,7 @@ import torch
 
 from alarm.net import READINGS, UNet, fold_alarm_map, foot_planes, load_nets, population_reference, scored_region
 from data.inaoe import N_FOLDS, REPORTED
-from detectors.rules import mean_offset
-from layer.cells import inaoe_pairs, person_folds
+from layer.cells import inaoe_pairs, mean_offset, person_folds
 from lesions.build import stored_cells
 from lesions.placement import map_peak
 
@@ -42,8 +41,7 @@ def foot_scores(cells, folds, nets, populations, reading, device):
         for cm in np.unique(cells['cm'][cells['ref'] == ref], axis=0):
             reads = np.flatnonzero((cells['ref'] == ref) & np.all(cells['cm'] == cm, 1))
             temp, mask = cells['temp'][reads], cells['mask'][reads]
-            maps = fold_alarm_map({f: nets[f] for f in folds},
-                                  {f: foot_planes(temp, mask, ref_temp, ref_mask, cm, populations[f], recipe, device) for f in folds})
+            maps = fold_alarm_map(nets, {f: foot_planes(temp, mask, ref_temp, ref_mask, cm, populations[f], recipe, device) for f in folds})
             for read, output, target_mask in zip(reads, maps, mask):
                 region = scored_region(target_mask, ref_mask, recipe['reads_other_foot'])
                 scores[read] = map_peak(np.where(region, output, -np.inf), cells['zone'][read], cm)

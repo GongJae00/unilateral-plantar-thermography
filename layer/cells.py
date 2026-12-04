@@ -47,7 +47,7 @@ GAP_CLOSE_CELLS = 6    # a gap between toes: invalid cells that a closing of thi
 GAP_ROWS = 44
 GAP_CELLS = 5          # cells left out around a gap
 # The atlas fit converts its 6 mm truncation to pixels with this pixel size, not with the capture's own: INAOE's
-# 1.36 mm, and 1.2 mm for every IAC and CINVESTAV capture.
+# 1.36 mm, and 1.2 mm for every capture of another camera.
 INAOE_FIT_PIXEL_MM = MM_PER_CSV_PIXEL
 EXTERNAL_FIT_PIXEL_MM = 1.2
 DEVELOPMENT_SHARE, DEVELOPMENT_SEED = 0.2, 20261004
@@ -64,7 +64,7 @@ def person_folds():
 @cache
 def development_feet(fold):
     """Whether each INAOE pair's person is among the fifth of a held-out fold's training people that its nets are not fitted on.
-    Their lesion-free feet scale the nets' outputs, and the lesions planted on them chose the model."""
+    Their lesion-free feet scale the nets' outputs. The model was chosen on lesions planted on them."""
     people = np.unique(inaoe_pairs()[0]['subject'][person_folds() != fold])
     return np.isin(inaoe_pairs()[0]['subject'], np.random.default_rng([DEVELOPMENT_SEED, fold]).choice(people, round(DEVELOPMENT_SHARE * len(people)), replace=False))
 
@@ -113,6 +113,11 @@ def reliability(temp, outline, pixel_mm, gate_drop_c=GATE_DROP_C):
     return inside * ~(steep & (temp < surround - gate_drop_c))
 
 
+def at_cells(image, points, order=1):
+    """An image read at the points of a foot's cells."""
+    return ndimage.map_coordinates(image, points.T, order=order).reshape(GRID)
+
+
 def cell_temperatures(temp, outline, pixel_mm, cells):
     """(cell temperature, valid cells, cell size in cm along and across) of one foot, toes at row 0 and the medial
     edge at column 0; cells are the outline's cell_points."""
@@ -122,8 +127,8 @@ def cell_temperatures(temp, outline, pixel_mm, cells):
     sigma = cell_px.mean() / 2
     weighted = ndimage.gaussian_filter(np.where(outline, temp, 0) * weight, sigma)
     total = ndimage.gaussian_filter(weight, sigma)
-    cell_weight = ndimage.map_coordinates(total, points.T, order=1).reshape(GRID)
-    cell_temp = ndimage.map_coordinates(weighted, points.T, order=1).reshape(GRID) / np.maximum(cell_weight, 1e-6)
+    cell_weight = at_cells(total, points)
+    cell_temp = at_cells(weighted, points) / np.maximum(cell_weight, 1e-6)
     valid = cell_weight > VALID_WEIGHT
     return np.where(valid, cell_temp, 0.0), valid, cell_px * pixel_mm / 10
 
@@ -140,6 +145,12 @@ def reading_region(valid):
     return inside & ~ndimage.binary_dilation(gap, iterations=GAP_CELLS) if gap.any() else inside
 
 
+def mean_offset(temp, mask, ref_temp, ref_mask):
+    """How much warmer the target is than the other foot, on average over the cells both cover."""
+    both = mask & ref_mask
+    return temp[both].mean() - ref_temp[both].mean()
+
+
 def foot_cells(temp, mask, pixel_mm, fit_pixel_mm):
     outline = trimmed_outline(temp, mask, pixel_mm)
     return cell_temperatures(temp, outline, pixel_mm, cell_points(outline, fit_pixel_mm))
@@ -148,7 +159,7 @@ def foot_cells(temp, mask, pixel_mm, fit_pixel_mm):
 def angiosome_cells(angiosomes, foot, valid):
     """INAOE's angiosome masks at a foot's valid cells (nearest pixel), on the atlas fitted to the image's foot untrimmed."""
     points, _ = cell_points(foot, INAOE_FIT_PIXEL_MM)
-    return np.stack([ndimage.map_coordinates(a.astype(float), points.T, order=0).reshape(GRID) > 0.5 for a in angiosomes]) & valid
+    return np.stack([at_cells(angiosome.astype(float), points, order=0) > 0.5 for angiosome in angiosomes]) & valid
 
 
 def person_pairs(subject):

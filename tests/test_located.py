@@ -1,5 +1,5 @@
-"""The located readouts of comparison/located.py where each has a value known without it: at the comparison's own alarm rate,
-radius and people every readout is the main lead."""
+"""The located readouts of comparison/located.py where each has a value known without it: at the comparison's own rise and alarm rate
+every readout is the main lead."""
 import numpy as np
 import pytest
 
@@ -20,12 +20,10 @@ def test_readouts_at_the_comparison_point_are_the_main_leads(reads, monkeypatch)
     monkeypatch.setattr(C, 'DRAWS', DRAWS)
     monkeypatch.setattr(L, 'RISES', [RISE])
     monkeypatch.setattr(L, 'LOW_RATES', [])
-    monkeypatch.setattr(L, 'ASYMMETRIC_TENTH', 0.0)
     main = C.leads(free, lesions, C.everyone(lesions))
-    at_rise = L.by_rise(table, free)[f'{RISE:g}']
-    at_rate, symmetric = L.by_alarm_rate(free, lesions)[f'{C.ALARM_RATE:g}'], L.symmetric(free, lesions)
+    at_rise, at_rate = L.by_rise(table, free)[f'{RISE:g}'], L.by_alarm_rate(free, lesions)[f'{C.ALARM_RATE:g}']
     for reading, lead in main.items():
-        assert at_rise[reading]['all'] == at_rate[reading]['all'] == symmetric[reading]['all'] == lead['all']
+        assert at_rise[reading]['all'] == at_rate[reading]['all'] == lead['all']
         assert at_rise['located'][reading] == pytest.approx(lead['all']['method'])
 
 

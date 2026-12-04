@@ -1,7 +1,7 @@
 """Figure 6: what the other foot adds where it is imaged, and for which conditions. The model with both feet against the best form of the
 2.2 degC rule by the lesion's peak rise and by how warm the other foot is at the mirrored site, and both readings of the model at RISE by
 the condition the lesion is drawn after, beside the share of feet on which each alarms anywhere. The model was trained on the first condition alone.
-From results/located.json, results/altered_feet.json and results/conditions.json.
+From results/located.json, results/mirrored_warmth.json and results/conditions.json.
 
     uv run python -m figures.other_foot [--out <dir>]
 """
@@ -12,12 +12,10 @@ from pathlib import Path
 import numpy as np
 from matplotlib.legend_handler import HandlerTuple
 
-from comparison import altered_feet, conditions, located
+from comparison import conditions, located, mirrored_warmth
 from comparison.criteria import RULES
 from detectors.rules import RULE_DEGC
-from figures.leads import HEIGHT_MM, comparison_panels, curves, difference_range, key, three_panels
-from figures.lesions import NAMES
-from figures.style import FEET, MODEL, OTHER, RULE, comparison_rows, save
+from figures.style import COMPARISON_MM, FEET, MODEL, NAMES, OTHER, RULE, comparison_panels, comparison_rows, difference_range, key, save, three_panels
 from lesions.build import RISE
 
 GUIDELINE = '0.25'     # the six-site rule as the guideline reads it, between the other forms' gray and the best form
@@ -25,21 +23,21 @@ ONE_FOOT = dict(color=MODEL, lw=1.0, ls=':', zorder=2)
 
 
 def other_foot(out):
-    rises, warm, record = (json.loads(module.RESULTS.read_text()) for module in (located, altered_feet, conditions))
-    rises, warm, at_rise = rises['by_rise'], warm['mirrored warmth'], f'{RISE:g}'
+    rises, warm, record = (json.loads(module.RESULTS.read_text()) for module in (located, mirrored_warmth, conditions))
+    rises, at_rise = rises['by_rise'], f'{RISE:g}'
     at, shares = np.array([float(rise) for rise in rises]), np.array([float(share) for share in warm])
     by_rise, by_share = [record['two_foot']['all'] for record in rises.values()], [record['two_foot'] for record in warm.values()]
     differences = difference_range([*by_rise, *by_share])
     fig, (rise_axes, share_axes), row_axes = three_panels()
     forms = [([record['located'][rule] for record in rises.values()], dict(color=OTHER, lw=0.6, zorder=1)) for rule in RULES['two_foot'] if rule != 'literal']
     guideline = [record['located']['literal'] for record in rises.values()]
-    rule, model = comparison_panels(rise_axes, at, curves(by_rise), '(a) By peak rise', 'Peak rise (\N{DEGREE SIGN}C)', [f'{rise:g}' for rise in at], differences, RISE, 'main\ncomparison',
+    rule, model = comparison_panels(rise_axes, at, by_rise, '(a) By peak rise', 'Peak rise (\N{DEGREE SIGN}C)', [f'{rise:g}' for rise in at], differences, RISE, 'main\ncomparison',
                                     [*forms, (guideline, dict(color=GUIDELINE, marker='^', mfc='white', ms=3, lw=0.8, zorder=2)),
                                      ([record['one_foot']['all']['method'] for record in rises.values()], ONE_FOOT)])
-    comparison_panels(share_axes, shares, curves(by_share), '(b) By the other foot\u2019s warmth', 'Share of the lesion\u2019s rise (%)', [f'{100 * share:.0f}' for share in shares], differences,
+    comparison_panels(share_axes, shares, by_share, '(b) By the other foot\u2019s warmth', 'Share of the lesion\u2019s rise (%)', [f'{100 * share:.0f}' for share in shares], differences,
                       others=[([record['one_foot']['method'] for record in warm.values()], ONE_FOOT)])
-    share_axes[1].set_xlim(-0.08, 1.08)
-    share_axes[0].set_xlim(-0.08, 1.08)
+    for ax in share_axes:
+        ax.set_xlim(-0.08, 1.08)
     rise_axes[0].set_ylabel('Located sensitivity (%)')
     rise_axes[1].set_ylabel('Difference (points)')
 
@@ -64,8 +62,8 @@ def other_foot(out):
     fig.align_ylabels()
     lines = rise_axes[0].lines
     key(fig, rise_axes[0], [lines[0], lines[len(forms)], rule, lines[len(forms) + 1], model], ['each form', f'six-site rule at {RULE_DEGC} \N{DEGREE SIGN}C', 'best form of the rule', 'model, one foot', 'model, both feet'])
-    fig.legend([tuple(on_foot)], ['alarm anywhere on the foot'], handler_map={tuple: HandlerTuple(ndivide=None, pad=1.5)}, loc='upper right', bbox_to_anchor=(difference.get_position().x1, 1 - 4.3 / HEIGHT_MM),
-               handlelength=1.0, handletextpad=0.4, borderpad=0, borderaxespad=0)
+    fig.legend([tuple(on_foot)], ['alarm anywhere on the foot'], handler_map={tuple: HandlerTuple(ndivide=None, pad=1.5)}, loc='upper right', bbox_to_anchor=(difference.get_position().x1, 1 - 4.3 / COMPARISON_MM),
+               handlelength=1.0, handletextpad=1.0, borderpad=0, borderaxespad=0)
     save(fig, out, 'fig6_other_foot')
 
 

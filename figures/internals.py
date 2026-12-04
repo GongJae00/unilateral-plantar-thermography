@@ -21,8 +21,7 @@ from comparison import criteria as C, references
 from comparison.internals import LEVELS, RESULTS, TEMPERATURES, level_maps
 from figures.example import BUILD, MARK, case_outcome, case_pixels, case_readings, operating_points, typical_case
 from figures.feet import cell_xy, credit_circle, outline_on_cells, smooth_map, thermogram_on_cells
-from figures.lesions import NAMES
-from figures.style import FEET, MM, MODEL, OTHER, RULE, TEXT_MM, ZERO, percent, save
+from figures.style import FEET, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, ZERO, axes_at, percent, save
 from layer.cells import person_folds
 from lesions.placement import lesion_center
 
@@ -49,11 +48,6 @@ def spread(heights, gap):
             if short > 0:
                 apart[low], apart[high] = apart[low] - short / 2, apart[high] + short / 2
     return apart
-
-
-def axes_at(fig, left, top, width, height):
-    """Axes by their place in mm from the figure's top left corner."""
-    return fig.add_axes([left / TEXT_MM, 1 - (top + height) / HEIGHT_MM, width / TEXT_MM, height / HEIGHT_MM])
 
 
 def named(fig, name, left, top):
@@ -114,8 +108,9 @@ def separation_panel(ax, record):
     ax.set_xticks(middles, [*LEVEL_NAMES, 'output'])
     ends = spread([values[condition][-1] for condition in LINES], 0.09)
     for (condition, (color, _)), end in zip(LINES.items(), ends):
-        ax.annotate(NAMES[condition] if condition == 'pre_ulcer' else NAMES[condition].replace('\n', ' '), (middles[-1], values[condition][-1]), xytext=(middles[-1] + 0.55, end), color=color, va='center', linespacing=1.0, fontsize=plt.rcParams['legend.fontsize'],
-                    arrowprops=dict(arrowstyle='-', color=color, lw=0.4, shrinkA=0, shrinkB=2), annotation_clip=False)
+        name = NAMES[condition] if condition == 'pre_ulcer' else NAMES[condition].replace('\n', ' ')
+        ax.annotate(name, (middles[-1], values[condition][-1]), xytext=(middles[-1] + 0.55, end), color=color, va='center', linespacing=1.0,
+                    fontsize=plt.rcParams['legend.fontsize'], arrowprops=dict(arrowstyle='-', color=color, lw=0.4, shrinkA=0, shrinkB=2), annotation_clip=False)
 
 
 def condition_rows(ax):

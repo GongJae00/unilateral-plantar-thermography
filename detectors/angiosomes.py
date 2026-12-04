@@ -23,10 +23,10 @@ import numpy as np
 import pandas as pd
 
 from data.inaoe import REPORTED
-from detectors.rules import mean_offset, on_map
-from layer.cells import inaoe_pairs, reading_region
+from detectors.rules import on_map
+from layer.cells import inaoe_pairs, mean_offset, reading_region
 from lesions.build import main_reads, stored_cells, stored_reads
-from lesions.placement import peak_distance
+from lesions.placement import map_peak
 
 ANGIOSOME_DETECTORS = dict(angiosome_two_foot='two_foot', angiosome_one_foot='one_foot')     # the model's reading each is compared with
 
@@ -35,8 +35,8 @@ def territory_difference(temp, mask, ref_temp, ref_mask, angiosomes, zone, cm):
     region, difference = reading_region(mask & ref_mask), temp - ref_temp - mean_offset(temp, mask, ref_temp, ref_mask)
     territories = [(difference[cells].mean(), cells) for cells in angiosomes & region if cells.any()]
     warmest, cells = max(territories, key=lambda territory: territory[0])
-    peak = np.unravel_index(np.where(cells, difference, -np.inf).argmax(), cells.shape)
-    return dict(angiosome_two_foot=warmest, angiosome_two_foot_cm=peak_distance(peak, zone, cm))
+    _, distance = map_peak(np.where(cells, difference, -np.inf), zone, cm)
+    return dict(angiosome_two_foot=warmest, angiosome_two_foot_cm=distance)
 
 
 def above_territory(temp, mask, angiosomes, zone, cm):

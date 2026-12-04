@@ -44,14 +44,6 @@ def demographics():
     return pd.concat(frames).set_index('subject')
 
 
-def angiosome_means():
-    """Per person with diabetes and side ('R', 'L'), the mean temperature of the whole foot and of each angiosome, as the
-    database's sheet gives them (degC)."""
-    sheet = pd.read_excel(WORKBOOK, sheet_name='DM Group', header=None).iloc[2:].dropna(subset=[0]).set_index(0)
-    columns = {'R': range(6, 11), 'L': range(12, 17)}     # General, LCA, LPA, MCA, MPA
-    return pd.concat({side: sheet[list(c)].astype(float).set_axis(['foot', *ANGIOSOMES], axis=1) for side, c in columns.items()}, axis=1)
-
-
 def subject_folds(subjects, groups):
     """Each pair's fold: the subjects of each group, in a seeded random order, dealt in turn to N_FOLDS folds, so that both
     feet of a subject share a fold and every fold holds each group in proportion."""

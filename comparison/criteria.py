@@ -48,11 +48,11 @@ from lesions.build import RISE, stored_reads
 RESULTS = Path('results/alarm.json')
 ALARM_RATE = round(json.loads(Path('results/alarm_rate.json').read_text())['alarm_rate'], 4)
 
-# The rules by the model's reading each is set against, each with the statistic of detectors/rules.py it thresholds.
-RULES = dict(one_foot=dict(one_range='one_range', one_atlas='one_atlas', one_hottest='one_hottest', one_itr='one_itr'),
-             two_foot=dict(literal='six_site', matched='six_site', offset='six_offset', tolerant='tolerant', anatomic='anatomic', anatomic_literal='anatomic'))
+# The rules by the model's reading each is set against.
+RULES = dict(one_foot=['one_range', 'one_atlas', 'one_hottest', 'one_itr'],
+             two_foot=['literal', 'matched', 'offset', 'tolerant', 'anatomic', 'anatomic_literal'])
 LITERAL_RULES = {'literal', 'anatomic_literal'}
-RULE_STATISTIC = RULES['two_foot'] | RULES['one_foot'] | {name: name for name in ANGIOSOME_DETECTORS}
+STATISTIC = dict(literal='six_site', matched='six_site', offset='six_offset', anatomic_literal='anatomic')      # of detectors/rules.py, where its name is another
 DETECTORS = [*READINGS, *RULES['one_foot'], *RULES['two_foot']]     # the model's two readings are two detectors
 OTHER_DETECTORS = {name: spec['reading'] for name, spec in json.loads(Path('configs/detectors.json').read_text())['detectors'].items()}
 # The model and the detectors put in its place, by the reading whose operating point they take. The rules have their own: no whole-foot check.
@@ -78,12 +78,16 @@ def fires(reads, thresholds):
 def detector_thresholds(free, name, rate=ALARM_RATE):
     """{column: threshold} of one detector set on the lesion-free units at an alarm rate, its whole-foot check's alarms counted in
     it; a literal rule keeps 2.2 degC."""
-    column = RULE_STATISTIC.get(name, name)
+    column = STATISTIC.get(name, name)
     if name in LITERAL_RULES:
         return {column: RULE_DEGC}
     whole_foot = {'warmer_c': READINGS['two_foot']['whole_foot_c']} if READ_AS.get(name) == 'two_foot' else {}
     alarmed = fires(free, whole_foot)
     return whole_foot | {column: value_at_rank(free[column].to_numpy()[~alarmed], max(round(rate * len(free)) - alarmed.sum(), 0))}
+
+
+def all_thresholds(free):
+    return {detector: detector_thresholds(free, detector) for detector in DETECTORS}
 
 
 def located(lesions, thresholds, radius_cm=LOCATED_CM):
@@ -102,23 +106,24 @@ def located_share(found, lesions):
     return (found * lesions.weight).sum() / lesions.weight.sum()
 
 
-def resamples(free, lesions, size=None):
-    """DRAWS resamples of people with replacement, as many as there are or `size`: the lesion-free units of the people drawn,
-    and how often each lesion's person was drawn."""
+def resamples(free, lesions):
+    """DRAWS resamples of people with replacement: the lesion-free units of the people drawn, and how often each lesion's person was drawn."""
     persons = free.person.unique()
-    size = size or len(persons)
-    units = {person: np.flatnonzero(free.person == person) for person in persons}
+    units, of_lesion = [np.flatnonzero(free.person == person) for person in persons], pd.Index(persons).get_indexer(lesions.person)
     rng = np.random.default_rng(SEED)
     for _ in range(DRAWS):
-        drawn = rng.choice(persons, size)
-        yield free.iloc[np.concatenate([units[person] for person in drawn])], lesions.person.map(pd.Series(drawn).value_counts()).fillna(0).to_numpy()
+        drawn = rng.choice(len(persons), len(persons))
+        yield free.iloc[np.concatenate([units[person] for person in drawn])], np.bincount(drawn, minlength=len(persons))[of_lesion]
 
 
-def comparison(free, lesions, groups, method, against, **operating_point):
-    """Located share of `method` minus that of the best of `against` on each lesion group, with its interval, at
-    located_by's operating point. free: one row per lesion-free unit with its person; a group is a membership per lesion."""
+def comparison(free, lesions, groups, method, against, rate=ALARM_RATE, radius_cm=LOCATED_CM, thresholds=None):
+    """Located share of `method` minus that of the best of `against` on each lesion group, with its interval. The thresholds are set on every
+    resample at the alarm rate, or are the given ones on all of them. free: one row per lesion-free unit with its person; a group is a
+    membership per lesion."""
+    fixed = thresholds and {detector: located(lesions, thresholds[detector], radius_cm) for detector in (method, *against)}
+
     def group_leads(units, drawn):
-        found = located_by(units, lesions, [method, *against], **operating_point)
+        found = fixed or located_by(units, lesions, [method, *against], rate, radius_cm)
         out = {}
         for group, member in groups.items():
             w = drawn * member * lesions.weight.to_numpy()
@@ -145,8 +150,13 @@ def lead(free, lesions, method, against, **operating_point):
 
 
 def leads(free, lesions, groups, rules=RULES, **operating_point):
-    """{reading: the model in that reading against the best of its rules}."""
+    """{reading: the model in that reading against the best of its rules on each group}."""
     return {reading: comparison(free, lesions, groups, reading, of_reading, **operating_point) for reading, of_reading in rules.items()}
+
+
+def overall_leads(free, lesions, **operating_point):
+    """{reading: the model in that reading against the best of its rules over all the lesions}."""
+    return {reading: groups['all'] for reading, groups in leads(free, lesions, everyone(lesions), **operating_point).items()}
 
 
 def tables(directory):
@@ -187,7 +197,7 @@ def plain(value):
 def operating_point(directory):
     reads, table = stored_reads(directory), tables(directory)
     free, free_feet = free_units(table), table[(table.read == 'free') & (table.dataset == 'INAOE')]
-    thresholds = {d: detector_thresholds(free, d) for d in DETECTORS}
+    thresholds = all_thresholds(free)
     lesions = table[(table.read == 'lesion') & (table.dataset == 'INAOE')]
     return plain(dict(people=len(free), feet=lesions.foot.nunique(),
                       lesions={condition: {f'{rise:g}': len(part) for rise, part in of.groupby('rise_c')} for condition, of in lesions.groupby('condition')},

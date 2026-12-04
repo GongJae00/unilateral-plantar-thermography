@@ -7,7 +7,8 @@ import pytest
 import torch
 
 import detectors.ablations as A
-from alarm.net import alarm_planes
+from alarm.net import D, P_MEAN, P_SD, READINGS, alarm_planes
+from alarm.train import train
 from layer.cells import person_folds
 from lesions.build import main_reads, stored_reads
 
@@ -33,8 +34,8 @@ def test_first_fold_scores_equal_the_reported_scores(name, reported, assert_repo
 
 @pytest.mark.parametrize('name', AFTER_STEPS)
 def test_first_training_steps(name, reported, monkeypatch, tmp_path, torch_threads):
-    monkeypatch.setitem(A.READINGS, 'two_foot', A.READINGS['two_foot'] | dict(steps=STEPS, seeds=[0]))
-    A.train(name, tmp_path, 'cpu', folds=[0])
+    monkeypatch.setitem(READINGS, 'two_foot', READINGS['two_foot'] | dict(steps=STEPS, seeds=[0]))
+    train(tmp_path, 'cpu', [0], **A.ABLATIONS[name])
     for reading, mean_sd in SCALING[name].items():
         saved = torch.load(tmp_path / reading / 'net_fold0_seed0.pt', weights_only=False)
         weights = torch.cat([w.flatten().float() for w in saved['weights'].values()]).numpy()
@@ -44,5 +45,5 @@ def test_first_training_steps(name, reported, monkeypatch, tmp_path, torch_threa
 
 def test_no_people_reads_no_population():
     temp, mask = torch.rand(2, 128, 48), torch.ones(2, 128, 48, dtype=torch.bool)
-    planes = alarm_planes(temp, mask, temp, mask, torch.full((2,), 0.16), torch.full((2,), 0.16), A.no_people(temp, mask, 'cpu'), A.READINGS['two_foot'])
-    assert (planes[:, 4:6] == 0).all() and (planes[:, 0] != 0).any()
+    planes = alarm_planes(temp, mask, temp, mask, torch.full((2,), 0.16), torch.full((2,), 0.16), A.no_people(temp, mask, 'cpu'), READINGS['two_foot'])
+    assert (planes[:, [P_MEAN, P_SD]] == 0).all() and (planes[:, D] != 0).any()

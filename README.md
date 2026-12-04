@@ -1,4 +1,4 @@
-# Locating Pre-Ulcerative Warming in a Thermogram of One Foot
+# Locating Simulated Pre-Ulcerative Lesions in a Thermogram of One Foot
 
 Code and results of a feasibility study. The manuscript is in preparation.
 
@@ -17,41 +17,41 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 ## How it works
 
 1. **One map for every sole (`data/`, `layer/`).** Feet differ in size, pose and outline, so one grid of 128 × 48 cells is fitted to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin.
-2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report (`configs/lesions.json` names the source of every number). A second simulation with other physics is never trained on.
+2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report (`configs/lesions.json` gives each condition's ranges with their sources). A second simulation with other physics is never trained on.
 3. **One model, one foot or both (`alarm/`).** The model learns to return the warmth of pre-ulcerative lesions planted anywhere on lesion-free feet; it never trains on the five other conditions. It reads a foot's departure from its own mean beside what other people's lesion-free feet look like at the same cells. The other foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A person is always read by weights that never saw that person.
 4. **The detectors it is compared with (`detectors/`).** Four rules read one foot, and six forms of the 2.2 °C rule read both. Filters without training, detectors that learn from lesion-free feet alone, and the model with one part taken away show what each part adds.
 5. **One alarm rate, and credit for the place (`comparison/`).** A detector that alarms more often finds more lesions, so every detector is set to alarm on 32 % of lesion-free people with diabetes, the rate of the 2.2 °C rule. A lesion counts as located when the foot alarms and the mark lies on the lesion or within 2 cm of its center.
 
 ## Where each result comes from
 
-Each module of `comparison/` writes one record into `results/`, and `figures/` draws the figures and tables from the records.
+`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records. The feet that Figures 1, 2, 4, 5 and 7 show, the counts of people and the settings come from the run, the data sets and the code.
 
-| In the paper | Code | Record |
+| In the paper | Drawn by | Records |
 |---|---|---|
-| Framework (Figure 1) | `figures/framework.py` | |
-| Planted lesions (Figure 2) | `figures/lesions.py` | |
-| By rise, alarm rate, place and width with one foot (Figure 3) | `comparison/located.py` | `located.json` |
-| One lesion as each detector reads it (Figure 4) | `figures/example.py` | |
-| What a lesion stands out from (Figure 5a) | `comparison/references.py` | `references.json` |
-| What the model reads and where it holds a lesion (Figure 5b-g) | `comparison/internals.py` | `internals.json` |
-| Both feet by rise and by the other foot's warmth, six conditions (Figure 6) | `figures/other_foot.py` | `located.json`, `altered_feet.json`, `conditions.json` |
-| Second simulation (Table 4) | `comparison/conditions.py`, `comparison/rivals.py` | `conditions.json`, `rivals.json` |
-| Arterial territories and cooled feet (Figure 7) | `comparison/territories.py` | `territories.json` |
-| The rule's alarm rate | `comparison/alarm_rate.py` | `alarm_rate.json` |
-| Thermograms, thresholds and lesion-free alarms (Tables 1, 3) | `comparison/criteria.py` | `alarm.json` |
-| Other detectors (Table 5) | `comparison/rivals.py` | `rivals.json` |
-| Three other cameras (Table 4) | `comparison/cameras.py`, `comparison/standup.py` | `cameras.json`, `standup.json` |
-| Warm other foot, lost toes, cooled territory | `comparison/altered_feet.py` | `altered_feet.json` |
+| Figure 1, the framework | `figures/framework.py` | |
+| Figure 2, the planted lesions | `figures/lesions.py` | |
+| Figure 3, one foot by rise, alarm rate, place and width | `figures/one_foot.py` | `located` |
+| Figure 4, one lesion as each detector reads it | `figures/example.py` | |
+| Figure 5, what the model reads and where it holds a lesion | `figures/internals.py` | `references`, `internals` |
+| Figure 6, the other foot and the six conditions | `figures/other_foot.py` | `located`, `mirrored_warmth`, `conditions` |
+| Figure 7, cold arterial territories | `figures/territories.py` | `territories` |
+| Table 1, the data | `figures/tables.py` | `alarm` |
+| Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
+| Table 3, the procedure | `figures/tables.py` | |
+| Table 4, a second simulation and three other cameras | `figures/tables.py` | `alarm`, `conditions`, `cameras`, `standup` |
+| Table 5, the other detectors | `figures/tables.py` | `alarm`, `rivals` |
+| The alarm rate of the 2.2 °C rule | | `alarm_rate` |
 
 | Term in the paper | In the code |
 |---|---|
-| Sole map, skin reliability, excluded rim | `layer/cells.py`: `cell_temperatures`, `reliability`, `reading_region` |
-| Sites of the lesions | `lesions/placement.py` |
+| Sole map, skin reliability, the rim that is not read | `layer/cells.py`: `cell_temperatures`, `reliability`, `reading_region` |
+| Site of a lesion | `zone` in `lesions/placement.py` |
 | A condition's lesions and their warmth | `lesions/law.py`: `draw_lesion`, `solve`, `at_rise` |
 | The layered sole and the bioheat equation | `lesions/heat.py` |
-| The model's inputs and structure | `alarm/net.py`: `alarm_planes`, `UNet` |
-| The two readings | `configs/alarm.json` |
-| Threshold at the rule's alarm rate | `comparison/criteria.py` |
+| The inputs *d*, *p* and *r*, and the model *M* | `alarm/net.py`: `alarm_planes`, `UNet` |
+| The other foot | `ref_temp` and `ref_mask` beside a foot's `temp` and `mask` |
+| The two readings and the check of the whole foot | `configs/alarm.json`: `one_foot`, `two_foot`, `whole_foot_c` |
+| Threshold at the rule's alarm rate | `comparison/criteria.py`: `detector_thresholds` |
 | Located lesion, difference from the best rule | `comparison/criteria.py`: `located`, `lead` |
 
 ## Data
@@ -74,11 +74,11 @@ The run behind the paper is the folder `runs/final/`, which is not in this repos
 ```bash
 uv sync
 export OMP_NUM_THREADS=1
-for M in alarm_rate criteria references located conditions \
-         cameras standup rivals altered_feet internals territories; do
+for M in alarm_rate criteria references located conditions cameras \
+         standup rivals mirrored_warmth internals territories; do
   uv run python -m comparison.$M
 done
-for M in framework lesions leads example internals \
+for M in framework lesions one_foot example internals \
          other_foot territories tables; do
   uv run python -m figures.$M
 done
@@ -99,11 +99,11 @@ uv run python -m layer.cells --out $R/cells
 for B in training second_simulation test standup; do
   uv run python -m lesions.build --build $B --out $R/$B
 done
-uv run python -m lesions.altered_feet --out $R/altered_feet
+uv run python -m lesions.mirrored_warmth --out $R/mirrored_warmth
 uv run python -m comparison.sessions --tables $R/test
 
 uv run python -m alarm.train --out $R/weights
-for B in $R/test $R/second_simulation $R/standup $R/altered_feet/*; do
+for B in $R/test $R/second_simulation $R/standup $R/mirrored_warmth/*; do
   uv run python -m detectors.rules --tables $B
   uv run python -m alarm.score --tables $B
 done

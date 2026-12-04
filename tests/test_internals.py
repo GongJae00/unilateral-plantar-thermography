@@ -22,7 +22,7 @@ def test_nothing_taken_away_is_the_reported_model():
 def planes(n=1):
     """Random input planes with every cell valid."""
     out = torch.tensor(RNG.normal(size=(n, 8, 16, 16)), dtype=torch.float32)
-    out[:, [I.VALID, I.OTHER_VALID]] = 1
+    out[:, [I.D_VALID, I.R_VALID]] = 1
     return out
 
 
@@ -35,9 +35,9 @@ def test_input_share_of_the_plane_a_net_reads(source):
 
 def test_without_contrast_keeps_the_mean_over_valid_cells():
     x = planes()
-    x[:, I.VALID, :8] = 0
-    plane = I.without_contrast(x, I.OWN)[0]
-    assert torch.allclose(plane[8:], x[0, I.OWN, 8:].mean(), atol=1e-6) and (plane[:8] == 0).all()
+    x[:, I.D_VALID, :8] = 0
+    plane = I.without_contrast(x, I.D)[0]
+    assert torch.allclose(plane[8:], x[0, I.D, 8:].mean(), atol=1e-6) and (plane[:8] == 0).all()
 
 
 def test_largest_outputs_are_apart():

@@ -3,8 +3,7 @@ alarm/train.py), its zeroing of the other foot on half of each batch included, a
 
   linear      without the nonlinearity: alarm.net.UNet's topology with the group normalizations and SiLUs removed and max pooling
               replaced by average pooling, so that the output is affine in the eight input planes (nearest upsampling and the skip
-              concatenations are linear already). Such a product of linear maps has no normalization to hold its gain, and AdamW at
-              the recipe's rate diverged on five of fifteen such fits, so the gradient's global norm is clipped (configs/detectors.json).
+              concatenations are linear already)
   no_people   without other people's lesion-free feet: the planes of their mean and SD are zero in training, in the scaling and in
               every read.
 
@@ -14,7 +13,6 @@ alarm/train.py), its zeroing of the other foot on half of each batch included, a
 alarm/score.py gives the model in each reading, with the name before them, on the build's lesion-free reads and its lesion reads at RISE, on the CPU.
 """
 import argparse
-import json
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -25,12 +23,10 @@ from torch import nn
 
 from alarm import score as S
 from alarm.net import READINGS, UNet
-from alarm.train import fit_fold, training_lesions
-from data.inaoe import N_FOLDS, REPORTED
-from layer.cells import inaoe_pairs, person_folds
+from alarm.train import train
+from data.inaoe import REPORTED
+from layer.cells import person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
-
-READ_ARRAYS = ['temp', 'mask', 'zone', 'cm', 'ref']      # the stored arrays with one entry per read
 
 
 class LinearUNet(UNet):
@@ -48,14 +44,6 @@ def no_people(temp, mask, device):
 
 
 ABLATIONS = dict(linear=dict(reader=LinearUNet), no_people=dict(reference=no_people))      # what each changes in training and in reading
-TRAINING = dict(linear=json.loads(Path('configs/detectors.json').read_text())['linear_training'], no_people={})     # and in training alone
-
-
-def train(name, out, device, folds=range(N_FOLDS)):
-    """The recipe's seed nets of each held-out fold, saved in a folder of `out` per reading with that reading's scaling."""
-    saved = {out / reading: recipe for reading, recipe in READINGS.items()}
-    for fold in folds:
-        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, device, training_lesions(), **TRAINING[name], **ABLATIONS[name])
 
 
 def hold_nets(name, weights):
@@ -66,7 +54,7 @@ def hold_nets(name, weights):
 
 def foot_scores(name, directory, foot, rows):
     """The columns of alarm.score.foot_scores for the given cache rows of one INAOE foot, read by its own fold's nets."""
-    cells = {array: values[rows] if array in READ_ARRAYS else values for array, values in stored_cells(directory, foot).items()}
+    cells = stored_cells(directory, foot, reads=rows)
     out = pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows))
     return out.join([S.foot_scores(cells, [person_folds()[foot]], *MODELS[reading], reading, 'cpu').add_prefix(f'{name}_') for reading in READINGS])
 
@@ -92,7 +80,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     torch.set_num_threads(1)
     if args.command == 'train':
-        train(args.name, args.weights, args.device)
+        train(args.weights, args.device, **ABLATIONS[args.name])
     else:
         args.out.mkdir(parents=True, exist_ok=True)
         scores = score(args.name, args.tables, main_reads(stored_reads(args.tables)), args.weights or S.WEIGHTS / args.name, args.workers)

@@ -10,18 +10,17 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import Circle, Polygon
+from matplotlib.patches import Circle
 
 from figures.example import BUILD, planted_thermogram
-from figures.feet import PIXEL_CM, image_map
-from figures.style import GUIDE_TEXT, MM, MODEL, OTHER, RULE, TEXT_MM, ZERO, save
-from layer.atlas import ATLAS_OUTLINE, GRID
+from figures.feet import PIXEL_CM, image_map, mean_sole
+from figures.style import GUIDE_TEXT, MM, MODEL, NAMES, OTHER, RULE, TEXT_MM, ZERO, axes_at, save
+from layer.atlas import GRID
 from layer.cells import inaoe_pairs
 from lesions import law
 from lesions.build import RISE, stored_cells, stored_reads
 from lesions.placement import TOE_ZONES, lesion_center
 
-NAMES = dict(pre_ulcer='Pre-ulcerative\ninflammation', deep_injury='Deep tissue\ninjury', ulcer='Open\nulcer', infection='Infection', osteomyelitis='Osteomyelitis', charcot='Charcot\nfoot')
 CHANGE_C = (-1, 3)
 CHANGE = LinearSegmentedColormap.from_list('change', [(0, '#2c6fb0'), (1 / 4, '#f4f3ef'), (1 / 2, '#f0a35e'), (3 / 4, '#c8452a'), (1, '#7f1410')])    # zero at a quarter of CHANGE_C
 WARMTH_C = 3.0                # the thermograms are drawn this far to either side of the foot's mean
@@ -54,8 +53,7 @@ def typical_lesion(lesions, condition):
 
 def foot_axes(fig, column, row):
     width, height = (side * FOOT_MM_PER_CM for side in FOOT_CM)
-    left = LEFT_MM + column * COLUMN_MM + (COLUMN_MM - width) / 2
-    ax = fig.add_axes([left / TEXT_MM, 1 - (TOPS_MM[row] + height) / HEIGHT_MM, width / TEXT_MM, height / HEIGHT_MM])
+    ax = axes_at(fig, LEFT_MM + column * COLUMN_MM + (COLUMN_MM - width) / 2, TOPS_MM[row], width, height)
     ax.axis('off')
     return ax
 
@@ -77,15 +75,14 @@ def zone_middles(lesions):
 
 def sites_panel(ax, condition, middles, cm):
     """Circles with the area of each zone's share of the condition's lesions, where its lesions lie on the mean sole."""
-    length, width = GRID[0] * cm[0], GRID[1] * cm[1]
-    ax.add_patch(Polygon((np.load(ATLAS_OUTLINE) * [length, width])[:, ::-1], fc='#f1efea', ec=ZERO, lw=0.5))
+    mean_sole(ax, cm, fc='#f1efea', ec=ZERO, lw=0.5)
     for zone, share in law.sites(condition).items():
         ax.add_patch(Circle(middles[zone] * cm[::-1], SHARE_CM * np.sqrt(share / np.pi), fc=RULE, ec='white', lw=0.4, alpha=0.85))
-    centered(ax, length, width)
+    centered(ax, *np.array(GRID) * cm)
 
 
 def width_panel(fig, column, condition, lesions):
-    ax = fig.add_axes([(LEFT_MM + column * COLUMN_MM + 2) / TEXT_MM, 10 / HEIGHT_MM, (COLUMN_MM - 4) / TEXT_MM, (HEIGHT_MM - TOPS_MM['width'] - 10) / HEIGHT_MM])
+    ax = axes_at(fig, LEFT_MM + column * COLUMN_MM + 2, TOPS_MM['width'], COLUMN_MM - 4, HEIGHT_MM - TOPS_MM['width'] - 10)
     share, _ = np.histogram(width_at_skin(lesions), WIDTHS_CM, weights=lesions.weight / lesions.weight.sum())
     ax.stairs(share, WIDTHS_CM, fill=True, color=OTHER)
     published = law.CONDITIONS[condition].get('published_widths_cm', dict(widths=[]))['widths']
@@ -98,9 +95,8 @@ def width_panel(fig, column, condition, lesions):
 
 
 def color_bar(fig, image, row, ticks):
-    height = 0.6 * FOOT_CM[1] * FOOT_MM_PER_CM
-    top = TOPS_MM[row] + 0.2 * FOOT_CM[1] * FOOT_MM_PER_CM
-    bar = fig.colorbar(image, cax=fig.add_axes([(TEXT_MM - RIGHT_MM + 1.5) / TEXT_MM, 1 - (top + height) / HEIGHT_MM, 1.8 / TEXT_MM, height / HEIGHT_MM]), ticks=ticks)
+    height = FOOT_CM[1] * FOOT_MM_PER_CM
+    bar = fig.colorbar(image, cax=axes_at(fig, TEXT_MM - RIGHT_MM + 1.5, TOPS_MM[row] + 0.2 * height, 1.8, 0.6 * height), ticks=ticks)
     bar.outline.set_linewidth(0.4)
     bar.ax.tick_params(length=1.5, pad=1.5)
     bar.ax.set_yticklabels([f'{tick:+d}'.replace('-', '\N{MINUS SIGN}') if tick else '0' for tick in ticks])

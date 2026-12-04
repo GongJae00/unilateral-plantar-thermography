@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from comparison import alarm_rate, altered_feet, cameras, conditions, located, references, rivals, standup, territories
+from comparison import alarm_rate, cameras, conditions, located, mirrored_warmth, references, rivals, standup, territories
 from comparison import criteria as C
 from data.inaoe import REPORTED
 
@@ -17,7 +17,7 @@ RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
            'standup': lambda: standup.standup_readouts(C.tables(TEST), C.tables(REPORTED / 'standup')),
            'references': lambda: references.reference_readouts(TEST),
            'conditions': lambda: conditions.condition_readouts(TEST, SECOND_SIMULATION),
-           'altered_feet': lambda: altered_feet.altered_readouts(TEST, REPORTED / 'altered_feet'),
+           'mirrored_warmth': lambda: mirrored_warmth.mirrored_readouts(TEST, REPORTED / 'mirrored_warmth'),
            'territories': lambda: territories.territory_readouts(TEST),
            'rivals': lambda: rivals.rival_readouts(TEST, SECOND_SIMULATION)}
 

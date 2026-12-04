@@ -17,13 +17,14 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_hex
 from scipy import ndimage
 
+from alarm.net import D, P_MEAN, P_SD, R, R_VALID
 from comparison.criteria import LOCATED_CM, tables
-from data.external import OUTLINES, iac_capture
+from data.external import iac_capture, read_outlines
 from data.inaoe import MM_PER_CSV_PIXEL
 from figures.example import BUILD as LESIONS
-from figures.example import case_outcome, case_pixels, case_readings, margin_map, operating_points, temperature_range, typical_case
-from figures.feet import PIXEL_CM, UPSAMPLE, as_captured, cell_xy, credit_circle, image_map, outline_on_cells, smooth_map, smooth_outline
-from figures.style import MM, ZERO
+from figures.example import case_outcome, case_pixels, case_readings, margin_map, operating_points, temperature_range, threshold_edge, typical_case
+from figures.feet import PIXEL_CM, UPSAMPLE, as_captured, cell_xy, credit_circle, draw_outline, image_map, outline_on_cells, pixel_grid, smooth_map, smooth_outline
+from figures.style import MM
 from layer.atlas import GRID, cells_origin
 from layer.cells import EDGE_MM, reliability
 from lesions.placement import lesion_center
@@ -104,7 +105,7 @@ def capture_panel():
     """Fig. 1(a)'s capture from another camera: the thermal frame around both feet and the outline that each is read on."""
     capture = iac_capture(CAPTURE)
     frame, cm = capture['temp'], capture['pixel_mm'] / 10
-    outlines = np.load(OUTLINES / 'read_IAC' / f'{CAPTURE}.npz')
+    outlines = read_outlines('IAC', CAPTURE)
     read = outlines['image_left'] | outlines['image_right']
     rows, cols = np.flatnonzero(read.any(1)), np.flatnonzero(read.any(0))
     left, top = cols[0] * cm - CAPTURE_MARGIN_CM, rows[0] * cm - CAPTURE_MARGIN_CM
@@ -152,7 +153,7 @@ def foot_panels(canvas, pixels):
             lines += [(np.stack([span, np.full(400, v)], 1), v) for v in np.linspace(0, 1, GRID[1] // 8 + 1)]
             for line, at in lines:
                 points = cells_origin(cells) + line @ cells[1]
-                on_foot = smooth_outline(outline, points, 400)
+                on_foot = smooth_outline(outline, points)
                 xy = (points + 0.5) * PIXEL_CM
                 for where, color in ((~on_foot, GRID_LINE), (on_foot, 'white')):
                     ax.plot(np.where(where, xy[:, 1], np.nan), xy[:, 0], color=color, lw=0.5 if at in (0, 1) else 0.35)
@@ -182,15 +183,14 @@ def weight_panels(canvas, pixels):
     outline = as_captured(pixels['outlines']['target'], side)
     weight = as_captured(reliability(image, pixels['outlines']['target'], MM_PER_CSV_PIXEL), side) * outline
     rows, cols = toe_inset(canvas, weight, outline)
-    grid = np.stack(np.meshgrid(*((np.arange(n * UPSAMPLE) + 0.5) / UPSAMPLE - 0.5 for n in weight.shape), indexing='ij'), -1)
-    foot = smooth_outline(outline, grid, grid.shape[:2])
+    foot = smooth_outline(outline, pixel_grid(weight.shape))
     fine = np.where(foot, np.kron(weight, np.ones((UPSAMPLE, UPSAMPLE))), np.nan)
 
     def weights(ax, rows=slice(0, weight.shape[0]), cols=slice(0, weight.shape[1])):
         window = tuple(slice(s.start * UPSAMPLE, s.stop * UPSAMPLE) for s in (rows, cols))
         extent = (cols.start * PIXEL_CM, cols.stop * PIXEL_CM, rows.stop * PIXEL_CM, rows.start * PIXEL_CM)
         ax.imshow(fine[window], extent=extent, cmap=WEIGHT, vmin=0, vmax=1, interpolation='nearest')
-        ax.contour(foot[window], levels=[0.5], colors=ZERO, linewidths=0.4, extent=extent, origin='upper')
+        draw_outline(ax, foot[window], extent)
     left, top = canvas.centered(weight.shape)
     foot_panel(canvas, 'b_target', weights, left, top)
     inset_left = (cols.start + cols.stop) / 2 * PIXEL_CM - canvas.width / (2 * ZOOM)
@@ -207,9 +207,9 @@ def input_panels(canvas, cells, planes, feet):
     cm = cells['cm']
     extent = (0, GRID[1] * cm[1], GRID[0] * cm[0], 0)
     deviation = dict(cmap='RdBu_r', vmin=-DEVIATION_LIMIT, vmax=DEVIATION_LIMIT)
-    for name, plane, valid, foot, style in [('d', planes[0], cells['mask'], 'target', deviation), ('r', planes[2], planes[3] > 0, 'other', deviation),
-                                            ('p_mean', planes[4], cells['mask'], 'target', deviation),
-                                            ('p_sd', planes[5], cells['mask'], 'target', dict(cmap='Purples', vmin=0, vmax=SPREAD_LIMIT))]:
+    for name, plane, valid, foot, style in [('d', planes[D], cells['mask'], 'target', deviation), ('r', planes[R], planes[R_VALID] > 0, 'other', deviation),
+                                            ('p_mean', planes[P_MEAN], cells['mask'], 'target', deviation),
+                                            ('p_sd', planes[P_SD], cells['mask'], 'target', dict(cmap='Purples', vmin=0, vmax=SPREAD_LIMIT))]:
         def input_map(ax):
             smooth_map(ax, plane, valid, extent, feet[foot], **style)
             if name == 'd':
@@ -225,10 +225,9 @@ def output_panel(canvas, cells, outcome, foot):
     at = lambda cell: (canvas.page((cell[1] + 0.5) * cm[1], left), canvas.page((cell[0] + 0.5) * cm[0], top))
     (lesion_x, lesion_y), peak, read = at(lesion_center(cells['zone'])), at(outcome['mark']), ~np.isnan(outcome['margins'])
     credit = LOCATED_CM * canvas.mm_per_cm
-    over = np.argwhere(np.nan_to_num(outcome['margins'], nan=-9) >= 0)
     edge_row = int(0.8 * GRID[0])
     rim = (np.flatnonzero(read[edge_row])[-1] + np.flatnonzero(cells['mask'][edge_row])[-1]) / 2 + 0.5
-    pointers = [(*at(over[over[:, 1].argmax()]), 'threshold, $t$'), (peak[0] + 0.9, peak[1], 'mark'),
+    pointers = [(*at(threshold_edge(outcome)), 'threshold, $t$'), (peak[0] + 0.9, peak[1], 'mark'),
                 (lesion_x + 0.8 * credit, lesion_y + 0.6 * credit, '2\\,cm around the\\\\[-0.3ex]lesion\'s center')]
     if (cells['mask'] & ~read).any():
         pointers.append((*at((edge_row, rim)), 'not read'))

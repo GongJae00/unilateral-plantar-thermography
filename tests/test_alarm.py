@@ -14,9 +14,8 @@ from scipy import ndimage
 
 import alarm.train as T
 from alarm import score as S
-from alarm.net import READINGS, pair_planes, pair_tensors
+from alarm.net import D, D_VALID, OTHER_FOOT, READINGS, pair_planes, pair_tensors
 from comparison.criteria import KEY, LOCATED_CM
-from layer.cells import inaoe_pairs, person_folds
 from lesions.law import CONFIG as LAW
 
 STEPS = 3
@@ -42,18 +41,15 @@ def test_planes_remove_the_mean_of_each_foot(planted_foot):
     the model's inputs as they were."""
     temp, mask, _, cm = planted_foot
     planes, warmed = (pair_planes(*pair_tensors(t[None], mask[None], temp, mask, cm)) for t in (temp, temp + 2 * mask))
-    assert abs((planes[0, 0] * planes[0, 1]).sum() / planes[0, 1].sum()) < 1e-4
+    assert abs((planes[0, D] * planes[0, D_VALID]).sum() / planes[0, D_VALID].sum()) < 1e-4
     assert (warmed - planes).abs().max() < 1e-4
 
 
 @pytest.fixture(scope='module')
 def training(reported):
-    """The tensors, lesions and recipe of fold 0's batches, on the CPU."""
-    pairs, scale = inaoe_pairs()
-    regions = T.alarm_regions(pairs['mask'], pairs['ref_mask'])
-    tensors = [torch.tensor(np.asarray(v)) for v in [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32),
-                                                     scale[:, 1].astype(np.float32), *regions]]
-    return tensors, T.training_lesions(), READINGS['two_foot'], T.population_reference(pairs['temp'], pairs['mask'], 'cpu')
+    """What a batch is drawn from, on the CPU."""
+    feet = T.training_feet('cpu')
+    return feet, T.training_lesions('cpu'), READINGS['two_foot'], T.population_reference(feet[0].numpy(), feet[1].numpy(), 'cpu')
 
 
 def batch(training, seed=0, **recipe):
@@ -69,22 +65,22 @@ def test_batches_hold_lesions_on_half_of_their_feet(training):
     assert 8 <= warm.sum() <= 24 and warmth.min() >= 0 and peak[warm].min() >= 0.999 * least and peak.max() <= 1.001 * most
     assert weight.min() == 1 and (weight[~warm] == 1).all()
     torch.testing.assert_close((weight - 1).sum((1, 2))[warm], torch.full((int(warm.sum()),), T.LESION_WEIGHT), rtol=1e-4, atol=0)
-    assert not region[planes[:, 1] == 0].any()
+    assert not region[planes[:, D_VALID] == 0].any()
 
 
 def test_the_other_foot_is_read_where_it_is_kept(training):
     planes, _, _, region = batch(training)
-    hidden = (planes[:, T.OTHER_FOOT] == 0).all((1, 2, 3))
+    hidden = (planes[:, OTHER_FOOT] == 0).all((1, 2, 3))
     assert 8 <= hidden.sum() <= 24
     one_foot = batch(training, other_foot_dropout=1.0)
-    assert (one_foot[0][:, T.OTHER_FOOT] == 0).all() and (one_foot[3].sum((1, 2)) >= region.sum((1, 2))).all()
+    assert (one_foot[0][:, OTHER_FOOT] == 0).all() and (one_foot[3].sum((1, 2)) >= region.sum((1, 2))).all()
 
 
 def test_surroundings_reach_only_the_outline(training, monkeypatch):
     """What lies behind a foot changes its outermost cells, warmer on some sides and colder on others, and nothing further in."""
     monkeypatch.setattr(T, 'EDGE_P', 1.0)
-    temp, mask, ref_temp, ref_mask = [v[:20] for v in training[0][:4]]
-    changed = [foot - as_imaged for foot, as_imaged in zip(T.surroundings_let_in(np.random.default_rng(3), temp, mask, ref_temp, ref_mask), (temp, ref_temp))]
+    temp, mask, ref_temp, ref_mask, *_, depth, ref_depth = [v[:20] for v in training[0]]
+    changed = [foot - as_imaged for foot, as_imaged in zip(T.surroundings_let_in(np.random.default_rng(3), temp, depth, ref_temp, ref_depth), (temp, ref_temp))]
     for change, valid in zip(changed, (mask, ref_mask)):
         inside = torch.tensor(ndimage.binary_erosion(valid.numpy(), np.ones((1, 3, 3)), iterations=6))
         assert change[inside].abs().max() < 0.1 and change[valid].min() < -3 < 1 < change[valid].max()
@@ -95,8 +91,8 @@ def test_surroundings_reach_only_the_outline(training, monkeypatch):
 def test_training_draws_and_weights(reported, torch_threads, monkeypatch, tmp_path):
     batches, training_batch = [], T.training_batch
     monkeypatch.setattr(T, 'training_batch', lambda *arguments: batches.append(training_batch(*arguments)) or batches[-1])
-    T.fit_fold(0, *inaoe_pairs(), person_folds(), READINGS['two_foot'] | dict(steps=STEPS, seeds=[0]), {tmp_path / 'two_foot': READINGS['two_foot']}, 'cpu',
-               T.training_lesions())
+    monkeypatch.setitem(READINGS, 'two_foot', READINGS['two_foot'] | dict(steps=STEPS, seeds=[0]))
+    T.train(tmp_path, 'cpu', [0])
     weights = torch.load(tmp_path / 'two_foot/net_fold0_seed0.pt', weights_only=False)['weights']
     assert dict(batches=sha(torch.cat([part.double().flatten() for of_step in batches for part in of_step]).numpy()),
                 weights=sha(torch.cat([w.flatten().float() for w in weights.values()]).numpy())) == TRAINING

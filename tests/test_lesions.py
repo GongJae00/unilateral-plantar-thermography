@@ -10,7 +10,7 @@ from data.inaoe import MM_PER_CSV_PIXEL
 from layer.cells import inaoe_pairs, reliability
 from lesions import heat, law, second_simulation
 from lesions.build import CONDITIONS, SEEDS, condition_lesions, external_capture, inaoe_foot, inaoe_image, second_lesions
-from lesions.placement import ZONES, foot_frame
+from lesions.placement import TOE_ZONES, ZONES, foot_frame
 
 PERSON, PIXEL_CM = 'DM004_M', MM_PER_CSV_PIXEL / 10
 EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': cinvestav_capture}
@@ -26,7 +26,7 @@ def test_draws_keep_to_the_conditions_law(condition):
     for seed in range(200):
         zone = list(law.sites(condition))[seed % len(law.sites(condition))]
         lesion = law.draw_lesion(condition, zone, np.random.default_rng(seed))
-        if zone in law.TOES:
+        if zone in TOE_ZONES:
             assert lesion['width_cm'] <= law.CONFIG['toe_width_cm'][zone][1] and lesion['surround'] == 0
         elif 'width_cm' in limits:
             assert limits['width_cm']['range'][0] <= lesion['width_cm'] <= limits['width_cm']['range'][1]
@@ -45,10 +45,10 @@ def test_a_solved_lesion_is_as_wide_and_as_warm_as_drawn(warm_plate):
     for seed in range(4):
         lesion = law.draw_lesion('pre_ulcer', 'MTH1', np.random.default_rng(seed)) | dict(surround=0.0)
         solution = law.solve(lesion, **warm_plate)
-        own, closed, perfusion = law.at_rise(solution, 1.0)
-        assert own.max() == pytest.approx(1.0, rel=1e-6) and closed == 0 and 0 < perfusion < heat.MOST_PERFUSION
+        own, of_foot = law.at_rise(solution, 1.0)
+        assert own.max() == pytest.approx(1.0, rel=1e-6) and not of_foot.any()
         assert law.half_width(own, PIXEL_CM) == pytest.approx(lesion['width_cm'], abs=0.6)
-        assert law.at_rise(solution, law.greatest_rise(solution))[2] == pytest.approx(heat.MOST_PERFUSION, rel=1e-3)
+        np.testing.assert_allclose(law.at_rise(solution, law.greatest_rise(solution))[0], solution['images'][-1], atol=1e-9)      # at heat.MOST_PERFUSION
 
 
 @pytest.mark.parametrize('callus_mm', [0.5, 2.0])
@@ -67,9 +67,8 @@ def test_a_lesion_under_a_callus_is_solved_at_the_calluss_deficit(callus_mm, war
 def test_the_whole_foots_warming_is_its_share_of_the_rise_at_the_lesion(warm_plate):
     lesion = law.draw_lesion('charcot', 'midfoot_lateral', np.random.default_rng(0)) | dict(whole_foot=0.6)
     solution = law.solve(lesion, **warm_plate)
-    own, closed, _ = law.at_rise(solution, 2.0)
-    foot = closed * solution['gap']
-    assert foot[solution['at_peak']] == pytest.approx(1.2) and (own + foot).max() == pytest.approx(2.0, abs=0.02)
+    own, of_foot = law.at_rise(solution, 2.0)
+    assert of_foot[solution['at_peak']] == pytest.approx(1.2) and (own + of_foot).max() == pytest.approx(2.0, abs=0.02)
 
 
 @pytest.mark.parametrize('foot', FEET_WITH_HOLES)

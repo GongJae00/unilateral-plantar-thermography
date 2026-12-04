@@ -1,5 +1,5 @@
-"""The lesion law: six conditions that warm the foot of a person with diabetes (configs/lesions.json, every number with its
-source), and what a lesion of each adds to a thermogram.
+"""The lesion law: six conditions that warm the foot of a person with diabetes (configs/lesions.json, each condition's ranges with their
+sources), and what a lesion of each adds to a thermogram.
 
 A lesion is inflamed tissue, a shape in a slab of the sole (lesions/heat.py). draw_lesion draws its condition's parameters:
   width      of its warmth at the skin, at half of the peak. The shape under the skin is sized so that conduction, the layers
@@ -25,10 +25,10 @@ from scipy import ndimage
 from skimage.graph import MCP_Geometric
 
 from lesions import heat
+from lesions.placement import TOE_ZONES
 
 CONFIG = json.loads(Path('configs/lesions.json').read_text())
 CONDITIONS = CONFIG['conditions']
-TOES = ('hallux', 'toes2_5')
 NARROWEST_CM = 0.3                 # the smallest shape under the skin
 OPTICS_PIXELS = 0.4                # sigma of the camera's optics blur, beside its pixel's footprint
 UNEVEN = 0.06                      # SD of each of the waves (two to five around it) by which a callus's or a wound's outline departs from an oval
@@ -52,38 +52,37 @@ def log_normal(rng, law):
 
 
 def draw_lesion(condition, zone, rng):
-    """A lesion's parameters in a zone, by its condition's laws."""
-    law, toe = CONDITIONS[condition], zone in TOES
-    site = 'heel' if zone == 'heel' else 'forefoot'
-    lesion = dict(condition=condition, site=site, area=law['area'], aspect=rng.uniform(*law['aspect']), orientation=rng.uniform(0, np.pi),
+    """A lesion's parameters in a zone, by its condition's laws; a part that the lesion does not have is zero."""
+    law, toe, sole = CONDITIONS[condition], zone in TOE_ZONES, 'heel' if zone == 'heel' else 'forefoot'
+    occurs = lambda part: rng.uniform() < law.get(part, dict(share=0))['share']
+    lesion = dict(sole=sole, area=law['area'], aspect=rng.uniform(*law['aspect']), orientation=rng.uniform(0, np.pi),
                   lobes=1 + rng.choice(3, p=law.get('lobes', [1, 0, 0])), roughness=rng.uniform(*law.get('roughness', [0, 0])),
-                  texture_cm=rng.uniform(0.2, 0.6), shape_seed=int(rng.integers(2 ** 63)))
+                  texture_cm=rng.uniform(0.2, 0.6), shape_seed=int(rng.integers(2 ** 63)),
+                  wound_cm=0.0, wound_cooling_c=0.0, wound_suppression=0.0, callus_mm=0.0, surround=0.0, surround_cm=0.0, whole_foot=0.0)
 
-    top = rng.uniform(*law['deep_top_mm'][site]) if rng.uniform() < law['deep_share'] else CONFIG['dermis_top_mm']
+    top = rng.uniform(*law['deep_top_mm'][sole]) if rng.uniform() < law['deep_share'] else CONFIG['dermis_top_mm']
     lesion['thick_mm'] = rng.uniform(*law['thick_mm'])
     lesion['depth_mm'] = top + lesion['thick_mm'] / 2
 
-    wound = law.get('wound', dict(share=0.0))
-    open_wound = rng.uniform() < wound['share']
-    lesion |= dict(wound_cm=log_normal(rng, wound['diameter_cm']), wound_cooling_c=log_normal(rng, wound['cooling_c']),
-                   wound_suppression=rng.uniform(*wound['suppression'])) if open_wound else dict(wound_cm=0.0, wound_cooling_c=0.0, wound_suppression=0.0)
+    open_wound = occurs('wound')
+    if open_wound:
+        wound = law['wound']
+        lesion |= dict(wound_cm=log_normal(rng, wound['diameter_cm']), wound_cooling_c=log_normal(rng, wound['cooling_c']),
+                       wound_suppression=rng.uniform(*wound['suppression']))
     lesion['width_cm'] = lesion['wound_cm'] + 2 * rng.uniform(*law['rim_cm']) if 'rim_cm' in law else log_normal(rng, law['width_cm'])
     if toe:
         toe_width = rng.uniform(*CONFIG['toe_width_cm'][zone])
         lesion |= dict(width_cm=min(lesion['width_cm'], toe_width), wound_cm=min(lesion['wound_cm'], 0.7 * toe_width))
 
     callus = CONFIG['callus']
-    covered = not open_wound and rng.uniform() < law['callus'] * callus['site_share'][zone]
-    lesion['callus_mm'] = rng.uniform(*callus['thickness_mm']) if covered else 0.0
+    if not open_wound and rng.uniform() < law['callus'] * callus['site_share'][zone]:
+        lesion['callus_mm'] = rng.uniform(*callus['thickness_mm'])
     lesion['callus_cm'] = max(rng.uniform(*callus['diameter_cm']), lesion['width_cm'])
-
-    around = law.get('surround', dict(share=0.0))
-    surrounded = not toe and rng.uniform() < around['share']
-    lesion |= dict(surround=rng.uniform(*around['of_peak']), surround_cm=rng.uniform(*around['width_cm'])) if surrounded else dict(surround=0.0, surround_cm=0.0)
+    if not toe and occurs('surround'):
+        lesion |= dict(surround=rng.uniform(*law['surround']['of_peak']), surround_cm=rng.uniform(*law['surround']['width_cm']))
     lesion['surround_at_cm'] = rng.normal(0, 0.125 * lesion['surround_cm'], 2)
-
-    foot = law.get('whole_foot', dict(share=0.0))
-    lesion['whole_foot'] = rng.uniform(*foot['of_rise']) if rng.uniform() < foot['share'] else 0.0
+    if occurs('whole_foot'):
+        lesion['whole_foot'] = rng.uniform(*law['whole_foot']['of_rise'])
     return lesion
 
 
@@ -133,15 +132,15 @@ def half_width(warmth, pixel_cm=heat.STEP_M * 100):
     return 2 * np.sqrt((warmth >= 0.5 * warmth.max()).sum() / np.pi) * pixel_cm
 
 
-def sized_shape(lesion, tissue):
+def sized_shape(lesion, kernels):
     """The lesion's shape under the skin whose warmth is width_cm wide at the skin, with the fainter inflammation around it."""
     even, texture = np.ones_like(ALONG), edge_texture(lesion)
     widths = np.geomspace(NARROWEST_CM, max(lesion['width_cm'], 2 * NARROWEST_CM), 7)
-    at_skin = [half_width(heat.first_order(shape(lesion, width, texture), even, tissue)) for width in widths]
+    at_skin = [half_width(heat.first_order(shape(lesion, width, texture), even, kernels)) for width in widths]
     core = shape(lesion, np.interp(lesion['width_cm'], at_skin, widths), texture)
     if lesion['surround'] > 0:
         around = disc(lesion['surround_cm'], lesion['surround_at_cm'])
-        core += lesion['surround'] * heat.first_order(core, even, tissue).max() / heat.first_order(around, even, tissue).max() * around
+        core += lesion['surround'] * heat.first_order(core, even, kernels).max() / heat.first_order(around, even, kernels).max() * around
     return core / core.max()
 
 
@@ -198,7 +197,7 @@ def solve(lesion, temp, mask, tissue, center, pixel_mm):
     """The lesion centered at an image pixel of a thermogram: its cooling in degC, the same at every rise; its own warmth on the
     image at each of PERFUSIONS, after none; and what at_rise takes from the foot: the gap between its skin and the arteries, and
     the pixel where the lesion's warmth peaks."""
-    pixel_cm, layers = pixel_mm / 10, heat.SOLE[lesion['site']]
+    pixel_cm, layers = pixel_mm / 10, heat.SOLE[lesion['sole']]
     inside = on_plane(mask, center, pixel_cm, mode='constant') > 0.5
     nearest_skin = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
     deficit = np.maximum(heat.T_ART - on_plane(temp[tuple(nearest_skin)], center, pixel_cm, mode='nearest'), LEAST_DEFICIT_C)
@@ -213,8 +212,8 @@ def solve(lesion, temp, mask, tissue, center, pixel_mm):
         bed = kept(heat.cooled_from_the_surface(patch(lesion, lesion['wound_cm'], 8) * inside, layers))
         cooling = cooling - lesion['wound_cooling_c'] * bed
 
-    slab = heat.slab(lesion['depth_mm'] + lesion['callus_mm'], lesion['thick_mm'], heat.with_callus(lesion['site'], lesion['callus_mm']))
-    warmth = heat.skin_warmth(sized_shape(lesion, slab) * inside, deficit, slab, PERFUSIONS)
+    kernels = heat.slab_kernels(lesion['depth_mm'] + lesion['callus_mm'], lesion['thick_mm'], heat.with_callus(lesion['sole'], lesion['callus_mm']))
+    warmth = heat.skin_warmth(sized_shape(lesion, kernels) * inside, deficit, kernels, PERFUSIONS)
     images = np.array([np.zeros(mask.shape), *(kept(w) * (1 - lesion['wound_suppression'] * bed) for w in warmth)])
     return dict(cooling=cooling, images=images, peaks=images.max((1, 2)), gap=skin_gap(temp, mask), whole_foot=lesion['whole_foot'],
                 at_peak=np.unravel_index(images[-1].argmax(), mask.shape))
@@ -232,11 +231,11 @@ def greatest_rise(solution):
 
 
 def at_rise(solution, rise):
-    """The lesion at a peak rise up to the greatest: (its own warmth, the share of its gap that the whole foot closes, the perfusion
-    rise in 1/s). Between the perfusions solved, the warmth is interpolated."""
-    closed = solution['whole_foot'] * rise / solution['gap'][solution['at_peak']]
+    """What the lesion adds at a peak rise up to the greatest: its own warmth, interpolated between the perfusions solved, and the warming of
+    the whole foot."""
+    closed = solution['whole_foot'] * rise / solution['gap'][solution['at_peak']]      # the share of the foot's gap that closes
     solved = np.interp((1 - solution['whole_foot']) * rise, (1 - closed) * solution['peaks'], np.arange(len(solution['peaks'])))
     below = min(int(solved), len(PERFUSIONS) - 1)
     part = solved - below
     own = (1 - closed) * ((1 - part) * solution['images'][below] + part * solution['images'][below + 1])
-    return own, closed, np.interp(solved, np.arange(len(solution['peaks'])), np.r_[0, PERFUSIONS])
+    return own, closed * solution['gap']

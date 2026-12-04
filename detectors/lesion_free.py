@@ -15,8 +15,8 @@ whose images and reading region it takes. Their settings are in configs/detector
 z is the signal (the target's deviation from its own mean over its valid cells, or with both feet that minus the other
 foot's on the cells both cover) minus its per-cell mean over the training feet, over its per-cell SD floored at
 sd_floor_degc, on the cells at least alarm.net.POPULATION_MIN_FEET training feet cover. Every detector is fitted on the
-lesion-free INAOE feet outside a read's fold and returns a map over the cells, whose toe and body outputs and peaks are
-read as detectors/filters.py reads its filters'. The feature detectors fit without weights; the two kinds of trained net
+lesion-free INAOE feet outside a read's fold and returns a map over the cells, whose largest value over the reading region and its
+place are read as detectors/filters.py reads its filters'. The feature detectors fit without weights; the two kinds of trained net
 are trained once (`train`) and read from their weights (`score`).
 
     OMP_NUM_THREADS=1 uv run python -m detectors.lesion_free train <name> --weights <folder> [--device cuda]
@@ -25,7 +25,6 @@ are trained once (`train`) and read from their weights (`score`).
 """
 import argparse
 import functools
-import json
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -40,13 +39,12 @@ from scipy import ndimage
 from alarm import score as S
 from alarm.net import POPULATION_MIN_FEET, UNet, scored_region
 from data.inaoe import N_FOLDS, REPORTED
-from detectors.filters import (FWHM_PER_SIGMA, SD_FLOOR_DEGC, correlate, covered_mean, kernel_1d, pair_signals, read_signals,
+from detectors.filters import (CONFIG, FWHM_PER_SIGMA, SD_FLOOR_DEGC, correlate, covered_mean, kernel_1d, pair_signals, read_signals,
                                reads_other_foot)
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
 from lesions.placement import map_peak
 
-CONFIG = json.loads(Path('configs/detectors.json').read_text())
 KINDS = ['patchcore', 'padim', 'inpainting', 'denoising']
 DETECTORS = {name: spec for name, spec in CONFIG['detectors'].items() if spec['kind'] in KINDS}
 FEATURE_BATCH = 64
@@ -312,8 +310,8 @@ def train_net(spec, z, w, scale, fold, device):
 def foot_scores(name, spec, model, fit, directory, foot, rows):
     """The largest value of the detector's map over the reading region and its distance to the lesion in cm (columns <name> and
     <name>_cm) for the given cache rows of one INAOE foot."""
-    cells = stored_cells(directory, foot)
-    temp, mask, zone, cell_cm = cells['temp'][rows], cells['mask'][rows], cells['zone'][rows], cells['cm'][rows]
+    cells = stored_cells(directory, foot, reads=rows)
+    temp, mask, zone, cell_cm = cells['temp'], cells['mask'], cells['zone'], cells['cm']
     ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
     signal, valid = read_signals(spec, temp, mask, ref_temp, ref_mask, cell_cm[0])
     w = valid & fit['covered']

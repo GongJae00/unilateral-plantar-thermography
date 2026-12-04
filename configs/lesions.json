@@ -1,5 +1,5 @@
 {
-  "seeds": {"INAOE": [20261204, 0], "IAC": [20261204, 1], "CINVESTAV": [20261204, 2], "STANDUP": [20261204, 6], "development": [20261204, 3], "training": [20261204, 4], "second_simulation": [20261204, 5]},
+  "seeds": {"INAOE": [20261204, 0], "IAC": [20261204, 1], "CINVESTAV": [20261204, 2], "STANDUP": [20261204, 6], "training": [20261204, 4], "second_simulation": [20261204, 5]},
   "rises_c": [1.0, 1.5, 2.0, 3.0, 4.0],
   "ulcer_sites": {
     "share": {"hallux": 22.0, "toes2_5": 18.8, "MTH1": 26.8, "MTH2": 5.6, "MTH3_4": 11.2, "MTH5": 9.3, "midfoot_central": 1.7, "midfoot_lateral": 3.4, "heel": 1.1},

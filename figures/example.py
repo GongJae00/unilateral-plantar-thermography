@@ -1,8 +1,8 @@
 """Figure 4: one planted pre-ulcerative lesion as each detector reads it, as its margin over its threshold: the foot alone by the best
-one-foot rule and the model, then the same foot with the other one by the best form of the rule and the model. The lesion is the one whose margins lie nearest to the
-medians of all the lesions among those off the toes that both of the model's readings locate and neither rule does. The model's
-weights read its cells again and the lesion is planted again on the native pixels, so the figure needs the reported run and INAOE's
-thermograms. figures/framework.py draws the same case.
+one-foot rule and the model, then the same foot with the other one by the best form of the rule and the model. The lesion is one of
+those off the toes that both of the model's readings locate and neither rule does, the one whose margins lie nearest to the medians
+over them. The model's weights read its cells again and the lesion is planted again on the native pixels, so the figure needs the
+reported run and INAOE's thermograms. figures/framework.py draws the same case.
 
     uv run python -m figures.example [--out <dir>]
 """
@@ -17,10 +17,10 @@ from alarm.score import WEIGHTS, fold_nets
 from comparison import criteria as C
 from data.inaoe import MM_PER_CSV_PIXEL, REPORTED, load_foot
 from detectors.rules import tolerant_map
-from figures.feet import cell_xy, credit_circle, outline_on_cells, smooth_map, thermogram_on_cells
+from figures.feet import cell_xy, credit_circle, label, outline_on_cells, smooth_map, thermogram_on_cells, under
 from figures.style import MM, MODEL, TEXT_MM, group_heading, save
-from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
 from layer.atlas import cell_points
+from layer.cells import INAOE_FIT_PIXEL_MM, person_folds, reading_region, trimmed_outline
 from lesions import law
 from lesions.build import SEEDS, planted_lesion, stored_cells
 from lesions.placement import TOE_ZONES, foot_frame, lesion_center, peak_distance
@@ -42,16 +42,14 @@ def typical_case(table, points):
     found = C.located_by(free, lesions, MAPPED)
     margin = {d: ((lesions[d] - threshold) / iqr).to_numpy() for d, (threshold, iqr) in points.items()}
     typical = found['one_foot'] & found['two_foot'] & ~found['one_hottest'] & ~found['tolerant'] & ~lesions.zone.isin(TOE_ZONES).to_numpy()
-    distance = sum((m - np.median(m)) ** 2 for m in margin.values())
-    return lesions.loc[np.flatnonzero(typical)[np.argmin(distance[typical])]]
+    distance = sum((m[typical] - np.median(m[typical])) ** 2 for m in margin.values())
+    return lesions[typical].iloc[np.argmin(distance)]
 
 
 def case_readings(lesion):
     """The case's cells; the model's input planes in each reading; and {detector: its readings over the cells it reads, NaN outside
     them} of MAPPED, the model read by the nets of the fold that holds the case's foot."""
-    stored = stored_cells(BUILD, lesion.foot)
-    cells = {name: stored[name][lesion.cache_row] for name in ('temp', 'mask', 'zone', 'cm')}
-    cells |= {name: stored[name][0] for name in ('ref_temp', 'ref_mask')}
+    cells = {name: values[0] for name, values in stored_cells(BUILD, lesion.foot, reads=[lesion.cache_row]).items()}
     temp, mask, cm, ref_temp, ref_mask = (cells[name] for name in ('temp', 'mask', 'cm', 'ref_temp', 'ref_mask'))
     readings = dict(tolerant=np.where(reading_region(mask & ref_mask), tolerant_map(temp, mask, ref_temp, ref_mask, cm), np.nan),
                     one_hottest=np.where(reading_region(mask), temp, np.nan))
@@ -68,6 +66,12 @@ def case_outcome(readings, point, cells):
     threshold, iqr = point
     mark = np.unravel_index(np.nanargmax(readings), cells['mask'].shape)
     return dict(margins=(readings - threshold) / iqr, mark=mark, distance=peak_distance(mark, cells['zone'], cells['cm']), alarmed=readings[mark] >= threshold)
+
+
+def threshold_edge(outcome):
+    """The cell farthest to the right among those at or over the threshold."""
+    over = np.argwhere(np.nan_to_num(outcome['margins'], nan=-9) >= 0)
+    return over[over[:, 1].argmax()]
 
 
 def margin_map(ax, outcome, cells, foot):
@@ -97,8 +101,8 @@ def planted_thermogram(lesion):
     temp, _ = load_foot(lesion.unit, lesion.side)
     frame = foot_frame(temp, temp > 0, MM_PER_CSV_PIXEL)
     center, _, solution = planted_lesion(lesion.condition, lesion.zone, int(lesion.k), SEEDS['INAOE'], lesion.foot, temp, temp > 0, frame, MM_PER_CSV_PIXEL)
-    own, closed, _ = law.at_rise(solution, lesion.rise_c)
-    change = solution['cooling'] + own + closed * solution['gap']
+    own, of_foot = law.at_rise(solution, lesion.rise_c)
+    change = solution['cooling'] + own + of_foot
     return temp + change, change, trimmed_outline(temp, temp > 0, MM_PER_CSV_PIXEL), center
 
 
@@ -128,7 +132,6 @@ def example(out):
     cm, (rows, cols) = cells['cm'], cells['mask'].shape
     extent = (0, cols * cm[1], rows * cm[0], 0)    # cm, the toe tip at the top
     center = cell_xy(lesion_center(cells['zone']), cm)
-    label_size = plt.rcParams['legend.fontsize']
 
     height_mm = 74
     fig = plt.figure(figsize=(TEXT_MM * MM, height_mm * MM))
@@ -136,9 +139,9 @@ def example(out):
     grid = fig.add_gridspec(2, 9, width_ratios=[1, 0.15, 1, 1, 0.95, 1, 0.15, 1, 1], height_ratios=[47, 1.8], wspace=0.06,
                             hspace=0.26, top=1 - 12 / height_mm, bottom=10 / height_mm, left=0.01, right=0.985)
 
-    def panel(column, title, under):
+    def panel(column, title, below):
         ax = fig.add_subplot(grid[0, column])
-        ax.text(0.5, -0.03, under, transform=ax.transAxes, ha='center', va='top', fontsize=label_size)
+        under(ax, below)
         ax.set_title(title, loc='left', fontweight='bold')
         ax.set_axis_off()
         return ax
@@ -163,16 +166,10 @@ def example(out):
         group_heading(fig, first, second, heading, above_mm=6.0)
     fig.canvas.draw()
 
-    mark = cell_xy(outcomes['one_foot']['mark'], cm)
-    for detector, text, xy, at in [('one_foot', '2 cm around\nthe center', (center[0] + 0.95 * C.LOCATED_CM, center[1] + 0.3 * C.LOCATED_CM), center[1] + 2.6),
-                                   ('one_foot', 'threshold', (center[0] + 0.95, center[1] - 0.5), center[1] - 2.4),
-                                   ('one_foot', 'mark', (mark[0] + 0.45, mark[1]), mark[1])]:
-        ax, x = maps[detector], extent[1] + 2.0    # cm beside the foot, where the label's line starts
-        limits = ax.get_xlim(), ax.get_ylim()
-        for color, width in (('white', 1.5), (MODEL, 0.5)):
-            ax.plot([x, xy[0]], [at, xy[1]], color=color, lw=width, clip_on=False, zorder=6)
-        ax.set(xlim=limits[0], ylim=limits[1])    # the map keeps its scale
-        ax.text(x + 0.3, at, text, ha='left', va='center', linespacing=1.15, fontsize=label_size)
+    edge, mark = (cell_xy(cell, cm) for cell in (threshold_edge(outcomes['one_foot']), outcomes['one_foot']['mark']))
+    for text, xy, at in [('2 cm around\nthe center', (center[0] + 0.95 * C.LOCATED_CM, center[1] + 0.3 * C.LOCATED_CM), center[1] + 2.6),
+                         ('threshold', edge, center[1] - 2.4), ('mark', (mark[0] + 0.45, mark[1]), mark[1])]:
+        label(maps['one_foot'], text, xy, (extent[1] + 2.0, at))
     save(fig, out, 'fig4_example')
 
 
