@@ -2,9 +2,10 @@
 width, so that 128 x 48 cells in atlas coordinates land on the same anatomy for every foot, camera and side.
 
 Atlas coordinates run from the toe tip (u = 0) to the heel (u = 1) and from the medial edge (v = 0) to the lateral
-edge (v = 1); every foot is read with left-foot geometry, the right foot mirrored first. The fit minimizes a
-truncated chamfer cost: every atlas outline point is pulled toward the nearest outline pixel, and a point farther
-than TRUNCATE_MM stops pulling, so a leak at the ankle, a cut toe or a ragged edge leaves the frame in place.
+edge (v = 1); every foot is read with left-foot geometry, the right foot mirrored first. The fit minimizes the
+truncated chamfer distance between the two outlines: every point of either is pulled toward the nearest of the other, so that
+the atlas neither reaches past the foot nor leaves a part of it out, and a point farther than TRUNCATE_MM stops pulling,
+so a leak at the ankle, a cut toe or a ragged edge leaves the frame in place.
 
 layer/atlas_outline.npy holds the mean sole outline, in atlas coordinates. It is written from INAOE's 334 feet by
     uv run python -m layer.atlas
@@ -13,13 +14,14 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage, optimize
+from scipy.spatial.distance import cdist
 from skimage.measure import find_contours
 
 from data.inaoe import load_foot, subjects
 
 GRID = (128, 48)    # the cells: rows along the foot from the toes, columns across it from the medial edge
 ATLAS_OUTLINE = Path('layer/atlas_outline.npy')
-TRUNCATE_MM = 6.0   # a chamfer distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
+TRUNCATE_MM = 10.0   # a distance beyond this stops pulling the fit: a leak or a cut toe is not foot shape
 # Empty margin (px) around the outline for the fit. An atlas point beyond the image reads the nearest border pixel, which on
 # an image cropped to the foot is an outline pixel, so without the margin an atlas larger than the image would cost nothing.
 FIT_PAD = 64
@@ -56,9 +58,10 @@ def atlas_frame(mask, atlas, fit_pixel_mm):
     """Origin and basis of the atlas fitted to the outline: atlas point p lands at origin + p @ basis. The fit moves the
     oriented box by a shift, a rotation, and a log-scale of length and of width (Powell, from the box itself).
     fit_pixel_mm converts TRUNCATE_MM to pixels."""
+    mask = ndimage.binary_fill_holes(mask)        # a hole that the outline leaves between toes is not foot shape
     origin, heel, _, length, width = oriented_box(mask)
     edge = mask ^ ndimage.binary_erosion(mask)
-    distance = ndimage.distance_transform_edt(~edge)
+    to_edge, edge = ndimage.distance_transform_edt(~edge), np.argwhere(edge)
     cap = TRUNCATE_MM / fit_pixel_mm
     angle0 = np.arctan2(heel[1], heel[0])
 
@@ -70,8 +73,9 @@ def atlas_frame(mask, atlas, fit_pixel_mm):
 
     def cost(x):
         outline = origin + x[:2] + atlas @ basis(x)
-        d = ndimage.map_coordinates(distance, outline.T, order=1, mode='nearest')
-        return (np.minimum(d, cap) ** 2).mean()
+        of_atlas = ndimage.map_coordinates(to_edge, outline.T, order=1, mode='nearest')
+        of_foot = cdist(edge, outline).min(1)
+        return sum((np.minimum(d, cap) ** 2).mean() for d in (of_atlas, of_foot))
 
     best = optimize.minimize(cost, np.zeros(5), method='Powell', options=dict(xtol=1e-3, ftol=1e-4))
     return origin + best.x[:2], basis(best.x)

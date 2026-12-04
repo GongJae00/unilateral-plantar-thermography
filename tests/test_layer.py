@@ -8,11 +8,22 @@ import pytest
 from scipy import ndimage
 
 import layer.cells as L
-from layer.atlas import ATLAS_OUTLINE, inaoe_outlines, mean_sole_outline
+from data.inaoe import MM_PER_CSV_PIXEL, load_foot
+from layer.atlas import ATLAS_OUTLINE, cell_points, cells_origin, inaoe_outlines, mean_sole_outline
 
 
 def test_atlas_outline_is_the_mean_inaoe_sole(inaoe_thermograms):
     assert np.array_equal(mean_sole_outline(inaoe_outlines()), np.load(ATLAS_OUTLINE))
+
+
+@pytest.mark.parametrize('subject, side', [('DM058_F', 'R'), ('DM037_F', 'L'), ('DM082_F', 'R'), ('CG004_F', 'L')])    # narrow or tapering heels, a long hallux
+def test_the_map_leaves_no_part_of_a_foot_out(subject, side, inaoe_thermograms):
+    temp, _ = load_foot(subject, side)
+    outline = L.trimmed_outline(temp, temp > 0, MM_PER_CSV_PIXEL)
+    cells = cell_points(outline, L.INAOE_FIT_PIXEL_MM)
+    u, v = ((np.argwhere(outline) - cells_origin(cells)) @ np.linalg.inv(cells[1])).T
+    assert ((u < 0) | (u > 1) | (v < 0) | (v > 1)).mean() < 0.04
+    assert -0.07 < u.min() < 0.02 and 0.98 < u.max() < 1.06
 
 
 @pytest.mark.parametrize('subject', ['DM004_M', 'DM076_M', 'CG038_M'])        # DM076_M, CG038_M: the trim removes pixels on both feet
