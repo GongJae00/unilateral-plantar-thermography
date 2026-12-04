@@ -6,6 +6,7 @@ INAOE: the model with one foot against the best one-foot rule, and the model wit
   by_alarm_rate  both leads at LOW_RATES and at ALARM_RATE. Below it the rules are those set at the rate, since a literal rule
                  keeps 2.2 degC and so alarms on more people
   matched_rate   the alarm rate at which each reading of the model locates as many lesions as its best rule does at ALARM_RATE
+  missed_by_the_rule   why the best rule of a reading misses the lesions that the model locates there
   second_foot    the model with both feet minus the model with one
   one_foot_against_two_foot_rules   the model with one foot against the best of the rules that read both
 
@@ -69,11 +70,26 @@ def matched_rate(free, lesions):
     return out
 
 
+def missed_by_the_rule(free, lesions):
+    """Of the lesions that the model locates and the best rule of its reading does not, the share whose highest reading by the rule lies on the
+    lesion under the rule's threshold, the share where it lies elsewhere under it, and the share where the rule alarms elsewhere."""
+    out = {}
+    for reading, rules in C.RULES.items():
+        found = C.located_by(free, lesions, [reading, *rules])
+        rule = max(rules, key=lambda rule: C.located_share(found[rule], lesions))
+        thresholds, only = C.detector_thresholds(free, rule), found[reading] & ~found[rule]
+        alarmed, on_lesion = C.fires(lesions, thresholds), C.located(lesions, dict.fromkeys(thresholds, -np.inf))
+        of_them = lambda part: C.located_share(part & only, lesions) / C.located_share(only, lesions)
+        out[reading] = dict(rule=rule, lesions=C.located_share(only, lesions), on_lesion=of_them(on_lesion), elsewhere=of_them(~on_lesion & ~alarmed),
+                            alarm_elsewhere=of_them(~on_lesion & alarmed))
+    return out
+
+
 def located_readouts(directory):
     table = C.tables(directory)
     free, lesions = C.free_units(table), C.lesion_reads(table, RISE)
     return C.plain(dict(by_rise=by_rise(table, free), by_alarm_rate=by_alarm_rate(free, lesions), matched_rate=matched_rate(free, lesions),
-                        second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
+                        missed_by_the_rule=missed_by_the_rule(free, lesions), second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']),
                         one_foot_against_two_foot_rules=C.lead(free, lesions, 'one_foot', C.RULES['two_foot'])))
 
 

@@ -38,6 +38,19 @@ def test_matching_rate_locates_as_many_as_the_best_rule(reads):
         assert share(model, rate) >= best > share(model, rate - 1 / len(free))
 
 
+def test_lesions_missed_by_the_rule_counted_one_by_one(reads):
+    _, free, lesions = reads
+    for reading, missed in L.missed_by_the_rule(free, lesions).items():
+        (threshold,), rule = C.detector_thresholds(free, missed['rule']).values(), C.STATISTIC.get(missed['rule'], missed['rule'])
+        found = C.located_by(free, lesions, [reading, missed['rule']])
+        counted = dict(on_lesion=0, elsewhere=0, alarm_elsewhere=0)
+        for k, lesion in lesions.iterrows():
+            if found[reading][k] and not found[missed['rule']][k]:
+                counted['on_lesion' if lesion[f'{rule}_cm'] <= C.LOCATED_CM else 'alarm_elsewhere' if lesion[rule] >= threshold else 'elsewhere'] += lesion.weight
+        assert missed['lesions'] == pytest.approx(sum(counted.values()) / lesions.weight.sum())
+        assert {part: missed[part] for part in counted} == pytest.approx({part: weight / sum(counted.values()) for part, weight in counted.items()})
+
+
 def test_groups_cover_the_lesions(reads):
     _, _, lesions = reads
     groups = L.groups(lesions)
