@@ -24,7 +24,7 @@ STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('bla
 SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
 LIMITS = dict(low=-3, high=3.5)                             # degC over the foot's mean, the thermogram's
 TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 31), 0.3
-CURVES_MM = dict(top=48, height=34, separation=(12, 74), response=(134, 35))      # the left edge and the width of each panel
+CURVES_MM = dict(top=48, height=34, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
 
 
 def halves(fig, left, pitch, top, below, indent=1):
@@ -60,7 +60,7 @@ def response_panel(fig, record):
     ax = axes_at(fig, CURVES_MM['response'][0], CURVES_MM['top'], CURVES_MM['response'][1], CURVES_MM['height'])
     ax.axhline(0, color='black', lw=0.5)
     ax.plot(np.mean(rings, 1), list(record['response']['change_by_distance_cm'].values()), color='black', marker='o')
-    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.2, 0.35), yticks=[-0.2, -0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance of the warmer skin (cm)', ylabel='Change of the output (SD)')
+    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance of the warmer skin (cm)', ylabel='Change of the output (SD)')
 
 
 def separation_panel(fig, record):
@@ -72,7 +72,7 @@ def separation_panel(fig, record):
     ax.axhline(0.5, color='black', lw=0.5, zorder=0)
     ax.set(xlim=(0, len(stages)), ylim=(0.4, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
     ax.set_xticks(np.arange(len(stages)) + 0.5, ['Place', *CHANNELS, 'Output'])
-    ax.legend(loc='center left', bbox_to_anchor=(1.02, 0.5), borderaxespad=0, labelspacing=0.6, handlelength=2.6)
+    ax.legend(loc='center left', bbox_to_anchor=(1.035, 0.5), borderaxespad=0, labelspacing=0.6, handlelength=2.6)
     halves(fig, left + width / len(stages), width / len(stages), top + height + 4.8, below=True)
 
 
@@ -82,7 +82,7 @@ def internals(out):
     level_tiles(fig)
     separation_panel(fig, record)
     response_panel(fig, record)
-    for left, top, letter in ((0, TOP_MM - 4.6, 'a'), (0, CURVES_MM['top'] - 1.5, 'b'), (CURVES_MM['response'][0] - 12.5, CURVES_MM['top'] - 1.5, 'c')):
+    for left, top, letter in ((0, TOP_MM - 5, 'a'), (0, CURVES_MM['top'] - 1.5, 'b'), (CURVES_MM['response'][0] - 12.5, CURVES_MM['top'] - 1.5, 'c')):
         letter_at(fig, left, top, letter)
     save(fig, out, 'fig6_internals')
 

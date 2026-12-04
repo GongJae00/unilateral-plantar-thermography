@@ -124,20 +124,20 @@ def sole_tile(fig, left, top, height, values, cm, low, high):
 def atlas(out, table):
     """Figure S2."""
     maps, cm = lesion_free_maps(table), np.median(inaoe_pairs()[1], 0)
-    height, tops, pitch, right = 28, (8, 39.5), TILE_MM + 0.3, 95
+    height, tops, pitch, right = 28, (8, 39.5), TILE_MM + 1.4, 97
     fig = canvas(TEXT_MM, 69)
     for row, (reduce, style, ticks) in enumerate(((np.nanmean, dict(low=-3, high=3), [-2, 0, 2]), (np.nanstd, dict(low=0, high=SPREAD_C), [0, 0.5, 1, 1.5]))):
         for k, (name, group) in enumerate(GROUPS.items()):
-            shown = sole_tile(fig, 4 + k * pitch, tops[row], height, np.where(np.isfinite(maps[group]).mean(0) > 0.5, reduce(maps[group], 0), np.nan), cm, **style)
+            shown = sole_tile(fig, 5 + k * pitch, tops[row], height, np.where(np.isfinite(maps[group]).mean(0) > 0.5, reduce(maps[group], 0), np.nan), cm, **style)
             if row == 0:
                 for line, part in enumerate(reversed(name.split('\n'))):
-                    text_at(fig, 4 + k * pitch + TILE_MM / 2, tops[0] - 1.4 - 3.1 * line, part, ha='center')
-        color_bar(fig, shown, 4 + len(GROUPS) * pitch + 1, tops[row], height, ticks, '°C')
+                    text_at(fig, 5 + k * pitch + TILE_MM / 2, tops[0] - 1.4 - 3.1 * line, part, ha='center')
+        color_bar(fig, shown, 5 + len(GROUPS) * pitch, tops[row], height, ticks, '°C')
     components, shares = patterns(np.concatenate([maps['CG'], maps['DM']]))
     for k in range(SHOWN_PATTERNS):
         shown = sole_tile(fig, right + k * pitch, tops[0], height, components[k], cm, -2, 2)
         text_at(fig, right + k * pitch + TILE_MM / 2, tops[0] - 1.4, f'{100 * shares[k]:.0f}%', ha='center')
-    color_bar(fig, shown, right + SHOWN_PATTERNS * pitch + 1, tops[0], height, [-2, 0, 2], '°C')
+    color_bar(fig, shown, right + SHOWN_PATTERNS * pitch, tops[0], height, [-2, 0, 2], '°C')
     ax = axes_at(fig, right + 10, tops[1], 56, height - 6)
     ax.plot(np.arange(1, PATTERNS + 1), np.cumsum(shares[:PATTERNS]), color='black', marker='o')
     ax.set(xlim=(0, PATTERNS + 1), ylim=(0, 1), yticks=np.linspace(0, 1, 6), xticks=range(2, PATTERNS + 1, 2), xlabel='Number of patterns', ylabel='Variance (%)')
@@ -179,6 +179,7 @@ def planted(out, table):
             shown, foot = thermogram(ax, temp - (temp - change)[outline].mean(), outline, points, extent, **WARM_OVER_MEAN)
             close_to_foot(ax, foot, extent)
             point_at(ax, (np.array(center[::-1]) + 0.5) * PIXEL_CM)
+    text_at(fig, left - 1.5, top - 1.4, 'Peak rise', ha='right')
     for k, rise in enumerate(RISES):
         text_at(fig, left + (k + 0.5) * RISE_FEET * (width + 0.3) + k * apart, top - 1.4, f'{rise:g} °C', ha='center')
     color_bar(fig, shown, left + len(RISES) * (RISE_FEET * (width + 0.3) + apart) + 0.3, top + 2 * height, 2 * height, [-4, -2, 0, 2, 4, 6], '°C')

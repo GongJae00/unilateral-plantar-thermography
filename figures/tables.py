@@ -65,7 +65,7 @@ def sources():
             *(' & '.join(map(str, group)) + r' \\' for group in groups)]
     note = latex(
         f"Ages are means (SD), and a dash is a value not reported. IAC-TecMed's age is that of {len(iac_ages)} people, since one is entered as {min(float(fields['Age']) for fields in iac):.0f} years. CINVESTAV names no person, so one thermogram from each of {ALARM['cinvestav_sessions']} runs of the same feet counted as a person. "
-        f"STANDUP's people have type 2 diabetes, {risk['R0']} without neuropathy or ischemia, {risk['R1']} with neuropathy alone and {risk['R2']} at high risk.")
+        f"STANDUP gives no SD, and its people have type 2 diabetes, {risk['R0']} without neuropathy or ischemia, {risk['R1']} with neuropathy alone and {risk['R2']} at high risk.")
     return table('Data Sources.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}lllrrlr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'],
                  size=r'\small\setlength{\tabcolsep}{4pt}')
 
@@ -128,7 +128,7 @@ def procedure():
         'With one foot, $w = \\mathbf{1}^{\\top}\\Sigma^{-1}(f - \\mu)/\\mathbf{1}^{\\top}\\Sigma^{-1}\\mathbf{1}$ '
         f"over blocks of {BLOCK} $\\times$ {BLOCK} cells, where $\\mu$ and $\\Sigma$ are the mean and the covariance of lesion-free feet. "
         f"On INAOE, $t_w$ is {whole_foot['one_foot']:.1f} °C with one foot and {whole_foot['two_foot']:g} °C with both. The supplement gives the settings of the U-Net $M$.")
-    return table('Procedure for One Foot or Both Feet.', 'procedure', r'{@{}r@{\hspace{0.8em}}p{\dimexpr\textwidth-1.9em\relax}@{}}',
+    return table('Alarm and Mark for One Foot or Both Feet.', 'procedure', r'{@{}r@{\hspace{0.8em}}p{\dimexpr\textwidth-1.9em\relax}@{}}',
                  [f'{number} & {step} ' + r'\\' for number, step in steps],
                  [note, 'Abbreviation: SD, standard deviation.'], tabular='tabular', size=r'\small\renewcommand{\arraystretch}{1.15}')
 
@@ -144,7 +144,7 @@ def bound(value):
 
 def difference(lead):
     """The model's located percentage minus the detector's, in points, with its interval, the units digits under each other."""
-    return f"{r'\phantom{0}' if abs(lead['gap']) < 0.095 else ''}{percent(lead['gap'])} [{bound(lead['low'])}, {bound(lead['high'])}]"
+    return f"{r'\phantom{0}' if 0 <= lead['gap'] < 0.095 else ''}{percent(lead['gap'])} [{bound(lead['low'])}, {bound(lead['high'])}]"
 
 
 def against(reading, names):
@@ -162,7 +162,7 @@ def detectors():
         return [r'\midrule', rf'\multicolumn{{7}}{{@{{}}l}}{{{name}}} \\']
     model = [RIVALS['test'][reading]['best rule'] for reading in FEET]
     free = [side for of in RIVALS['test'].values() for name, lead in of.items() if name != 'literal' for side in lead['lesion_free_foot'].values()]
-    rows = [r' & \multicolumn{3}{c}{One foot} & \multicolumn{3}{c}{Both feet} \\', r'\cmidrule(lr){2-4}\cmidrule(l){5-7}',
+    rows = [r' & \multicolumn{3}{c}{One foot} & \multicolumn{3}{c}{Both feet} \\', r'\cmidrule(r){2-4}\cmidrule{5-7}',
             r'Detector & Alarmed, \% & Located, \% & Difference & Alarmed, \% & Located, \% & Difference \\',
             *block('Temperature rules'),
             row(rf'\quad Six sites at {RULE_DEGC} °C', [], ['literal']),
@@ -186,15 +186,15 @@ def detectors():
         f"All alarm on {percent(criteria.ALARM_RATE)}% of lesion-free people and {percent(min(free))}% to {percent(max(free))}% of lesion-free feet, "
         f"but the sole map's six sites at {RULE_DEGC} °C on {percent(ALARM['lesion_free_alarm']['literal'])}% and {percent(ALARM['lesion_free_foot_alarm']['literal'])}%. "
         'PaDiM reads features of DINOv2 \\cite{oquab2023} and PatchCore those of ResNet-50 \\cite{he2016}. A dash marks a reading the detector lacks.')
-    return table(f'Alarms on Feet with Pre-Ulcerative Lesions of {RISE:g} °C and Lesions Located, by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrr@{\hspace{20pt}}l@{\hspace{14pt}}rr@{\hspace{20pt}}l@{}}', rows, [note],
+    return table(f'Alarms on Feet with Pre-Ulcerative Lesions of {RISE:g} °C and Lesions Located, by Detector.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lrr@{\hspace{8pt}}l@{\hspace{14pt}}rr@{\hspace{8pt}}l@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')
 
 
 def outside_training():
     """The model against its best rule on INAOE's feet with the lesions of the second simulation and on each other camera, in each reading, at the
     camera's own thresholds and at INAOE's."""
-    records = dict(INAOE=dict(own_thresholds=CONDITIONS['second_simulation'][f'{RISE:g}'])) | CAMERAS | dict(STANDUP=STANDUP[f'{RISE:g}'])
-    names = dict(INAOE='Second simulation', IAC='IAC-TecMed', CINVESTAV='CINVESTAV', STANDUP='STANDUP')
+    records = dict(STANDUP=STANDUP[f'{RISE:g}']) | CAMERAS | dict(INAOE=dict(own_thresholds=CONDITIONS['second_simulation'][f'{RISE:g}']))
+    names = dict(STANDUP='STANDUP', IAC='IAC-TecMed', CINVESTAV='CINVESTAV', INAOE='Second simulation')
 
     def at(thresholds, record, reading):
         if thresholds not in record:
@@ -206,7 +206,7 @@ def outside_training():
             r' & & \multicolumn{2}{c}{Located, \%} & & \multicolumn{2}{c}{Located, \%} & & \multicolumn{2}{c}{Alarm rate, \%} \\', r'\cmidrule(lr){3-4}\cmidrule(lr){6-7}\cmidrule(l){9-10}',
             r'Test & Feet & Rule & Model & Difference & Rule & Model & Difference & Rule & Model \\']
     for camera, record in records.items():
-        rows.append(r'\midrule' if camera == 'INAOE' else r'\addlinespace')
+        rows.append(r'\midrule' if camera == 'STANDUP' else r'\addlinespace')
         rows += [latex(' & '.join([rf'\multirow{{2}}{{*}}{{{names[camera]}}}' if reading == 'one_foot' else '', feet, *at('own_thresholds', record, reading), *at('inaoe_thresholds', record, reading)])) + r' \\'
                  for reading, feet in FEET.items()]
     iac, cinvestav, at_risk = (records[camera] for camera in ('IAC', 'CINVESTAV', 'STANDUP'))
@@ -214,7 +214,7 @@ def outside_training():
     note = latex(
         "The rule is the best one of each test. Differences are in percentage points, the model's percentage minus the rule's, with 95% CIs. "
         f"Alarm rates are of the same thermograms without planted lesions, and own thresholds set them to {' or '.join(own_rates)}%. INAOE's thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. A dash marks INAOE's own feet. "
-        f"The lesions are {CONDITIONS['second_simulation'][f'{RISE:g}']['lesions']:,} of the second simulation on INAOE's feet, {iac['lesions']:,} on IAC-TecMed, {cinvestav['lesions']:,} on CINVESTAV and {at_risk['lesions']:,} on STANDUP.")
+        f"The lesions are {at_risk['lesions']:,} on STANDUP, {iac['lesions']:,} on IAC-TecMed, {cinvestav['lesions']:,} on CINVESTAV and {CONDITIONS['second_simulation'][f'{RISE:g}']['lesions']:,} of the second simulation on INAOE's feet.")
     return table(f'Lesions of {RISE:g} °C Located Outside the Model\u2019s Training.', 'cameras', r'{\textwidth}{@{\extracolsep{\fill}}llrrlrrlrr@{}}', rows, [note],
                  size=r'\small\setlength{\tabcolsep}{3pt}')
 

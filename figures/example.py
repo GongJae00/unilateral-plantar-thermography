@@ -36,7 +36,7 @@ TOES_SHOWN = {5, 8, 12, 13, 23, 24, 25, 30, 32, 34, 36, 41, 43, 56, 57, 78, 91, 
 ROWS = dict(thermogram='Thermogram', one_itr='Best rule', denoising_one_foot='Denoising\nautoencoder', one_foot='Model')
 OVER_MEAN = dict(low=-5, high=4)                  # degC, of a thermogram over the foot's mean
 FULL = 1.5                                        # thresholds, the bright end of a detector's map
-ALARM = dict(marker='+', ls='none', ms=4.6, mew=0.9, color='black', path_effects=[withStroke(linewidth=2, foreground='white')])
+ALARM = dict(marker='+', ls='none', ms=4.4, mew=0.9, color='black', path_effects=[withStroke(linewidth=1.9, foreground='white')])
 LEFT_MM, TOP_MM, TILE_MM, GAP_MM, GROUP_MM = 19, 5, (11, 23), 0.3, 1.1
 
 
@@ -95,7 +95,7 @@ def shown_lesions(table):
     does not locate, those nearest to theirs, each on a foot that shows its toes and is not cut by its image, of a person not drawn yet."""
     lesions, free = C.lesion_reads(table), C.free_units(table)
     located, drawn, people = C.located_by(free, lesions, ['one_foot'])['one_foot'], {}, set()
-    for place, of_place in [*((name, located & (lesions.zone == zone)) for zone, name in PLACES.items()), ('Missed by the model', ~located)]:
+    for place, of_place in [*((name, located & (lesions.zone == zone)) for zone, name in PLACES.items()), ('Missed', ~located)]:
         shown, drawn[place] = lesions[of_place], []
         for at in (shown.one_foot - shown.one_foot.median()).abs().sort_values(kind='stable').index:
             lesion = shown.loc[at]
@@ -129,7 +129,7 @@ def detector_tile(ax, detector, values, thresholds, cells, foot, extent):
     if detector == 'one_itr':
         shown = computed(ax, np.where(cells['mask'], 0.0, np.nan), foot, extent, FULL)
         sites = np.argwhere(np.isfinite(values))
-        ax.scatter(*cell_xy(sites.T, cells['cm']), c=values[tuple(sites.T)], s=15, cmap=shown.cmap, norm=shown.norm, ec='#8c8c8c', lw=0.5)
+        ax.scatter(*cell_xy(sites.T, cells['cm']), c=values[tuple(sites.T)], s=32, cmap=shown.cmap, norm=shown.norm, ec='#8c8c8c', lw=0.5)
     else:
         shown = computed(ax, np.where(cells['mask'], values, np.nan), foot, extent, FULL)
     read = np.where(scored_region(cells['mask'], cells['ref_mask'], detector == 'two_foot') & np.isfinite(values), values, -np.inf)
@@ -145,7 +145,7 @@ def example(out):
     free, shown = C.free_units(table), {}
     thresholds = {detector: C.detector_thresholds(free, detector)[detector] for detector in MAPS}
     width, height = TILE_MM
-    fig = canvas(TEXT_MM, TOP_MM + len(ROWS) * (height + GAP_MM) + 0.5)
+    fig = canvas(TEXT_MM, TOP_MM + len(ROWS) * (height + GAP_MM) + 1)
     for group, (place, lesions) in enumerate(shown_lesions(table).items()):
         left = LEFT_MM + group * (EACH * (width + GAP_MM) + GROUP_MM) + (place not in PLACES.values()) * GROUP_MM
         text_at(fig, left + (EACH * (width + GAP_MM) - GAP_MM) / 2, TOP_MM - 1.4, place, ha='center')
@@ -158,8 +158,8 @@ def example(out):
     for r, name in enumerate(ROWS.values()):
         text_at(fig, LEFT_MM - 1.5, TOP_MM + r * (height + GAP_MM) + height / 2, name, ha='right', va='center', linespacing=1.15)
     right = left + EACH * (width + GAP_MM) + 1
-    color_bar(fig, shown['thermogram'], right, TOP_MM, height - 1.5, [-4, -2, 0, 2, 4], '°C')
-    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM + 1.5, 3 * height + 2 * GAP_MM - 1.5, [0, 0.5, 1, 1.5], 'Output / threshold')
+    color_bar(fig, shown['thermogram'], right, TOP_MM, height, [-4, -2, 0, 2, 4], '°C')
+    color_bar(fig, shown['one_foot'], right, TOP_MM + height + GAP_MM, 3 * height + 2 * GAP_MM, [0, 0.5, 1], 'Output / threshold')
     save(fig, out, 'fig5_example')
 
 

@@ -28,9 +28,9 @@ from lesions.placement import foot_frame
 
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
 WARMING_C, SPREAD_C = 2.0, 1.8                          # the bright ends of the planted warming and of the SD of lesion-free feet
-TOPS_MM, FOOT_MM, MAP_MM = (4.5, 48), 36, 31            # the tops of the rows, the height of the feet in the first and of the maps in the second
-TILE_MM, ARROW_MM, SIGN_MM, LEVELS_MM = 15.5, 11.5, 4.4, 5.6      # the width of a foot's tile, and what an arrow, a sign of the sum and the arrow between two levels take
-LEVEL_MM = [31, 22, 15, 10]                             # the height of a feature map of each level
+TOPS_MM, FOOT_MM, MAP_MM = (4.5, 50), 32, 36            # the tops of the rows, the height of the feet and maps in the first and of the maps in the second
+TILE_MM, GRID_TILE_MM, ARROW_MM, SIGN_MM, LEVELS_MM = 13.7, 15.2, 7.8, 4, 13.75      # the width of a foot's tile, of the one with the grid, and what an arrow, a sign of the sum and the arrow between two levels take
+LEVEL_MM = [36, 25.5, 17, 11.5]                                 # the height of a feature map of each level
 
 
 def drawn_case():
@@ -83,9 +83,9 @@ def capture_tile(fig, case, left):
     return left + width, (low, high)
 
 
-def foot_tile(fig, case, image, left, low, high, edge=False):
+def foot_tile(fig, case, image, left, low, high, edge=False, width=TILE_MM):
     """One image of the foot on its own pixels."""
-    ax = tile_at(fig, left, TOPS_MM[0], TILE_MM, FOOT_MM)
+    ax = tile_at(fig, left, TOPS_MM[0], width, FOOT_MM)
     points, extent = pixel_grid(image.shape, case['capture']['pixel_mm'] / 10)
     _, foot = thermogram(ax, image, case['trimmed'], points, extent, low, high, edge)
     close_to_foot(ax, foot, extent)
@@ -105,34 +105,38 @@ def planted_tiles(fig, case, left, scale):
 def fitted_tile(fig, case, left, scale):
     """The grid fitted to the foot, every eighth line of it."""
     cm, (origin, basis) = case['capture']['pixel_mm'] / 10, (cells_origin(case['points']), case['points'][1])
-    ax, span = foot_tile(fig, case, case['warmed'], left, *scale), np.linspace(0, 1, 400)
-    for lines, at in ((GRID[0] // 8, lambda u: np.stack([0 * span + u, span], 1)), (GRID[1] // 8, lambda v: np.stack([span, 0 * span + v], 1))):
+    ax = foot_tile(fig, case, case['warmed'], left, *scale, width=GRID_TILE_MM)
+    for lines, at in ((GRID[0] // 8, lambda u: [(u, 0), (u, 1)]), (GRID[1] // 8, lambda v: [(0, v), (1, v)])):
         for k in range(lines + 1):
-            points = origin + at(k / lines) @ basis
-            on_foot = smooth_outline(case['trimmed'], points)
-            ax.plot(np.where(on_foot, (points[:, 1] + 0.5) * cm, np.nan), (points[:, 0] + 0.5) * cm, color='white', lw=0.4)
+            points = origin + np.array(at(k / lines)) @ basis
+            ax.plot((points[:, 1] + 0.5) * cm, (points[:, 0] + 0.5) * cm, color='white', lw=0.4)
+
+
+def closed(foot):
+    """A foot's cells with the narrow gaps between the toes."""
+    return ndimage.binary_fill_holes(ndimage.binary_closing(np.pad(foot, 3), iterations=2))[3:-3, 3:-3] | foot
 
 
 def map_tile(fig, left, top, height, cm, values, valid, low, high, cmap=THERMAL):
     """A sole map of height, cell by cell, the few between the toes without a value as those beside them; returns its right edge."""
     width = height * GRID[1] * cm[1] / (GRID[0] * cm[0])
     step = GRID[0] // len(values)
-    valid = ndimage.binary_fill_holes(valid).reshape(len(values), step, -1, step).mean((1, 3)) >= 0.5
-    tile_at(fig, left, top, width, height).imshow(np.where(valid, filled(values, valid), low), cmap=cmap, vmin=low, vmax=high, interpolation='nearest', aspect='auto')
+    has_value, foot = (cells.reshape(len(values), step, -1, step).mean((1, 3)) >= 0.5 for cells in (valid, closed(valid)))
+    tile_at(fig, left, top, width, height).imshow(np.where(foot, filled(values, has_value), low), cmap=cmap, vmin=low, vmax=high, interpolation='nearest', aspect='auto')
     return left + width
 
 
 def inputs(fig, case, left):
     """The four maps that the model reads, the other foot's without the search at its toes; returns their right edge."""
-    planes, cells, middles = case['planes'], case['cells'], []
+    planes, cells, middles, right = case['planes'], case['cells'], [], left - 0.8
     other = cells['ref_temp'] - cells['ref_temp'][cells['ref_mask']].mean()
-    for k, (plane, valid, style, name) in enumerate(((planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Other\nfoot'), (planes[P_MEAN], cells['mask'], OVER_MEAN, 'Mean'),
-                                                     (planes[P_SD], cells['mask'], dict(low=0, high=SPREAD_C), 'SD'))):
-        start = left if k == 0 else right + 1.2
-        right = map_tile(fig, start, TOPS_MM[1], MAP_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
+    for plane, valid, style, name in ((planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Other\nfoot'), (planes[P_MEAN], cells['mask'], OVER_MEAN, 'Mean'),
+                                      (planes[P_SD], cells['mask'], dict(low=0, high=SPREAD_C), 'SD')):
+        start = right + 0.8
+        right = map_tile(fig, start, TOPS_MM[0], FOOT_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
         middles.append((start + right) / 2)
-        named_below(fig, middles[-1], TOPS_MM[1] + MAP_MM, name)
-    text_at(fig, np.mean(middles[2:]), TOPS_MM[1] + MAP_MM + 6.8, 'of lesion-free feet', ha='center')
+        named_below(fig, middles[-1], TOPS_MM[0] + FOOT_MM, name)
+    text_at(fig, np.mean(middles[2:]), TOPS_MM[0] + FOOT_MM + 6.8, 'of lesion-free feet', ha='center')
     return right
 
 
@@ -169,9 +173,10 @@ def model(fig, page, case, left):
 def framework(out):
     case = drawn_case()
     cells, middle, below = case['cells'], TOPS_MM[0] + FOOT_MM / 2, TOPS_MM[1] + MAP_MM / 2
-    fig = canvas(TEXT_MM, TOPS_MM[1] + MAP_MM + 8)
-    page = axes_at(fig, 0, 0, TEXT_MM, TOPS_MM[1] + MAP_MM + 8)      # in mm, for the arrows
-    page.set(xlim=(0, TEXT_MM), ylim=(TOPS_MM[1] + MAP_MM + 8, 0))
+    height = TOPS_MM[1] + MAP_MM + 4.5
+    fig = canvas(TEXT_MM, height)
+    page = axes_at(fig, 0, 0, TEXT_MM, height)      # in mm, for the arrows
+    page.set(xlim=(0, TEXT_MM), ylim=(height, 0))
     page.set_axis_off()
 
     right, scale = capture_tile(fig, case, 0)
@@ -181,22 +186,20 @@ def framework(out):
     lefts['c'] = right + ARROW_MM
     arrow(page, (right + 1.2, middle), (lefts['c'] - 1.2, middle))
     fitted_tile(fig, case, lefts['c'], scale)
-    start = lefts['c'] + TILE_MM + ARROW_MM
-    arrow(page, (start - ARROW_MM + 1.2, middle), (start - 1.2, middle))
-    for temp, mask in ((cells['temp'], cells['mask']), (cells['ref_temp'], cells['ref_mask'])):
-        start = map_tile(fig, start, TOPS_MM[0], FOOT_MM, cells['cm'], temp, mask, *scale) + 1.2
+    right = lefts['c'] + GRID_TILE_MM
+    lefts['d'] = right + ARROW_MM
+    arrow(page, (right + 1.2, middle), (lefts['d'] - 1.2, middle))
+    right = inputs(fig, case, lefts['d'])
 
-    right = inputs(fig, case, 0)
-    lefts.update(d=0, e=right + ARROW_MM)
-    arrow(page, (right + 1.2, below), (lefts['e'] - 1.2, below))
+    lefts['e'] = 0
     right = model(fig, page, case, lefts['e'])
-    lefts['f'] = right + ARROW_MM
+    lefts['f'] = right + LEVELS_MM
     arrow(page, (right + 1.2, below), (lefts['f'] - 1.2, below))
     ax = tile_at(fig, lefts['f'], TOPS_MM[1], MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)
     for letter, left in lefts.items():
-        letter_at(fig, left, TOPS_MM[letter in 'def'] - 1.4, letter)
+        letter_at(fig, left, TOPS_MM[letter in 'ef'] - 1.4, letter)
     save(fig, out, 'fig2_framework')
 
 

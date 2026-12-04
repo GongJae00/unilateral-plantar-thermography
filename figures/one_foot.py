@@ -16,10 +16,10 @@ from data.inaoe import REPORTED
 from figures.style import FEET, READS, SIDES, TEXT_MM, axes_at, canvas, key, letter_at, percent, save, with_ends
 from lesions.build import RISE
 
-GROUPS = dict(Region=dict(hallux='Hallux', lesser_toes='Lesser toes', heads='Metatarsal heads', midfoot='Midfoot', heel='Heel'),
-              Width={'under 2 cm': 'Under 2 cm', '2 to 3 cm': '2–3 cm', '3 to 4 cm': '3–4 cm', 'over 4 cm': 'Over 4 cm'})
-HEIGHT_MM, TOP_MM, PANEL_MM = 54, 4.5, 40
-PLACES_MM = (12, 42), (67, 42), (136, 35)      # the left edge and the width of each panel
+REGIONS = dict(hallux='Hallux', lesser_toes='Lesser toes', heads='Metatarsal heads', midfoot='Midfoot', heel='Heel')
+WIDTHS = {'under 2 cm': 'Under 2 cm', '2 to 3 cm': '2–3 cm', '3 to 4 cm': '3–4 cm', 'over 4 cm': 'Over 4 cm'}
+HEIGHT_MM, TOP_MM, PANEL_MM = 53, 4.5, 40
+PLACES_MM = (12, 40), (67, 40), (136, 35)      # the left edge and the width of each panel
 APART = dict(one_foot=-1, two_foot=1)         # how the points of the two readings are set apart along an axis
 
 
@@ -37,8 +37,8 @@ def curves_panel(ax, located):
                 points.append((alarmed, share))
             ax.plot(*np.transpose(points), color=SIDES[side]['color'], ls=style['ls'])
             with_ends(ax, [C.ALARM_RATE + 0.012 * APART[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
-    ax.text(0.72, 0.87, 'Model', color=SIDES['method']['color'])
-    ax.text(0.72, 0.3, 'Best rule')
+    ax.text(0.7, 0.87, 'Model')
+    ax.text(0.68, 0.3, 'Best rule')
     ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)')
     percent(ax.xaxis)
 
@@ -55,17 +55,15 @@ def rises_panel(ax, located):
 
 def groups_panel(ax, located):
     """The located share of the lesions of every region and width, from the top down."""
-    of, names = located['by_rise'][f'{RISE:g}']['one_foot'], []
-    for group, members in GROUPS.items():
-        for row, member in enumerate(members, len(names) + 1):
-            for side, shift in (('method', -0.14), ('best', 0.14)):
-                share, (low, high) = of[member][side], of[member][f'{side}_ends']
-                ax.errorbar(share, row + shift, xerr=[[share - low], [high - share]], elinewidth=0.6, capthick=0.6, **SIDES[side])
-        names += [group, *members.values()]
-    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Lesions located (%)', ylim=(len(names) - 0.4, -0.6))
-    ax.set_yticks(range(len(names)), names)
-    for label in ax.get_yticklabels():
-        label.set_fontstyle('italic' if label.get_text() in GROUPS else 'normal')
+    of, rows = located['by_rise'][f'{RISE:g}']['one_foot'], [*range(1, 1 + len(REGIONS)), *np.arange(len(WIDTHS)) + len(REGIONS) + 1.6]
+    for row, member in zip(rows, REGIONS | WIDTHS):
+        for side, shift in (('method', -0.14), ('best', 0.14)):
+            share, (low, high) = of[member][side], of[member][f'{side}_ends']
+            ax.errorbar(share, row + shift, xerr=[[share - low], [high - share]], elinewidth=0.6, capthick=0.6, **SIDES[side])
+    for side, name in (('method', 'Model'), ('best', 'Best rule')):
+        ax.text(of['hallux'][side], 0.3, name, ha='center', va='center')
+    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Lesions located (%)', ylim=(rows[-1] + 0.6, -0.4))
+    ax.set_yticks(rows, (REGIONS | WIDTHS).values())
     ax.tick_params(axis='y', length=0)
     percent(ax.xaxis)
 

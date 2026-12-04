@@ -22,7 +22,7 @@ from lesions.build import RISE, WHOLE_FOOT_CONDITIONS, stored_cells
 SHOWN_C = 3.0      # the Charcot feet's peak rise
 PAIR = (('DM055_F', 'L'), ('DM098_M', 'L'))      # of the pairs of typical_pair, one whose outlines show every toe
 TOP_MM, PANEL_MM = 4.5, 42
-LEFT_MM = dict(conditions=(37, 38), pair=(83, 16), shared=(136, 35))      # the left edge and the width of a panel, or of a foot of the pair
+LEFT_MM = dict(conditions=(37, 38), pair=(81, 16), shared=(137, 34))      # the left edge and the width of a panel, or of a foot of the pair
 
 
 def foot_means(reads):
@@ -41,13 +41,12 @@ def conditions_panel(fig):
     """The located share of every condition's lesions at RISE, the model's and the best rule's with one foot and with both."""
     record, (left, width) = json.loads(conditions.RESULTS.read_text())['by_condition'], LEFT_MM['conditions']
     ax = axes_at(fig, left, TOP_MM, width, PANEL_MM)
+    point = dict(ls='none', ms=2.7)
     for k, (side, reading) in enumerate((side, reading) for side in SIDES for reading in READS):
         leads = [record[condition][f'{RISE:g}'][reading] for condition in NAMES]
         shares, ends = np.array([lead[side] for lead in leads]), np.transpose([lead[f'{side}_ends'] for lead in leads])
-        ax.errorbar(shares, np.arange(len(NAMES)) + 0.2 * (k - 1.5), xerr=[shares - ends[0], ends[1] - shares], elinewidth=0.6, capthick=0.6, capsize=1, **SIDES[side] | READS[reading] | dict(ls='none', ms=3))
-    point = dict(ls='none', ms=3)
-    key(ax, dict(zip(('Model', 'Best rule'), (look | point for look in SIDES.values()))) | {FEET[reading]: dict(color='#808080', marker='o') | style | point for reading, style in READS.items()},
-        loc='lower right', handlelength=1)
+        ax.errorbar(shares, np.arange(len(NAMES)) + 0.21 * (k - 1.5), xerr=[shares - ends[0], ends[1] - shares], elinewidth=0.6, capthick=0.6, capsize=1, **SIDES[side] | READS[reading] | point)
+    key(ax, {f'{name}, {FEET[reading].lower()}': look | style | point for name, look in zip(('Model', 'Rule'), SIDES.values()) for reading, style in READS.items()}, loc='lower right', bbox_to_anchor=(1, 0.06), handlelength=1)
     ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Lesions located (%)', ylim=(len(NAMES) - 0.5, -0.5))
     ax.set_yticks(range(len(NAMES)), NAMES.values())
     ax.tick_params(axis='y', length=0)
@@ -78,14 +77,14 @@ def shared_panel(fig, used):
     """With one foot, the lesions located and the feet alarmed on as the whole foot's alarm takes none to all of the people alarmed, and where the model's has `used`."""
     record, (left, width) = json.loads(conditions.RESULTS.read_text())['alarms_shared'], LEFT_MM['shared']
     ax, given = axes_at(fig, left, TOP_MM, width, PANEL_MM), [split['given'] for split in record]
-    lines = {'Pre-ulcerative': ([split['located'] for split in record], SIDES['method'])}
-    for condition in WHOLE_FOOT_CONDITIONS:
-        lines[NAMES[condition]] = [split['alarmed'][condition] for split in record], dict(color='black') | STYLES[condition]
-    for values, look in lines.values():
-        ax.plot(given, values, markevery=6, **look)
-    ax.axvline(given[used], ymax=0.6, color='#808080', lw=0.6)
+    lines = {'Pre-ulcerative': ('pre_ulcer', [split['located'] for split in record])} | {NAMES[condition]: (condition, [split['alarmed'][condition] for split in record]) for condition in WHOLE_FOOT_CONDITIONS}
+    for condition, values in lines.values():
+        ax.plot(given, values, color='black', markevery=[np.abs(np.array(given) - at).argmin() for at in (0.2, 0.4, 0.6, 0.8)], **STYLES[condition])
+    ax.axvline(given[used], color='#808080', lw=0.6)
+    ax.text(0.13, 0.575, 'Located')
+    ax.text(0.3, 0.17, 'Alarmed')
     ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarms for the whole foot (%)', ylim=(0, 1), yticks=np.linspace(0, 1, 6), ylabel='Located or alarmed (%)')
-    key(ax, {name: look for name, (_, look) in lines.items()}, loc='upper right')
+    key(ax, {name: dict(color='black') | STYLES[condition] for name, (condition, _) in lines.items()}, loc='upper right')
     percent(ax.xaxis, ax.yaxis)
 
 
@@ -99,7 +98,7 @@ def whole_foot(out):
     conditions_panel(fig)
     pair_tiles(fig, typical_pair(free, charcot))
     shared_panel(fig, (free_units.one_foot_whole_c >= C.detector_thresholds(free_units, 'one_foot')['one_foot_whole_c']).sum())
-    for left, letter in ((0, 'a'), (LEFT_MM['pair'][0] - 5, 'b'), (LEFT_MM['shared'][0] - 11.5, 'c')):
+    for left, letter in ((0, 'a'), (LEFT_MM['pair'][0] - 5, 'b'), (LEFT_MM['shared'][0] - 11, 'c')):
         letter_at(fig, left, TOP_MM - 1.4, letter)
     save(fig, out, 'fig7_whole_foot')
 

@@ -62,7 +62,7 @@ def alarms_panel(fig, left, border, cm, record, case, name):
     ax, patch = sole(fig, left, cm)
     lateral_heel(ax, patch, border, cm)
     for peaks in (record[case][kind] for kind in ('other_peaks', 'added_peaks')):
-        ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), ls='none', marker='o', ms=1.8, mew=0, color='black', zorder=4, clip_on=False)
+        ax.plot(*cell_xy(np.unravel_index(np.array(peaks, int), GRID), cm), ls='none', marker='o', ms=1.5, mew=0, color='black', zorder=4, clip_on=False)
     text_at(fig, left + SOLE_MM * GRID[1] * cm[1] / (GRID[0] * cm[0]) / 2, TOP_MM + SOLE_MM + 3.8, f'{name}, {100 * record[case]["people"]:.0f}%', ha='center')
 
 

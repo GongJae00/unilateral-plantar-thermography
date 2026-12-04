@@ -34,7 +34,7 @@ def question(out):
     image, _, outline, _ = planted_thermogram(lesion)
     feet = {lesion.side: (image, outline), other_side: (other, trimmed_outline(other, other > 0, MM_PER_CSV_PIXEL))}
     low, high = np.percentile(np.concatenate([values[inside] for values, inside in feet.values()]), [0.5, 99.8])
-    low, high = low - 0.15 * (high - low), high + 0.1 * (high - low)      # the coolest skin is not the black around the feet, nor the warmest the white of the marks
+    low, high = low - 0.15 * (high - low), high + 0.25 * (high - low)      # the coolest skin is not the black around the feet, nor the warmest the white of the marks
 
     fig = canvas(COLUMN_MM, TOP_MM + HEIGHT_MM)
     tiles = [tile_at(fig, left, TOP_MM, FOOT_MM, HEIGHT_MM) for left in LEFTS_MM]

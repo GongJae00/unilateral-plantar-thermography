@@ -65,9 +65,9 @@ def filled(values, has_value):
 
 def computed(ax, values, foot, extent, high, cmap=COMPUTED, low=0):
     """A map of the cells, NaN where it has no value, between low and high in a foot's outline on cells_grid's points; returns the drawn image."""
-    has_value = np.pad(np.isfinite(values), PAD)
+    has_value = np.pad(np.isfinite(values), PAD)      # a gap between toes that the cells close takes the value beside it
     fine = ndimage.zoom(filled(np.pad(values, PAD), has_value), UPSAMPLE, order=1, mode='nearest', grid_mode=True)
-    inside = ndimage.gaussian_filter(ndimage.zoom(has_value.astype(float), UPSAMPLE, order=0, grid_mode=True), UPSAMPLE) > 0.5
+    inside = ndimage.gaussian_filter(ndimage.zoom(ndimage.binary_fill_holes(has_value).astype(float), UPSAMPLE, order=0, grid_mode=True), UPSAMPLE) > 0.5
     shown = ax.imshow(np.where(inside & foot, fine, low), extent=extent, interpolation='antialiased', cmap=cmap, vmin=low, vmax=high)
     ax.contour(foot, extent=extent, origin='upper', **EDGE)
     return shown
