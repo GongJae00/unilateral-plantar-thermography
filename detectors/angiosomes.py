@@ -12,8 +12,8 @@ Both are in the form that locates the most lesions: the paper leaves the pair's 
 mean of its modal 1 degC class and the two beside it.
 
     OMP_NUM_THREADS=1 uv run python -m detectors.angiosomes --out <folder> [--tables <lesions build>]
-writes angiosomes_scores.csv, both statistics on the build's lesion-free reads and its lesion reads at RISE, at the lesion and
-over the foot with the peak's distance to the lesion (_foot, _peak_cm).
+writes angiosomes_scores.csv, both statistics with their peak's distance to the lesion (_cm) on the build's lesion-free reads and
+its lesion reads at RISE.
 """
 import argparse
 from multiprocessing import Pool
@@ -23,10 +23,10 @@ import numpy as np
 import pandas as pd
 
 from data.inaoe import REPORTED
-from detectors.rules import mean_offset
+from detectors.rules import mean_offset, on_map
 from layer.cells import inaoe_pairs, reading_region
 from lesions.build import main_reads, stored_cells, stored_reads
-from lesions.placement import map_peak, peak_distance
+from lesions.placement import peak_distance
 
 ANGIOSOME_DETECTORS = dict(angiosome_two_foot='two_foot', angiosome_one_foot='one_foot')     # the model's reading each is compared with
 
@@ -36,8 +36,7 @@ def territory_difference(temp, mask, ref_temp, ref_mask, angiosomes, zone, cm):
     territories = [(difference[cells].mean(), cells) for cells in angiosomes & region if cells.any()]
     warmest, cells = max(territories, key=lambda territory: territory[0])
     peak = np.unravel_index(np.where(cells, difference, -np.inf).argmax(), cells.shape)
-    return dict(angiosome_two_foot=max((value for value, cells in territories if (cells & zone).any()), default=-np.inf),
-                angiosome_two_foot_foot=warmest, angiosome_two_foot_peak_cm=peak_distance(peak, zone, cm))
+    return dict(angiosome_two_foot=warmest, angiosome_two_foot_cm=peak_distance(peak, zone, cm))
 
 
 def above_territory(temp, mask, angiosomes, zone, cm):
@@ -45,8 +44,7 @@ def above_territory(temp, mask, angiosomes, zone, cm):
     for cells in angiosomes & reading_region(mask):
         if cells.any():
             above = np.where(cells, np.maximum(above, temp - temp[cells].mean()), above)
-    foot, peak_cm = map_peak(above, zone, cm)
-    return dict(angiosome_one_foot=above[zone].max(initial=-np.inf), angiosome_one_foot_foot=foot, angiosome_one_foot_peak_cm=peak_cm)
+    return on_map('angiosome_one_foot', above, zone, cm)
 
 
 def foot_scores(directory, foot, rows, angiosomes):
@@ -72,7 +70,7 @@ def angiosome_scores(directory, workers):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--tables', type=Path, default=REPORTED / 'lesions')
+    parser.add_argument('--tables', type=Path, default=REPORTED / 'test')
     parser.add_argument('--workers', type=int, default=6)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

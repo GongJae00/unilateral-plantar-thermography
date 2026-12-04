@@ -2,30 +2,36 @@
 
 Operating point. The unit of a lesion-free alarm is a person, read on both feet, and for another camera a capture. A unit
 alarms when any of its lesion-free reads reaches the detector's threshold. Every detector is set on INAOE's lesion-free
-people with diabetes to alarm on ALARM_RATE of them (alarm/thresholds.py), the share the clinical rule alarms on
-(comparison/alarm_rate.py), except the literal rules, which keep 2.2 degC. A detector with a toe and a body output has a
-threshold for each.
+people with diabetes to alarm on ALARM_RATE of them, the share the clinical rule alarms on (comparison/alarm_rate.py), except
+the literal rules, which keep 2.2 degC. A detector then locates more lesions only by reading the images better, not by alarming
+more often. With both feet the model, and every detector put in its place (configs/detectors.json), also alarms on a foot that as
+a whole is whole_foot_c warmer than the other (configs/alarm.json), the criterion for an active Charcot foot, within the same
+rate. The rules do without this check. Those that keep the difference between the feet see a warm foot at their sites, and for
+those that remove it the check would spend alarms that they locate spots with.
 
-Credit. A lesion is located when the detector alarms on its foot and the detector's peak, the cell of the output that
-exceeds its threshold more or the rule's site or cell, lies within LOCATED_CM of the lesion's center.
+Credit. A lesion is located when the detector alarms on its foot and marks it: the cell or site of its largest value lies on the
+lesion, where its own warmth is at least half of its peak, or within LOCATED_CM of the lesion's center.
 
-Comparison. The model with both feet is set against the strongest of RULES['two_foot'] and the model with one foot
-against the best of RULES['one_foot'], the rule that locates the most of the lesions compared:
+Lesions. A share of lesions counts each by its weight (lesions/build.py), so that a condition's lesions lie on the sole where
+the condition occurs.
+
+Comparison. The model with one foot is set against the best of RULES['one_foot'] and the model with both feet against the
+best of RULES['two_foot'], the rule that locates the most of the lesions compared:
+  one_range, one_atlas, one_hottest, one_itr   the one-foot rules (detectors/rules.py)
   literal, matched             the six-site difference at 2.2 degC and at the alarm rate
   anatomic_literal, anatomic   the same at the foot's own landmarks
   offset                       the six-site difference without the pair's mean offset
   tolerant                     the largest offset-removed difference to the other foot's maximum nearby
-  one_range, one_atlas, one_hottest, one_itr   the one-foot rules (detectors/rules.py)
 The interval is the 2.5-97.5 percentile of DRAWS resamples of people with replacement. On each draw the thresholds are
-set again on the people drawn and the strongest rule is chosen again. CINVESTAV's captures name no person, so a session
+set again on the people drawn and the best rule is chosen again. CINVESTAV's captures name no person, so a session
 of consecutive captures of a foot stands for one and is read on its first capture (comparison/sessions.py).
 
 As a script the module writes results/alarm.json: the units and lesions read, each detector's thresholds and the share of
 lesion-free people it alarms on.
     uv run python -m comparison.criteria
 Like every module of this folder it reads the run in data.inaoe.REPORTED. The tables of a lesions build are the lesions'
-rows.csv (lesions/build.py), the rules' rules.csv (detectors/rules.py) and the model's alarm_two_foot.csv and
-alarm_one_foot.csv (alarm/score.py), keyed by dataset, foot and cache_row.
+rows.csv (lesions/build.py), the rules' rules.csv (detectors/rules.py) and the model's model.csv (alarm/score.py), keyed by
+dataset, foot and cache_row.
 """
 import json
 from pathlib import Path
@@ -34,7 +40,6 @@ import numpy as np
 import pandas as pd
 
 from alarm.net import READINGS
-from alarm.thresholds import split_thresholds, threshold
 from data.inaoe import REPORTED
 from detectors.angiosomes import ANGIOSOME_DETECTORS
 from detectors.rules import RULE_DEGC, STATISTICS
@@ -44,61 +49,57 @@ RESULTS = Path('results/alarm.json')
 ALARM_RATE = round(json.loads(Path('results/alarm_rate.json').read_text())['alarm_rate'], 4)
 
 # The rules by the model's reading each is set against, each with the statistic of detectors/rules.py it thresholds.
-RULES = dict(two_foot=dict(literal='six_site', matched='six_site', offset='six_offset', tolerant='tolerant', anatomic='anatomic', anatomic_literal='anatomic'),
-             one_foot=dict(one_range='one_range', one_atlas='one_atlas', one_hottest='one_hottest', one_itr='one_itr'))
+RULES = dict(one_foot=dict(one_range='one_range', one_atlas='one_atlas', one_hottest='one_hottest', one_itr='one_itr'),
+             two_foot=dict(literal='six_site', matched='six_site', offset='six_offset', tolerant='tolerant', anatomic='anatomic', anatomic_literal='anatomic'))
 LITERAL_RULES = {'literal', 'anatomic_literal'}
 RULE_STATISTIC = RULES['two_foot'] | RULES['one_foot'] | {name: name for name in ANGIOSOME_DETECTORS}
 DETECTORS = [*READINGS, *RULES['one_foot'], *RULES['two_foot']]     # the model's two readings are two detectors
-# The other detectors, each with a toe and a body output as the model has, by the reading each is compared with, whose
-# toe alarm rate it takes; 'flat' is the two-foot reading with a flat other foot (comparison/conditions.py).
 OTHER_DETECTORS = {name: spec['reading'] for name, spec in json.loads(Path('configs/detectors.json').read_text())['detectors'].items()}
-READ_AS = dict(two_foot='two_foot', one_foot='one_foot', flat='two_foot') | OTHER_DETECTORS
-TOE_ALARM_RATE = {name: READINGS[reading]['toe_alarm_rate'] for name, reading in READ_AS.items()}
-ONE_THRESHOLD = {f'{reading}_one_threshold': reading for reading in READINGS}       # the model with one threshold over the whole sole
+# The model and the detectors put in its place, by the reading whose operating point they take. The rules have their own: no whole-foot check.
+READ_AS = {reading: reading for reading in READINGS} | OTHER_DETECTORS
 
 KEY = ['dataset', 'foot', 'cache_row']
-DATASETS = ['INAOE', 'IAC', 'CINVESTAV']
 LOCATED_CM = 2.0
 DRAWS = 2000
 SEED = 20261111
 
 
-def detector_thresholds(free, name, rate=ALARM_RATE):
-    """{column: threshold} of one detector set on the lesion-free units at an alarm rate: a detector with two outputs gives
-    the toe output the part its TOE_ALARM_RATE is of ALARM_RATE, the model of ONE_THRESHOLD sets both outputs at one, and a
-    literal rule keeps 2.2 degC."""
-    if name in ONE_THRESHOLD:
-        toe, body = f'{ONE_THRESHOLD[name]}_toe', f'{ONE_THRESHOLD[name]}_body'
-        return dict.fromkeys([toe, body], threshold(np.maximum(free[toe], free[body]).to_numpy(), rate))
-    if name in TOE_ALARM_RATE:
-        toe, body = f'{name}_toe', f'{name}_body'
-        return dict(zip([toe, body], split_thresholds(free[toe].to_numpy(), free[body].to_numpy(), rate, TOE_ALARM_RATE[name] / ALARM_RATE)))
-    column = RULE_STATISTIC[name]
-    return {column: RULE_DEGC if name in LITERAL_RULES else threshold(free[column].to_numpy(), rate)}
+def value_at_rank(values, k):
+    """The kth largest value, so that k units are at or above it; above every value when k is 0."""
+    ordered = np.sort(values)[::-1]
+    return ordered[k - 1] if k > 0 else np.nextafter(ordered[0], np.inf)
 
 
 def fires(reads, thresholds):
-    """Whether any of a detector's outputs reaches its threshold, per read or unit."""
-    return np.logical_or.reduce([reads[c].to_numpy() >= t for c, t in thresholds.items()])
+    """Whether a detector's output or its whole-foot check reaches its threshold, per read or unit."""
+    return np.logical_or.reduce([np.zeros(len(reads), bool), *(reads[c].to_numpy() >= t for c, t in thresholds.items())])
 
 
-def peak_cm(lesions, thresholds):
-    """Distance in cm from a detector's peak to each lesion's center: the peak of whichever output reaches furthest over
-    its threshold anywhere on the foot."""
-    margins = np.stack([lesions[f'{c}_foot'].to_numpy() - t for c, t in thresholds.items()], 1)
-    distances = np.stack([lesions[f'{c}_peak_cm'].to_numpy() for c in thresholds], 1)
-    return np.take_along_axis(distances, margins.argmax(1)[:, None], 1)[:, 0]
+def detector_thresholds(free, name, rate=ALARM_RATE):
+    """{column: threshold} of one detector set on the lesion-free units at an alarm rate, its whole-foot check's alarms counted in
+    it; a literal rule keeps 2.2 degC."""
+    column = RULE_STATISTIC.get(name, name)
+    if name in LITERAL_RULES:
+        return {column: RULE_DEGC}
+    whole_foot = {'warmer_c': READINGS['two_foot']['whole_foot_c']} if READ_AS.get(name) == 'two_foot' else {}
+    alarmed = fires(free, whole_foot)
+    return whole_foot | {column: value_at_rank(free[column].to_numpy()[~alarmed], max(round(rate * len(free)) - alarmed.sum(), 0))}
 
 
 def located(lesions, thresholds, radius_cm=LOCATED_CM):
-    """Whether a detector alarms on each lesion's foot with its peak within radius_cm of the lesion's center; an infinite
-    radius credits an alarm anywhere on the foot."""
-    return fires(lesions, {f'{c}_foot': t for c, t in thresholds.items()}) & (peak_cm(lesions, thresholds) <= radius_cm)
+    """Whether a detector alarms on each lesion's foot with its mark on the lesion or within radius_cm of the lesion's center; an
+    infinite radius credits an alarm anywhere on the foot."""
+    output, = [column for column in thresholds if f'{column}_cm' in lesions]      # the whole-foot check has no place
+    return fires(lesions, thresholds) & (np.nan_to_num(lesions[f'{output}_cm'].to_numpy(float), nan=np.inf) <= radius_cm)
 
 
 def located_by(free, lesions, detectors, rate=ALARM_RATE, radius_cm=LOCATED_CM):
     """{detector: whether it locates each lesion} at the thresholds the lesion-free units set."""
     return {d: located(lesions, detector_thresholds(free, d, rate), radius_cm) for d in detectors}
+
+
+def located_share(found, lesions):
+    return (found * lesions.weight).sum() / lesions.weight.sum()
 
 
 def resamples(free, lesions, size=None):
@@ -115,21 +116,20 @@ def resamples(free, lesions, size=None):
 
 def comparison(free, lesions, groups, method, against, **operating_point):
     """Located share of `method` minus that of the best of `against` on each lesion group, with its interval, at
-    located_by's operating point. free: one row per lesion-free unit with its person; a group is a membership or a weight
-    per lesion."""
-    def group_leads(units, weights):
+    located_by's operating point. free: one row per lesion-free unit with its person; a group is a membership per lesion."""
+    def group_leads(units, drawn):
         found = located_by(units, lesions, [method, *against], **operating_point)
         out = {}
         for group, member in groups.items():
-            w = weights * member
+            w = drawn * member * lesions.weight.to_numpy()
             sensitivity = {d: (f * w).sum() / w.sum() for d, f in found.items()}
             best = max(against, key=sensitivity.get)
             out[group] = (sensitivity[method], sensitivity[best], best)
         return out
 
     gaps = {group: [] for group in groups}
-    for units, weights in resamples(free, lesions):
-        for group, (m, b, _) in group_leads(units, weights).items():
+    for units, drawn in resamples(free, lesions):
+        for group, (m, b, _) in group_leads(units, drawn).items():
             gaps[group].append(m - b)
     return {group: dict(method=m, best=b, rule=rule, gap=m - b, low=np.percentile(gaps[group], 2.5), high=np.percentile(gaps[group], 97.5))
             for group, (m, b, rule) in group_leads(free, np.ones(len(lesions))).items()}
@@ -139,9 +139,9 @@ def everyone(reads):
     return {'all': np.ones(len(reads), bool)}
 
 
-def lead(free, lesions, method, against):
+def lead(free, lesions, method, against, **operating_point):
     """comparison over all the lesions."""
-    return comparison(free, lesions, everyone(lesions), method, against)['all']
+    return comparison(free, lesions, everyone(lesions), method, against, **operating_point)['all']
 
 
 def leads(free, lesions, groups, rules=RULES, **operating_point):
@@ -150,12 +150,9 @@ def leads(free, lesions, groups, rules=RULES, **operating_point):
 
 
 def tables(directory):
-    """Every read of a lesions build with its rule statistics and the model's outputs in its two readings (columns
-    two_foot_ and one_foot_), and the person it is resampled with."""
-    rows = stored_reads(directory).merge(pd.read_csv(directory / 'rules.csv'), on=KEY, how='left')
-    for reading in READINGS:
-        outputs = pd.read_csv(directory / f'alarm_{reading}.csv').rename(columns=lambda c: c if c in KEY else f'{reading}_{c}')
-        rows = rows.merge(outputs, on=KEY, how='left')
+    """Every read of a lesions build with its rule statistics, the model's output in its two readings, and the person it is
+    resampled with."""
+    rows = stored_reads(directory).merge(pd.read_csv(directory / 'rules.csv'), on=KEY, how='left').merge(pd.read_csv(directory / 'model.csv'), on=KEY, how='left')
     rows['person'] = rows.unit
     cinvestav = rows.dataset == 'CINVESTAV'
     if cinvestav.any():
@@ -165,18 +162,17 @@ def tables(directory):
     return rows.reset_index(drop=True)
 
 
-def free_units(table, dataset):
+def free_units(table, dataset='INAOE'):
     """Largest lesion-free readout of each unit, over both feet as targets: an INAOE person, or another camera's
     capture."""
     part = table[(table.dataset == dataset) & (table.read == 'free')]
-    outputs = [f'{name}_{part}' for name in TOE_ALARM_RATE for part in ('toe', 'body')]
-    readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *outputs] if c in table]
+    readouts = [c for c in [*STATISTICS, *ANGIOSOME_DETECTORS, *READ_AS, 'warmer_c'] if c in table]
     return part.groupby('unit' if dataset == 'INAOE' else 'name').agg({c: 'max' for c in readouts} | {'person': 'first'}).reset_index()
 
 
-def lesion_reads(table, rise=RISE, dataset='INAOE'):
-    """A dataset's lesion reads at one peak rise."""
-    return table[(table.read == 'lesion') & (table.dataset == dataset) & (table.amplitude == rise)].reset_index(drop=True)
+def lesion_reads(table, rise=RISE, dataset='INAOE', condition='pre_ulcer'):
+    """A dataset's lesions of one condition at one peak rise."""
+    return table[(table.read == 'lesion') & (table.dataset == dataset) & (table.condition == condition) & (table.rise_c == rise)].reset_index(drop=True)
 
 
 def plain(value):
@@ -190,17 +186,17 @@ def plain(value):
 
 def operating_point(directory):
     reads, table = stored_reads(directory), tables(directory)
-    free, lesions = free_units(table, 'INAOE'), lesion_reads(table)
-    used = reads.groupby('dataset').name.nunique()
-    left_out = pd.read_csv(directory / 'excluded.csv').dataset.value_counts().reindex(DATASETS, fill_value=0)
+    free, free_feet = free_units(table), table[(table.read == 'free') & (table.dataset == 'INAOE')]
     thresholds = {d: detector_thresholds(free, d) for d in DETECTORS}
-    return plain(dict(people=len(free), feet=lesions.foot.nunique(), lesions_per_rise=len(lesions),
-                      captures={d: dict(used=used[d], left_out=left_out[d]) for d in DATASETS},
+    lesions = table[(table.read == 'lesion') & (table.dataset == 'INAOE')]
+    return plain(dict(people=len(free), feet=lesions.foot.nunique(),
+                      lesions={condition: {f'{rise:g}': len(part) for rise, part in of.groupby('rise_c')} for condition, of in lesions.groupby('condition')},
+                      captures=reads.groupby('dataset').name.nunique().to_dict(),
                       cinvestav_sessions=table.person[table.dataset == 'CINVESTAV'].nunique(),
-                      toe_alarm_rate={reading: TOE_ALARM_RATE[reading] for reading in READINGS},
-                      thresholds=thresholds, lesion_free_alarm={d: fires(free, t).mean() for d, t in thresholds.items()}))
+                      thresholds=thresholds, lesion_free_alarm={d: fires(free, t).mean() for d, t in thresholds.items()},
+                      lesion_free_foot_alarm={d: fires(free_feet, t).mean() for d, t in thresholds.items()}))
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(operating_point(REPORTED / 'lesions'), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(operating_point(REPORTED / 'test'), indent=1) + '\n')
     print('wrote', RESULTS)

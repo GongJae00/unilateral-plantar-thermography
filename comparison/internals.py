@@ -1,20 +1,20 @@
 """Where in the model a lesion's information comes from and where it is represented, in each of its two readings, on INAOE's
-people with diabetes and the lesions at RISE.
+people with diabetes and the lesions of the six conditions at RISE.
 
   input            the share of the output that each temperature input carries, by integrated gradients from the same inputs
-                   without contrast: at the largest output inside a lesion, and at the largest output of a lesion-free foot,
-                   where its false alarm would sit
+                   without contrast: at the largest output inside a lesion of each condition, and at the largest output of a
+                   lesion-free foot, where its false alarm would sit
   response         the gradient of the output with respect to the foot's own temperature, by distance from the cell that is
                    read: positive inside a spot and negative in the ring of skin around it. With both feet, also the share of
                    a small rise that the same rise at the mirrored place takes back
-  located_without  the share of lesions located once one part of the model is taken away, the thresholds set again: a skip
+  located_without  the share of pre-ulcerative lesions located once one part of the model is taken away, the thresholds set again: a skip
                    connection at its mean over lesion-free feet, the lesion-free reference at its mean over the foot, or the
                    person's other foot at the mean of lesion-free feet
-  separation       how well the features of one level of the U-Net, with the cell's position, tell a lesion's largest output
-                   from the largest outputs of lesion-free feet (AUC of a ridge probe held out by person), and how well the
-                   output itself does, for one seed net, since the features of two nets do not correspond
+  separation       how well the features of one level of the U-Net, with the cell's position, tell the largest output at a
+                   condition's lesions from the largest outputs of lesion-free feet (AUC of a ridge probe held out by person),
+                   and how well the output itself does, for one seed net, since the features of two nets do not correspond
 
-The input and the separation leave out the few lesions, most of them on the lesser toes, with no cell in the reading region.
+The input and the separation read lesions drawn by their weights, without those that have no cell in the reading region.
 
 Writes results/internals.json:
     OMP_NUM_THREADS=1 uv run python -m comparison.internals
@@ -32,9 +32,9 @@ from scipy.stats import mannwhitneyu
 from alarm.net import OTHER_FOOT, READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets, foot_scores
 from comparison import criteria as C
-from data.inaoe import REPORTED
+from data.inaoe import N_FOLDS, REPORTED
 from layer.cells import inaoe_pairs, person_folds
-from lesions.build import main_reads, stored_cells, stored_reads
+from lesions.build import CONDITIONS, RISE, main_reads, stored_cells, stored_reads
 
 RESULTS = Path('results/internals.json')
 SEED = 20261203
@@ -43,8 +43,8 @@ OWN, VALID, REFERENCE = 0, 1, [4, 5]               # input planes (alarm.net.ala
 OTHER, OTHER_VALID = OTHER_FOOT
 TEMPERATURES = {'own foot': OWN, 'other foot': OTHER, 'lesion-free mean': REFERENCE[0], 'lesion-free SD': REFERENCE[1]}
 
+LESION_FREE = 'lesion-free'
 PATH_STEPS = 32                                    # of the integrated gradients
-LESIONS_PER_FOOT = 2
 CELLS_PER_FOOT = 30                                # of the response
 SMALL_RISE_FWHM_CM = 1.5
 RINGS_CM = np.arange(0, 6.5, 0.5)
@@ -55,6 +55,7 @@ SKIPS_OF = {f'skip, {s}': [level] for level, s in enumerate(SKIPS)} | {'all skip
 PARTS = dict(two_foot=['nothing', *SKIPS_OF, 'lesion-free reference', "person's other foot"],
              one_foot=['nothing', *SKIPS_OF, 'lesion-free reference'])
 
+LESIONS_PER_FOOT = 4                               # of each condition, whose features are read
 FREE_PEAKS, PEAKS_APART_CM = 5, 2.0                # cells read on a lesion-free foot
 PERSON_GROUPS = 5                                  # the probe's held-out groups of one fold's people
 PENALTIES = [1e-4, 1e-3, 1e-2, 1e-1, 1.0]          # per training cell
@@ -80,6 +81,35 @@ def scaled_output(nets, planes):
     return sum((net(planes)[0] - mean) / sd for net, mean, sd in nets) / len(nets)
 
 
+def drawn_lesions(directory, count):
+    """{foot: (its lesion-free read's cache row, up to `count` lesions of each condition at RISE, drawn by their weights: {condition: cache
+    rows})}."""
+    rows, rng = stored_reads(directory), np.random.default_rng(SEED)
+    rows, out = rows[rows.dataset == 'INAOE'], {}
+    for foot, reads in rows.groupby('foot'):
+        of_condition = {}
+        for condition in CONDITIONS:
+            part = reads[(reads.condition == condition) & (reads.rise_c == RISE)]
+            of_condition[condition] = rng.choice(part.cache_row, min(count, len(part)), replace=False, p=part.weight / part.weight.sum()) if len(part) else []
+        out[int(foot)] = int(reads.cache_row[reads.read == 'free'].iloc[0]), of_condition
+    return out
+
+
+def each_read(directory, count, populations, reading, folds=range(N_FOLDS)):
+    """(foot, its fold, the lesion's condition or LESION_FREE, input planes, the cells read, cell size) of every read of drawn_lesions with a
+    cell in the reading region."""
+    for foot, (free, of_condition) in drawn_lesions(directory, count).items():
+        fold = person_folds()[foot]
+        if fold not in folds:
+            continue
+        cells = stored_cells(directory, foot)
+        labels = [LESION_FREE, *(condition for condition, reads in of_condition.items() for _ in reads)]
+        reads = [free, *(int(row) for rows in of_condition.values() for row in rows)]
+        planes, zones = read_planes(cells, reads, populations[fold], reading)
+        for k in np.flatnonzero(zones.any((1, 2))):
+            yield foot, fold, labels[k], planes[[k]], zones[k], cells['cm'][free]
+
+
 # input
 
 def input_shares(nets, planes, cell):
@@ -97,16 +127,12 @@ def input_shares(nets, planes, cell):
 
 def input_readout(directory, reading):
     nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
-    rng, shares = np.random.default_rng(SEED), {'lesion': [], 'lesion-free foot': []}
-    for foot, reads in main_reads(stored_reads(directory)).items():
-        cells, fold = stored_cells(directory, foot), person_folds()[foot]
-        planes, zones = read_planes(cells, reads, populations[fold], reading)
-        lesions = 1 + np.flatnonzero(zones[1:].any((1, 2)))
-        for k in [0, *rng.choice(lesions, LESIONS_PER_FOOT, replace=False)]:
-            output = alarm_map(nets[fold], planes[[k]])[0]
-            peak = np.unravel_index(np.where(zones[k], output, -np.inf).argmax(), output.shape)
-            shares['lesion' if k else 'lesion-free foot'].append(input_shares(nets[fold], planes[[k]], peak))
-    return {at: dict(zip(TEMPERATURES, np.mean(values, 0))) for at, values in shares.items()}
+    shares = {label: [] for label in [LESION_FREE, *CONDITIONS]}
+    for _, fold, label, planes, zone, _ in each_read(directory, 1, populations, reading):
+        output = alarm_map(nets[fold], planes)[0]
+        peak = np.unravel_index(np.where(zone, output, -np.inf).argmax(), output.shape)
+        shares[label].append(input_shares(nets[fold], planes, peak))
+    return {label: dict(zip(TEMPERATURES, np.mean(values, 0))) for label, values in shares.items()}
 
 
 # response
@@ -200,11 +226,12 @@ def located_without(directory, reading, part):
     scores = []
     for foot, of_foot in reads.items():
         cells = feet[foot] | {name: feet[foot][name][of_foot] for name in ('temp', 'mask', 'zone', 'cm', 'ref')}
-        outputs = foot_scores(cells, [person_folds()[foot]], nets, populations, READINGS[reading], 'cpu').add_prefix(f'{reading}_')
+        outputs = foot_scores(cells, [person_folds()[foot]], nets, populations, reading, 'cpu')
         scores.append(outputs.assign(dataset='INAOE', foot=foot, cache_row=of_foot))
     table = C.tables(directory)
-    table = table[[c for c in table if not c.startswith(f'{reading}_')]].merge(pd.concat(scores), on=C.KEY)
-    return C.located_by(C.free_units(table, 'INAOE'), C.lesion_reads(table), [reading])[reading].mean()
+    table = table.drop(columns=[reading, f'{reading}_cm']).merge(pd.concat(scores), on=C.KEY)
+    lesions = C.lesion_reads(table)
+    return C.located_share(C.located_by(C.free_units(table), lesions, [reading])[reading], lesions)
 
 
 # separation
@@ -219,24 +246,28 @@ def largest_outputs(output, region, cm, count):
     return peaks
 
 
-def peak_cells(directory, reading):
-    """One row per lesion's largest output and per largest output of a lesion-free foot: fold, the person's group, whether it
-    is a lesion, the output, the cell's position, and each level's features there, all of the first seed net of the foot's
-    fold."""
+def person_groups():
+    """The probe's group of each foot's person."""
+    return np.unique(inaoe_pairs()[0]['subject'], return_inverse=True)[1] % PERSON_GROUPS
+
+
+def position_features(row, col, shape):
+    y, x = row / shape[0], col / shape[1]
+    return np.array([y, x, y ** 2, x ** 2, y * x])
+
+
+def peak_cells(directory, reading, folds=range(N_FOLDS)):
+    """One row per lesion's largest output and per largest output of a lesion-free foot: fold, the person's group, the lesion's
+    condition, the output, the cell's position, and each level's features there, all of the first seed net of the foot's fold."""
     nets, populations = fold_nets(WEIGHTS / reading, 'cpu')
-    person, out = np.unique(inaoe_pairs()[0]['subject'], return_inverse=True)[1], []
-    for foot, reads in main_reads(stored_reads(directory)).items():
-        cells, fold = stored_cells(directory, foot), person_folds()[foot]
+    groups, out = person_groups(), []
+    for foot, fold, label, planes, zone, cm in each_read(directory, LESIONS_PER_FOOT, populations, reading, folds):
         net, mean, sd = nets[fold][0]
-        planes, zones = read_planes(cells, reads, populations[fold], reading)
-        for k in np.flatnonzero(zones.any((1, 2))):
-            levels, output = block_outputs(net, planes[[k]])
-            output = ((output[0] - mean) / sd).numpy()
-            for row, col in largest_outputs(output, zones[k], cells['cm'][reads[0]], 1 if k else FREE_PEAKS):
-                y, x = row / output.shape[0], col / output.shape[1]
-                at = [level[0, :, row * level.shape[2] // output.shape[0], col * level.shape[3] // output.shape[1]].numpy() for level in levels]
-                out.append(dict(fold=fold, group=person[foot] % PERSON_GROUPS, lesion=k > 0, output=output[row, col],
-                                position=np.array([y, x, y ** 2, x ** 2, y * x])) | dict(zip(LEVELS, at)))
+        levels, output = block_outputs(net, planes)
+        output = ((output[0] - mean) / sd).numpy()
+        for row, col in largest_outputs(output, zone, cm, FREE_PEAKS if label == LESION_FREE else 1):
+            at = [level[0, :, row * level.shape[2] // output.shape[0], col * level.shape[3] // output.shape[1]].numpy() for level in levels]
+            out.append(dict(fold=fold, group=groups[foot], label=label, output=output[row, col], position=position_features(row, col, output.shape)) | dict(zip(LEVELS, at)))
     return pd.DataFrame(out)
 
 
@@ -249,26 +280,55 @@ def ridge(features, lesion, penalty):
     return np.linalg.solve(features.T @ features + penalty * len(features) * np.eye(features.shape[1]), features.T @ np.where(lesion, 1.0, -1.0))
 
 
+def fitted_probe(features, lesion, group, held_out):
+    """The ridge probe that scores cells by their features, fitted without one group of people, its penalty chosen on another."""
+    training, choice = group != held_out, group == (held_out + 1) % PERSON_GROUPS
+    mean, sd = features[training].mean(0), features[training].std(0)
+    standardized = lambda cells: (cells - mean) / np.maximum(sd, SD_FLOOR * np.median(sd))
+    score = lambda z, weights: np.c_[z, np.ones(len(z))] @ weights
+    z, fitted = standardized(features), training & ~choice
+    penalty = max(PENALTIES, key=lambda p: auc(score(z[choice], ridge(z[fitted], lesion[fitted], p)), lesion[choice]))
+    weights = ridge(z[training], lesion[training], penalty)
+    return lambda cells: score(standardized(cells), weights)
+
+
 def probe(features, lesion, group):
-    """A ridge probe's score of each cell, fitted on the other groups of people, its penalty chosen on one of them."""
+    """A ridge probe's score of each cell, fitted on the other groups of people."""
     scores = np.zeros(len(lesion))
-    score = lambda cells, weights: np.c_[cells, np.ones(len(cells))] @ weights
     for held_out in range(PERSON_GROUPS):
-        test, training, choice = group == held_out, group != held_out, group == (held_out + 1) % PERSON_GROUPS
-        mean, sd = features[training].mean(0), features[training].std(0)
-        z = (features - mean) / np.maximum(sd, SD_FLOOR * np.median(sd))
-        fitted = training & ~choice
-        penalty = max(PENALTIES, key=lambda p: auc(score(z[choice], ridge(z[fitted], lesion[fitted], p)), lesion[choice]))
-        scores[test] = score(z[test], ridge(z[training], lesion[training], penalty))
+        test = group == held_out
+        scores[test] = fitted_probe(features, lesion, group, held_out)(features[test])
     return scores
 
 
 def separation_readout(directory, reading):
-    """The AUC of the output and of each level's probe, the mean over the folds' nets weighted by their cells."""
-    folds = [part for _, part in peak_cells(directory, reading).groupby('fold')]
-    mean_auc = lambda score: np.average([auc(score(part), part.lesion.to_numpy()) for part in folds], weights=[len(part) for part in folds])
-    of_level = lambda part, level: probe(np.c_[np.stack(part.position), np.stack(part[level])], part.lesion.to_numpy(), part.group.to_numpy())
-    return dict(output=mean_auc(lambda part: part.output.to_numpy())) | {level: mean_auc(partial(of_level, level=level)) for level in LEVELS}
+    """{condition: the AUC of the output and of each level's probe}, the mean over the folds' nets weighted by their cells."""
+    cells, out = peak_cells(directory, reading), {}
+    for condition in CONDITIONS:
+        folds = [part for _, part in cells[cells.label.isin([condition, LESION_FREE])].groupby('fold')]
+        lesion = lambda part: (part.label == condition).to_numpy()
+        mean_auc = lambda score: np.average([auc(score(part), lesion(part)) for part in folds], weights=[len(part) for part in folds])
+        of_level = lambda part, level: probe(np.c_[np.stack(part.position), np.stack(part[level])], lesion(part), part.group.to_numpy())
+        out[condition] = dict(output=mean_auc(lambda part: part.output.to_numpy())) | {level: mean_auc(partial(of_level, level=level)) for level in LEVELS}
+    return out
+
+
+def level_maps(directory, reading, foot, planes, condition='pre_ulcer'):
+    """What each level of the foot's net holds for a lesion of a condition at every cell of one read of the foot: the level's probe, fitted on
+    other people, in SDs over the cells of the foot."""
+    fold, held_out = person_folds()[foot], person_groups()[foot]
+    cells = peak_cells(directory, reading, [fold])
+    cells = cells[cells.label.isin([condition, LESION_FREE])]
+    (net, _, _), valid = fold_nets(WEIGHTS / reading, 'cpu')[0][fold][0], planes[0, VALID].numpy() > 0
+    rows, cols = np.indices(valid.shape)
+    position = np.stack(position_features(rows.ravel(), cols.ravel(), valid.shape), 1)
+    out = {}
+    for level, features in zip(LEVELS, block_outputs(net, planes)[0]):
+        held = features[0].numpy()[:, rows.ravel() * features.shape[2] // len(rows), cols.ravel() * features.shape[3] // cols.shape[1]].T
+        score = fitted_probe(np.c_[np.stack(cells.position), np.stack(cells[level])], (cells.label == condition).to_numpy(), cells.group.to_numpy(), held_out)
+        values = score(np.c_[position, held]).reshape(valid.shape)
+        out[level] = (values - values[valid].mean()) / values[valid].std()
+    return out
 
 
 def computed(directory, task):
@@ -287,5 +347,5 @@ def internal_readouts(directory, workers=6):
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(internal_readouts(REPORTED / 'lesions'), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(internal_readouts(REPORTED / 'test'), indent=1) + '\n')
     print('wrote', RESULTS)

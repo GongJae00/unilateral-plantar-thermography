@@ -1,13 +1,13 @@
 {
   "model": {
+    "width": 16,
     "other_foot_dropout": 0.5,
     "toe_window": 5,
-    "toe_sites": 0.5,
     "steps": 12000,
     "seeds": [0, 1, 2]
   },
   "readings": {
-    "two_foot": {"reads_other_foot": true, "toe_alarm_rate": 0.2},
-    "one_foot": {"reads_other_foot": false, "toe_alarm_rate": 0.12}
+    "one_foot": {"reads_other_foot": false},
+    "two_foot": {"reads_other_foot": true, "whole_foot_c": 2.2}
   }
 }

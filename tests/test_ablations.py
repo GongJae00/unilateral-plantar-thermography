@@ -27,8 +27,8 @@ def test_the_reader_is_affine_in_its_input():
 
 @pytest.mark.parametrize('name', list(A.ABLATIONS))
 def test_first_fold_scores_equal_the_reported_scores(name, reported, assert_reported_scores):
-    reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / 'lesions')).items() if person_folds()[foot] == 0}
-    assert_reported_scores(A.score(name, reported / 'lesions', reads, reported / 'weights' / name, 5), f'scores/{name}_scores.csv', atol=1e-5)
+    reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / 'test')).items() if person_folds()[foot] == 0}
+    assert_reported_scores(A.score(name, reported / 'test', reads, reported / 'weights' / name, 5), f'test/scores/{name}_scores.csv', atol=1e-5)
 
 
 @pytest.mark.parametrize('name', AFTER_STEPS)

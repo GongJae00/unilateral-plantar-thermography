@@ -40,8 +40,8 @@ def test_woodbury_map_equals_explicit_covariance():
 
 
 def test_first_fold_scores_equal_the_reported_scores(reported, assert_reported_scores):
-    directory, folds = reported / 'lesions', person_folds()
+    directory, folds = reported / 'test', person_folds()
     reads = main_reads(stored_reads(directory))
     fits = F.fit_fold(0, *inaoe_pairs(), F.lesion_free_maps(directory, reads, 4))
     scores = pd.concat([F.foot_scores(directory, foot, rows, fits) for foot, rows in reads.items() if folds[foot] == 0])
-    assert_reported_scores(scores, 'scores/filters_scores.csv')
+    assert_reported_scores(scores, 'test/scores/filters_scores.csv')

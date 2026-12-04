@@ -38,12 +38,13 @@ import transformers
 from scipy import ndimage
 
 from alarm import score as S
-from alarm.net import POPULATION_MIN_FEET, UNet, scored_region, toe_body
+from alarm.net import POPULATION_MIN_FEET, UNet, scored_region
 from data.inaoe import N_FOLDS, REPORTED
 from detectors.filters import (FWHM_PER_SIGMA, SD_FLOOR_DEGC, correlate, covered_mean, kernel_1d, pair_signals, read_signals,
                                reads_other_foot)
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
+from lesions.placement import map_peak
 
 CONFIG = json.loads(Path('configs/detectors.json').read_text())
 KINDS = ['patchcore', 'padim', 'inpainting', 'denoising']
@@ -309,8 +310,8 @@ def train_net(spec, z, w, scale, fold, device):
 
 
 def foot_scores(name, spec, model, fit, directory, foot, rows):
-    """The detector's outputs (alarm.net.toe_body, in columns <name>_toe, <name>_body and so on) for the given cache rows of
-    one INAOE foot."""
+    """The largest value of the detector's map over the reading region and its distance to the lesion in cm (columns <name> and
+    <name>_cm) for the given cache rows of one INAOE foot."""
     cells = stored_cells(directory, foot)
     temp, mask, zone, cell_cm = cells['temp'][rows], cells['mask'][rows], cells['zone'][rows], cells['cm'][rows]
     ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
@@ -318,9 +319,9 @@ def foot_scores(name, spec, model, fit, directory, foot, rows):
     w = valid & fit['covered']
     z = standardized(signal, w, fit).astype(np.float32)
     maps = MAPS[spec['kind']](spec, model, z, w, cell_cm[0])
-    outputs = [toe_body(statistic_map, scored_region(m, ref_mask, reads_other_foot(spec)), lesion_zone, c)
-               for statistic_map, m, lesion_zone, c in zip(maps, mask, zone, cell_cm)]
-    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows)).join(pd.DataFrame(outputs).add_prefix(f'{name}_'))
+    peaks = [map_peak(np.where(scored_region(m, ref_mask, reads_other_foot(spec)), statistic_map, -np.inf), lesion_zone, c)
+             for statistic_map, m, lesion_zone, c in zip(maps, mask, zone, cell_cm)]
+    return pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows)).join(pd.DataFrame(peaks, columns=[name, f'{name}_cm']))
 
 
 def fold_inputs(spec, fold):
@@ -364,7 +365,7 @@ if __name__ == '__main__':
     score.add_argument('name', choices=list(DETECTORS))
     score.add_argument('--weights', type=Path, help='the folds\' nets of a trained detector (default: the reported ones)')
     score.add_argument('--out', type=Path, required=True)
-    score.add_argument('--tables', type=Path, default=REPORTED / 'lesions')
+    score.add_argument('--tables', type=Path, default=REPORTED / 'test')
     score.add_argument('--workers', type=int, default=1)
     args = parser.parse_args()
     torch.set_num_threads(1)

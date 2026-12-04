@@ -44,14 +44,15 @@ ZONES = [*TOE_ZONES, *LINE_ZONES, *MIDFOOT_ZONES, 'heel']
 MAX_TRIES = 200
 
 
-def largest(mask):
-    components, _ = ndimage.label(mask)
+def largest(mask, neighbors=None):
+    components, _ = ndimage.label(mask, neighbors)
     return components == np.bincount(components.ravel())[1:].argmax() + 1
 
 
 def foot_frame(temp, mask, pixel_mm):
     """The pixels a center may take (reliable) and those a lesion's heat may occupy (tissue: inside the outline and kept by
-    the layer's gate; the rim is kept, so that a lesion does not depend on the layer's 4 mm trust ramp), the uv -> image map
+    the layer's gate; the rim is kept, so that a lesion does not depend on the layer's 4 mm trust ramp). A center lies on the
+    tissue's one large piece: not in a hole that the outline leaves between toes, nor on a few pixels apart. Also the uv -> image map
     of the trimmed outline's rigid atlas fit, its three landmarks in uv and its front edge. The fit converts the atlas
     truncation with the capture's own pixel size (the layer's cells use layer.cells' fit pixel instead)."""
     trimmed = largest(ndimage.binary_fill_holes(trimmed_outline(temp, mask, pixel_mm)))
@@ -73,8 +74,8 @@ def foot_frame(temp, mask, pixel_mm):
     known = np.isfinite(front)
     front_u = lambda v: np.interp(v, ((bins[:-1] + bins[1:]) / 2)[known], front[known])
 
-    return dict(reliable=reliability(temp, trimmed, pixel_mm, PLACEMENT_GATE_DROP_C) > 0.5,
-                tissue=(reliability(temp, mask, pixel_mm) > 0) & mask,
+    tissue = (reliability(temp, mask, pixel_mm) > 0) & mask
+    return dict(reliable=(reliability(temp, trimmed, pixel_mm, PLACEMENT_GATE_DROP_C) > 0.5) & largest(tissue, np.ones((3, 3))), tissue=tissue,
                 origin=origin, basis=basis, medial=medial, lateral=lateral, heel=heel, front_u=front_u)
 
 
@@ -108,17 +109,25 @@ def draw(frame, zone, rng):
             return np.array([row, col])
 
 
+def nearest_zone(frame, pixels):
+    """The zone whose middle lies nearest to each pixel (row, column) in the foot's uv coordinates, scaled to its length and width."""
+    uv = (pixels - frame['origin']) @ np.linalg.inv(frame['basis'])
+    middles = np.array([zone_point(frame, zone, lambda low, high: (low + high) / 2) for zone in ZONES])
+    size = np.linalg.norm(frame['basis'], axis=1)
+    return np.array(ZONES)[np.hypot(*((uv[:, None] - middles) * size).transpose(2, 0, 1)).argmin(1)]
+
+
 def lesion_center(zone):
     """A lesion's center on the cells: the centroid of its zone, in cells."""
     return np.argwhere(zone).mean(0)
 
 
 def peak_distance(cell, zone, cm):
-    """Distance in cm from a cell to the lesion's center; cm is the (row, col) cell size."""
-    return float(np.hypot(*((np.array(cell) - lesion_center(zone)) * cm)))
+    """Distance in cm from a cell to the lesion: 0 on it, else the distance to its center; cm is the (row, col) cell size."""
+    return 0.0 if zone[tuple(cell)] else float(np.hypot(*((np.array(cell) - lesion_center(zone)) * cm)))
 
 
 def map_peak(values, zone, cm):
-    """(largest value of a map, distance in cm from its cell to the lesion's center); NaN distance where no value is finite."""
+    """(largest value of a map, distance in cm from its cell to the lesion); NaN distance where no value is finite."""
     peak = np.unravel_index(values.argmax(), values.shape)
     return values[peak], peak_distance(peak, zone, cm) if np.isfinite(values[peak]) else np.nan

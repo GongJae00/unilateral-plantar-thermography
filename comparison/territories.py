@@ -33,12 +33,12 @@ import torch
 
 from alarm.net import READINGS, alarm_map, foot_planes, scored_region
 from alarm.score import WEIGHTS, fold_nets
-from alarm.thresholds import value_at_rank
 from comparison import criteria as C
 from data.inaoe import ANGIOSOMES, REPORTED
+from detectors.rules import mean_offset
 from layer.atlas import GRID
-from layer.cells import TOE_ROWS, inaoe_pairs, person_folds, reading_region
-from lesions.conditions import COOLING_DEGC, COOLINGS, POSTERIOR_TIBIAL, cooling_field
+from layer.cells import inaoe_pairs, person_folds, reading_region
+from lesions.altered_feet import COOLING_DEGC, COOLINGS, POSTERIOR_TIBIAL, cooling_field
 from lesions.build import stored_cells, stored_reads
 
 RESULTS = Path('results/territories.json')
@@ -88,7 +88,7 @@ def spread_and_cooling(feet):
         scale = np.stack([free[folds != fold].std(0) for fold in folds])
         coldest = lambda values: ((center - values) / scale).max(1)
         of_people = np.array([coldest(free)[people == person].max() for person in np.unique(people)])
-        called = value_at_rank(of_people, int(round(FALSE_CALLS * len(of_people))))
+        called = C.value_at_rank(of_people, int(round(FALSE_CALLS * len(of_people))))
         contrast_change[reading], told_apart[reading] = {}, {}
         for k, name in enumerate([*ANGIOSOMES, 'PT']):
             fields = [cooling_field(foot['mask'], foot['territories'][name], foot['cm']) / COOLING_DEGC for foot in feet.values()]
@@ -111,20 +111,16 @@ def cold_part(part, foot):
 
 
 def largest_outputs(feet, changes, reading, model):
-    """One row per foot, its temperatures and the other foot's changed: the person, the largest output over the toe rows and
-    over the rest of the reading region, and their cells."""
-    nets, populations = model
-    toes, rows = np.indices(GRID)[0] < TOE_ROWS, []
+    """One row per foot, its temperatures and the other foot's changed: the person, how much warmer the foot is than the other, the
+    largest output over the reading region, and its cell."""
+    (nets, populations), rows = model, []
     for number, foot in feet.items():
         fold = person_folds()[number]
         temp, other = foot['temp'] + foot['mask'] * changes[number], foot['ref_temp'] + foot['ref_mask'] * changes[foot['other']]
         planes = foot_planes(temp[None].astype(np.float32), foot['mask'][None], other.astype(np.float32), foot['ref_mask'], foot['cm'], populations[fold], READINGS[reading])
         output, region = alarm_map(nets[fold], planes)[0], scored_region(foot['mask'], foot['ref_mask'], READINGS[reading]['reads_other_foot'])
-        row = dict(person=foot['person'])
-        for part, cells in dict(toe=region & toes, body=region & ~toes).items():
-            values = np.where(cells, output, -np.inf)
-            row |= {f'{reading}_{part}': values.max(), f'{part}_cell': values.argmax()}
-        rows.append(row)
+        values = np.where(region, output, -np.inf)
+        rows.append({'person': foot['person'], 'warmer_c': mean_offset(temp, foot['mask'], other, foot['ref_mask']), reading: values.max(), 'cell': values.argmax()})
     return pd.DataFrame(rows)
 
 
@@ -137,12 +133,10 @@ def alarms(feet):
     for reading in READINGS:
         model = fold_nets(WEIGHTS / reading, 'cpu')
         outputs = {case: largest_outputs(feet, changes, reading, model) for case, changes in (dict(uncooled=dict.fromkeys(feet, 0)) | cases).items()}
-        thresholds = C.detector_thresholds(outputs['uncooled'].groupby('person')[[f'{reading}_toe', f'{reading}_body']].max(), reading)
+        thresholds = C.detector_thresholds(outputs['uncooled'].groupby('person')[[reading, 'warmer_c']].max(), reading)
         before, out[reading] = C.fires(outputs['uncooled'], thresholds), {}
         for case, of_feet in outputs.items():
-            margins = np.stack([of_feet[column] - limit for column, limit in thresholds.items()], 1)
-            peaks = np.where(margins.argmax(1) == 0, of_feet.toe_cell, of_feet.body_cell)
-            alarmed = C.fires(of_feet, thresholds)
+            peaks, alarmed = of_feet.cell.to_numpy(), C.fires(of_feet, thresholds)
             added = alarmed & ~before
             out[reading][case] = dict(people=pd.Series(alarmed).groupby(of_feet.person).any().mean(), feet=alarmed.sum(), added=added.sum(),
                                       added_in_heel={half: cells[added, peaks[added]].sum() for half, cells in heel.items()},
@@ -157,5 +151,5 @@ def territory_readouts(directory):
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(territory_readouts(REPORTED / 'lesions'), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(territory_readouts(REPORTED / 'test'), indent=1) + '\n')
     print('wrote', RESULTS)

@@ -1,11 +1,11 @@
-"""comparison/territories.py: the cold parts, the contrast, and the alarm rates of the territory that comparison/conditions.py cools
+"""comparison/territories.py: the cold parts, the contrast, and the alarm rates of the territory that comparison/altered_feet.py cools
 with its own stored build."""
 import json
 
 import numpy as np
 import pytest
 
-from comparison import conditions, territories as T
+from comparison import altered_feet, territories as T
 
 
 def foot(planted_foot):
@@ -38,7 +38,7 @@ def test_a_spot_hardly_moves_a_contrast_that_a_cooled_territory_moves_whole():
 
 
 def test_alarm_rates_equal_those_of_the_cooled_builds():
-    alarms, cooled = (json.loads(path.read_text()) for path in (T.RESULTS, conditions.RESULTS))
+    alarms, cooled = (json.loads(path.read_text()) for path in (T.RESULTS, altered_feet.RESULTS))
     for reading, cases in alarms['alarms'].items():
         for sides in T.COOLINGS:
             rate = cooled['cooled territory'][sides]['alarm_rate'][reading]

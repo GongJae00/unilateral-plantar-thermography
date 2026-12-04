@@ -24,14 +24,12 @@ def test_warm_territory_and_hot_spot():
     offset = 0.4 * angiosomes[1].mean() + 2 * spot.mean()
 
     two_feet = A.territory_difference(temp, mask, ref_temp, mask, angiosomes, spot, cm)
-    share = spot[angiosomes[2] & region].mean()
-    np.testing.assert_allclose([two_feet['angiosome_two_foot_foot'], two_feet['angiosome_two_foot']], [0.4 - offset, 2 * share - offset])
     one_foot = A.above_territory(temp, mask, angiosomes, spot, cm)
-    np.testing.assert_allclose([one_foot['angiosome_one_foot_foot'], one_foot['angiosome_one_foot']], 2 - 2 * share)
-    assert two_feet['angiosome_two_foot_peak_cm'] > 5 > 0.3 > one_foot['angiosome_one_foot_peak_cm']
+    np.testing.assert_allclose([two_feet['angiosome_two_foot'], one_foot['angiosome_one_foot']], [0.4 - offset, 2 - 2 * spot[angiosomes[2] & region].mean()])
+    assert two_feet['angiosome_two_foot_cm'] > 5 and one_foot['angiosome_one_foot_cm'] == 0
 
 
 def test_first_fold_scores_equal_the_reported_scores(reported, assert_reported_scores):
-    directory, folds, masks = reported / 'lesions', person_folds(), inaoe_pairs()[0]['angio']
+    directory, folds, masks = reported / 'test', person_folds(), inaoe_pairs()[0]['angio']
     scores = pd.concat([A.foot_scores(directory, foot, rows, masks[foot]) for foot, rows in main_reads(stored_reads(directory)).items() if folds[foot] == 0])
-    assert_reported_scores(scores, 'scores/angiosomes_scores.csv')
+    assert_reported_scores(scores, 'test/scores/angiosomes_scores.csv')

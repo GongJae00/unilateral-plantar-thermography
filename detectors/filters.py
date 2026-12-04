@@ -15,8 +15,7 @@ and reading region it takes. Their settings are in configs/detectors.json.
                  feet or more hold it), and the statistic of a cell is the largest standardized value over the bank's
                  scales.
 
-A read's two outputs are the largest statistic over the reading region in the toe rows and in the rest, read as the model's
-are (alarm.net.toe_body).
+A read's output is the largest statistic over the reading region, as the model's is.
 
     OMP_NUM_THREADS=1 uv run python -m detectors.filters --out <folder> [--tables <lesions build>]
 writes filters_scores.csv, every filter's columns on the build's lesion-free reads and its lesion reads at RISE.
@@ -32,11 +31,12 @@ import pandas as pd
 import torch
 from scipy import ndimage
 
-from alarm.net import POPULATION_MIN_FEET, READINGS, pair_planes, pair_tensors, scored_region, toe_body
+from alarm.net import POPULATION_MIN_FEET, READINGS, pair_planes, pair_tensors, scored_region
 from data.inaoe import N_FOLDS, REPORTED
 from detectors.rules import tolerant_map
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
+from lesions.placement import map_peak
 
 CONFIG = json.loads(Path('configs/detectors.json').read_text())
 BANK, SD_FLOOR_DEGC = CONFIG['bank'], CONFIG['sd_floor_degc']     # below the floor a cell's spread is not trusted
@@ -212,8 +212,8 @@ def fit_fold(fold, pairs, scale, free_maps):
 
 
 def foot_scores(directory, foot, rows, fits):
-    """Every filter's outputs (alarm.net.toe_body, in columns <filter>_toe, <filter>_body and so on) for the given cache rows
-    of one INAOE foot."""
+    """The largest value of every filter's map over the reading region and its distance to the lesion in cm (columns <filter> and
+    <filter>_cm) for the given cache rows of one INAOE foot."""
     cells = stored_cells(directory, foot)
     temp, mask, zone, cell_cm = cells['temp'][rows], cells['mask'][rows], cells['zone'][rows], cells['cm'][rows]
     ref_temp, ref_mask = cells['ref_temp'][0], cells['ref_mask'][0]
@@ -225,8 +225,8 @@ def foot_scores(directory, foot, rows, fits):
             maps = whitened_maps(spec, fits[name], temp, mask, ref_temp, ref_mask, cell_cm[0])
         else:
             maps = [standardized_statistic(spec, fits[name], raw) for raw in unstandardized[name]]
-        outputs = [toe_body(m, r, z, c) for m, r, z, c in zip(maps, regions[spec['reading']], zone, cell_cm)]
-        columns.append(pd.DataFrame(outputs).add_prefix(f'{name}_'))
+        peaks = [map_peak(np.where(r, m, -np.inf), z, c) for m, r, z, c in zip(maps, regions[spec['reading']], zone, cell_cm)]
+        columns.append(pd.DataFrame(peaks, columns=[name, f'{name}_cm']))
     return pd.concat(columns, axis=1)
 
 
@@ -243,7 +243,7 @@ def filter_scores(directory, workers):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--tables', type=Path, default=REPORTED / 'lesions')
+    parser.add_argument('--tables', type=Path, default=REPORTED / 'test')
     parser.add_argument('--workers', type=int, default=6)
     args = parser.parse_args()
     torch.set_num_threads(1)

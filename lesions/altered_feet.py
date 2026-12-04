@@ -1,5 +1,5 @@
-"""Four conditions the planted lesions are read under, each a build derived from the reported lesions build that keeps INAOE's
-lesion-free reads and its lesion reads at RISE.
+"""The pre-ulcerative lesions on altered feet: three changes, each a build derived from the test build that keeps INAOE's lesion-free
+reads and its lesion reads at RISE.
 
   mirrored warmth  the other foot warm at the lesion's mirrored site, as when pre-ulcerative warming is bilateral or the
                    other foot is inflamed at the same site. The other foot's read gains mirror_share times the lesion's
@@ -8,27 +8,23 @@ lesion-free reads and its lesion reads at RISE.
                    its own outline, callus and blur are not simulated again.
   cut feet         a minor amputation of the great toe or of all toes: the cut cells leave the foot (temperature 0, as
                    outside any foot) and the lesions planted in the cut zones leave the build.
-  flat other foot  the other foot's temperatures replaced by their mean over its outline, the outline kept: the input of
-                   the two-foot reading without the other foot's temperature pattern, read over the same region at the same
-                   toe alarm rate, so the two-foot reading of the reported build minus that of this one is what it takes from
-                   that pattern.
   cooled territory the posterior tibial territory (the medial calcaneal and both plantar angiosomes, INAOE's own
                    masks of the foot: about four fifths of the sole, all but the lateral heel) cooled by COOLING_DEGC
                    on average on the right foot or on both, as in peripheral arterial disease, each foot's other-foot
                    plane being its partner's read, cooled with it. A lesion keeps its rise over the skin around it, though
                    a foot short of blood may warm less when it is inflamed.
 
-Mirrored warmth leaves the lesion-free reads, and so the thresholds, as they were; the other conditions set theirs on their
-own lesion-free feet. The builds are written by
+Mirrored warmth leaves the lesion-free reads, and so the thresholds, as they were; the other two set theirs on their own
+lesion-free feet. The builds are written by
 
-    uv run python -m lesions.conditions --out <dir> [--source <lesions build>]
+    uv run python -m lesions.altered_feet --out <dir> [--source <lesions build>]
 
-as <dir>/mirror_0.5, mirror_1, cut_hallux, cut_toes, flat_other_foot, cooled_one_foot and cooled_both_feet, each holding
-rows.csv and cache/ (as lesions/build.py writes them). Their rule statistics and the model's outputs in its two readings,
-which comparison.conditions reads, are written by
+as <dir>/mirror_0.5, mirror_1, cut_hallux, cut_toes, cooled_one_foot and cooled_both_feet, each holding rows.csv and cache/ (as
+lesions/build.py writes them). Their rule statistics and the model's outputs in its two readings, which comparison.altered_feet
+reads, are written by
 
-    OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <dir>/<condition>
-    uv run python -m alarm.score --reading two_foot|one_foot --tables <dir>/<condition>
+    OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <dir>/<name>
+    uv run python -m alarm.score --tables <dir>/<name>
 """
 import argparse
 from pathlib import Path
@@ -40,7 +36,7 @@ from scipy import ndimage
 from data.inaoe import ANGIOSOMES, REPORTED
 from layer.atlas import GRID
 from layer.cells import TOE_ROWS, inaoe_pairs
-from lesions.build import RISE, stored_cells
+from lesions.build import RISE, stored_cells, stored_reads
 
 MIRROR_SHARES = [0.5, 1.0]
 CUT_ZONES = {'hallux': {'hallux'}, 'toes': {'hallux', 'toes2_5'}}
@@ -62,9 +58,9 @@ def cut_cells(cut):
 
 
 def stored_rows(source, cut_zones=()):
-    """The rows, as written, of INAOE's lesion-free reads and of its lesion reads at RISE outside the cut zones."""
-    rows = pd.read_csv(source / 'rows.csv', keep_default_na=False, low_memory=False)
-    at_rise = (rows.read == 'lesion') & (pd.to_numeric(rows.amplitude, errors='coerce') == RISE) & ~rows.zone.isin(cut_zones)
+    """The rows of INAOE's lesion-free reads and of its pre-ulcerative lesions at RISE outside the cut zones."""
+    rows = stored_reads(source)
+    at_rise = (rows.condition == 'pre_ulcer') & (rows.rise_c == RISE) & ~rows.zone.isin(cut_zones)
     return rows[(rows.dataset == 'INAOE') & ((rows.read == 'free') | at_rise)].copy()
 
 
@@ -99,13 +95,6 @@ def cut_build(source, folder, cut):
         return dict(temp=np.where(mask, stored['temp'][old], 0).astype(np.float32), mask=mask, ref=np.arange(len(old)),
                     ref_temp=stored['ref_temp'][stored['ref'][old]], ref_mask=stored['ref_mask'][stored['ref'][old]])
     derived_build(source, folder, stored_rows(source, CUT_ZONES[cut]), arrays)
-
-
-def flat_build(source, folder):
-    def arrays(stored, old, foot):
-        flat = [np.where(mask, temp[mask].mean(), 0) for temp, mask in zip(stored['ref_temp'], stored['ref_mask'])]
-        return dict(ref=stored['ref'][old], ref_temp=np.stack(flat).astype(np.float32), ref_mask=stored['ref_mask'])
-    derived_build(source, folder, stored_rows(source), arrays)
 
 
 def posterior_tibial(pairs):
@@ -143,19 +132,18 @@ def cooled_build(source, folder, sides):
     derived_build(source, folder, rows, arrays)
 
 
-def condition_builds(source, out):
+def altered_builds(source, out):
     for share in MIRROR_SHARES:
         mirrored_build(source, out / f'mirror_{share:g}', share)
     for cut in CUT_ZONES:
         cut_build(source, out / f'cut_{cut}', cut)
-    flat_build(source, out / 'flat_other_foot')
     for name, sides in COOLINGS.items():
         cooled_build(source, out / f'cooled_{name}', sides)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--source', type=Path, default=REPORTED / 'lesions')
+    parser.add_argument('--source', type=Path, default=REPORTED / 'test')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    condition_builds(args.source, args.out)
+    altered_builds(args.source, args.out)

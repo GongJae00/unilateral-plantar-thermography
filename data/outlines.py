@@ -5,10 +5,15 @@ image, and on the visible image the skin of the ankle runs on from the heel. The
 ImageNet ResNet-34 whose classes are background, the foot on the image's left and the foot on its right, so that soles that
 touch stay two feet.
 
-Its labels are the pixels on which two rough outlines agree (data/external.py), foot or background, the rest unlabeled, so that a
-part one of them dropped or added is decided by what that part looks like in the other captures. Over the toes these are SAM2's
-on the visible image and the thermal segmenter's, which drops toes. Behind the front FRONT of the foot SAM2 runs on along the
-ankle, so IAC-TecMed's own masks take its place, and what lies farther than RIM_PX from the segmenter's foot is background.
+Its labels are the pixels on which two rough outlines agree, foot or background, the rest unlabeled, so that a part one of them
+dropped or added is decided by what that part looks like in the other captures. The rough outlines lie in OUTLINES: 'visible', each
+foot on the visible image, by SAM2 prompted with a box around it, and 'thermal', the foot pixels that a U-Net finds, trained on
+PT-3's outlines and on outlines drawn for this study on STANDUP. Over the toes the labels are SAM2's and the segmenter's, which
+drops toes. Behind the front FRONT of the foot SAM2 runs on along the ankle, so IAC-TecMed's own masks take its place, and what
+lies farther than RIM_PX from the segmenter's foot is background. The nets learn from the captures whose rough outlines agree about
+the foot itself, not only about its rim: Dice of at least MIN_DICE over either foot and MIN_TOE_DICE within either toe end, where a
+whole row of toes is at stake yet weighs too little in the foot's Dice to move it. They are 72 of IAC-TecMed's 76 captures and 79
+of CINVESTAV's 103. SAM2's outline failed a check by eye on 15 of CINVESTAV's, which therefore have no rough outline.
 
 The visible image does not lie on the thermal one. CINVESTAV's is a crop of known size that is only shifted, and IAC-TecMed's
 also differs by up to 3 % in scale, so it is laid on the thermal image by the shift, or the similarity, that best fits its
@@ -17,8 +22,9 @@ others, so that the net takes from the visible image what is foot and from the t
 three times, on both images and on either alone, and the probabilities are averaged, since what one image misleads the net about
 the other seldom does.
 
-The captures fall into FOLDS folds, IAC-TecMed's by person and CINVESTAV's by session, and the SEEDS nets that outline a capture
-were not trained on its fold. The sessions are those comparison/sessions.py finds where the rough outlines agree, stored beside
+Every capture is read by nets that did not learn from it. Those with rough outlines fall into FOLDS folds, IAC-TecMed's by person and
+CINVESTAV's by session, and the SEEDS nets that outline a capture were not trained on its fold. The 15 others are outlined by the
+nets of every fold. The sessions are those comparison/sessions.py finds where the rough outlines agree, stored beside
 them, since the ones of a lesions build need these outlines first. On the outlines drawn here one session is longer by a
 capture, IR100068, on which the nets that outline its other two, IR100066 and IR100067, were trained.
 
@@ -40,8 +46,9 @@ from scipy import ndimage, optimize
 from skimage.draw import polygon2mask
 from skimage.measure import find_contours
 
-from data.external import CINVESTAV, IAC, OUTLINES, captures, front, iac_people, rough_outlines
+from data.external import CINVESTAV, IAC, OUTLINES, captures, iac_own_outlines, iac_people
 
+MIN_DICE, MIN_TOE_DICE, TOE_END = 0.90, 0.80, 0.25     # of two rough outlines, over a foot and over the front TOE_END of its length; set by looking at the outlines
 PHOTO_CROP = (120, 90, 520, 390)           # CINVESTAV's thermal field in its visible image (the README's)
 PHOTO_MEAN, PHOTO_SD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])     # ImageNet's
 SEARCH_PX, CUT_PX = 12, 5.0                # the registration's first search, and the distance beyond which an edge point no longer pulls
@@ -57,6 +64,46 @@ POINT_PX, OFFSET_PX = 0.5, 0.25            # between the points of the path, and
 GRADIENT_SIGMA = 0.8                       # pixels
 HALF_GRADIENT = 0.5                        # degC per pixel at which an edge earns half of what the sharpest earns
 STAY, TURN = 0.6, 0.15                     # the cost of the full reach, and of one offset step between neighbors
+
+
+def rough_outlines(capture):
+    """The feet on the image's left and right by SAM2 on the visible image; the same as the capture is checked by, which are
+    IAC-TecMed's own; and the thermal segmenter's foot pixels."""
+    dataset, name = capture['dataset'], capture['name']
+    visible = np.load(OUTLINES / f'visible_{dataset}' / f'{name}.npz')
+    sam2 = visible['image_left'], visible['image_right']
+    return sam2, iac_own_outlines(name) if dataset == 'IAC' else sam2, np.load(OUTLINES / f'thermal_{dataset}' / f'{name}.npy') > 0
+
+
+def dice(a, b):
+    return 2 * (a & b).sum() / (a.sum() + b.sum())
+
+
+def nearest_piece(visible, other_visible, segmented):
+    """The thermal segmenter's component overlapping a foot's visible-image outline most, once each of its pixels has gone to
+    the nearer foot, because where two soles touch it returns one blob for both."""
+    nearer = ndimage.distance_transform_edt(~visible) < ndimage.distance_transform_edt(~other_visible)
+    components, _ = ndimage.label(segmented & nearer)
+    return components == np.bincount(components[visible], minlength=2)[1:].argmax() + 1
+
+
+def front(foot, share):
+    """The pixels ahead of the line that cuts off the front share of the foot's length along its long axis; toes point to row 0."""
+    points = np.argwhere(foot).astype(float)
+    center = points.mean(0)
+    axis = np.linalg.svd(points - center, full_matrices=False)[2][0]
+    along = ((np.indices(foot.shape).reshape(2, -1).T - center) @ (axis if axis[0] < 0 else -axis)).reshape(foot.shape)
+    return along >= along[foot].max() - share * np.ptp(along[foot])
+
+
+def rough_outlines_agree(visible, segmented):
+    """Whether the segmenter and the two feet on the visible image agree about the feet themselves."""
+    def dices(foot, other):
+        thermal = nearest_piece(foot, other, segmented)
+        toes = front(foot | thermal, TOE_END)
+        return dice(foot, thermal), dice(foot & toes, thermal & toes)
+    whole, toes = np.min([dices(*visible), dices(*visible[::-1])], 0)
+    return whole >= MIN_DICE and toes >= MIN_TOE_DICE
 
 
 def edge(mask):
@@ -118,21 +165,23 @@ def agreed(feet, segmented, background):
     return labels
 
 
-def example(capture):
-    """A capture's input (red, green, blue, temperature) and its labels: 0 background, 1 the image-left foot, 2 the image-right one."""
-    sam2, segmented = rough_outlines(capture['dataset'], capture['name'])
-    shift_only = capture['dataset'] == 'CINVESTAV'
-    pose, own_pose = (registration(feet, segmented, shift_only) for feet in (sam2, capture['own']))
+def image_planes(capture, pose):
+    """A capture's input: red, green and blue of the visible image under the pose, and the temperature."""
     low, high = np.percentile(capture['temp'], [1, 99])
     thermal = np.clip((capture['temp'] - low) / (high - low), -0.2, 1.2) * 2 - 1
     colors = laid((photo(capture) / 255 - PHOTO_MEAN) / PHOTO_SD, pose)
+    return np.concatenate([colors.transpose(2, 0, 1), thermal[None]]).astype(np.float32)
 
-    sam2, own = [laid(foot, pose) for foot in sam2], [laid(foot, own_pose) for foot in capture['own']]
+
+def example(capture):
+    """A capture's input and its labels: 0 background, 1 the image-left foot, 2 the image-right one."""
+    sam2, own, segmented = rough_outlines(capture)
+    pose, own_pose = (registration(feet, segmented, shift_only=capture['dataset'] == 'CINVESTAV') for feet in (sam2, own))
+    sam2, own = [laid(foot, pose) for foot in sam2], [laid(foot, own_pose) for foot in own]
     nearer_left = ndimage.distance_transform_edt(~own[0]) < ndimage.distance_transform_edt(~own[1])
     toes = np.where(nearer_left, front(own[0], FRONT), front(own[1], FRONT))
     beyond = ndimage.distance_transform_edt(~segmented) > RIM_PX
-    labels = np.where(toes, agreed(sam2, segmented, False), agreed(own, segmented, beyond))
-    return np.concatenate([colors.transpose(2, 0, 1), thermal[None]]).astype(np.float32), labels
+    return image_planes(capture, pose), np.where(toes, agreed(sam2, segmented, False), agreed(own, segmented, beyond))
 
 
 class FootNet(nn.Module):
@@ -298,20 +347,23 @@ def folds(shots):
 
 
 if __name__ == '__main__':
-    shots = list(captures())
-    inputs, labels = zip(*map(example, shots))
-    inputs = torch.stack([padded(torch.as_tensor(image)) for image in inputs])
+    shots = list(captures(['IAC', 'CINVESTAV']))
+    rough = np.array([(OUTLINES / f"visible_{shot['dataset']}" / f"{shot['name']}.npz").exists() for shot in shots])
+    outlined, others = ([shot for shot, has in zip(shots, rough) if has == wanted] for wanted in (True, False))
+    inputs, labels = zip(*map(example, outlined))
+    inputs = torch.stack([padded(torch.as_tensor(image)) for image in [*inputs, *(image_planes(shot, np.zeros(4)) for shot in others)]])
     labels = torch.stack([padded(torch.as_tensor(label), UNLABELED) for label in labels])
-    kept, fold = np.array([shot['kept'] for shot in shots]), folds(shots)
+    agree = np.array([rough_outlines_agree(*rough_outlines(shot)[1:]) for shot in outlined])
+    fold, prob = folds(outlined), [0] * len(shots)
     for held_out in range(FOLDS):
-        rest = np.flatnonzero(kept & (fold != held_out))
+        rest = np.flatnonzero(agree & (fold != held_out))
         nets = [train(inputs[rest], labels[rest], 100 * held_out + seed, 'cuda') for seed in range(SEEDS)]
-        for i in np.flatnonzero(fold == held_out):
-            shot = shots[i]
-            rows, cols = shot['temp'].shape
-            prob = sum(foot_probability(net, inputs[i:i + 1].cuda()) for net in nets)[:, :rows, :cols].cpu().numpy() / SEEDS
-            left, right = foot_outlines(shot['temp'], prob, shot['pixel_mm'])
-            out = OUTLINES / f"read_{shot['dataset']}" / f"{shot['name']}.npz"
-            out.parent.mkdir(exist_ok=True)
-            np.savez_compressed(out, image_left=left, image_right=right)
+        for i in [*np.flatnonzero(fold == held_out), *range(len(outlined), len(shots))]:
+            prob[i] = prob[i] + sum(foot_probability(net, inputs[i:i + 1].cuda()) for net in nets).cpu().numpy()
         print('fold', held_out, 'trained on', len(rest), 'captures', flush=True)
+    for shot, p in zip([*outlined, *others], prob):
+        rows, cols = shot['temp'].shape
+        left, right = foot_outlines(shot['temp'], (p / p.sum(0))[:, :rows, :cols], shot['pixel_mm'])
+        out = OUTLINES / f"read_{shot['dataset']}" / f"{shot['name']}.npz"
+        out.parent.mkdir(exist_ok=True)
+        np.savez_compressed(out, image_left=left, image_right=right)

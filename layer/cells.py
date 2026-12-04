@@ -50,6 +50,7 @@ GAP_CELLS = 5          # cells left out around a gap
 # 1.36 mm, and 1.2 mm for every IAC and CINVESTAV capture.
 INAOE_FIT_PIXEL_MM = MM_PER_CSV_PIXEL
 EXTERNAL_FIT_PIXEL_MM = 1.2
+DEVELOPMENT_SHARE, DEVELOPMENT_SEED = 0.2, 20261004
 INAOE_CELLS = REPORTED / 'cells'     # the build (--out) that the model was trained on and every table reads
 
 
@@ -58,6 +59,14 @@ def person_folds():
     """The held-out fold of each INAOE pair's person, by pair row, which is the foot number of a lesions build."""
     pairs, _ = inaoe_pairs()
     return subject_folds(pairs['subject'], pairs['group'])
+
+
+@cache
+def development_feet(fold):
+    """Whether each INAOE pair's person is among the fifth of a held-out fold's training people that its nets are not fitted on.
+    Their lesion-free feet scale the nets' outputs, and the lesions planted on them chose the model."""
+    people = np.unique(inaoe_pairs()[0]['subject'][person_folds() != fold])
+    return np.isin(inaoe_pairs()[0]['subject'], np.random.default_rng([DEVELOPMENT_SEED, fold]).choice(people, round(DEVELOPMENT_SHARE * len(people)), replace=False))
 
 
 @cache

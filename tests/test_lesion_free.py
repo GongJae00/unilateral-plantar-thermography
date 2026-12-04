@@ -22,15 +22,14 @@ AFTER_STEPS = {      # sha256 of the weights after STEPS steps of the first fold
     'denoising_one_foot': '5e3bcafb818e94b8d73ce13ebdd4aa8254b6993279a1e4769a305566ca9c3453',
     'denoising_two_foot': '450648c1c9752f5f0319e46de339010940f972e6f61f09e5405850d56984f553',
 }
-SCORED = [(name, 'lesions', 'scores') for name in F.DETECTORS] + [('denoising_one_foot', 'second_generator', 'second_generator/scores')]
 pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')    # statistics over cells no foot covers
 
 
-@pytest.mark.parametrize('name, build, scores_folder', SCORED)
-def test_first_fold_scores_equal_the_reported_scores(name, build, scores_folder, reported, assert_reported_scores):
-    reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / build)).items() if person_folds()[foot] == 0}
-    scores = F.fold_scores(name, 0, reported / 'weights' / name, reported / build, reads)
-    assert_reported_scores(scores, f'{scores_folder}/{name}_scores.csv', rtol=1e-4 if F.DETECTORS[name]['kind'] in F.FIT else 0)
+@pytest.mark.parametrize('name', F.DETECTORS)
+def test_first_fold_scores_equal_the_reported_scores(name, reported, assert_reported_scores):
+    reads = {foot: rows for foot, rows in main_reads(stored_reads(reported / 'test')).items() if person_folds()[foot] == 0}
+    scores = F.fold_scores(name, 0, reported / 'weights' / name, reported / 'test', reads)
+    assert_reported_scores(scores, f'test/scores/{name}_scores.csv', rtol=1e-4 if F.DETECTORS[name]['kind'] in F.FIT else 0)
 
 
 @pytest.mark.parametrize('name', AFTER_STEPS)

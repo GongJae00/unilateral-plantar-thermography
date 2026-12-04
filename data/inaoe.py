@@ -11,7 +11,7 @@ import pandas as pd
 ANGIOSOMES = ['LCA', 'LPA', 'MCA', 'MPA']
 MM_PER_CSV_PIXEL = 1.36
 RUNS = Path(__file__).resolve().parents[1] / 'runs'
-REPORTED = RUNS / 'reported'     # the run the paper reports: cells, outlines, lesion builds, scores and weights
+REPORTED = RUNS / 'final'        # the run the paper reports: cells, outlines, lesion builds, scores and weights
 INAOE = RUNS / 'datasets/inaoe'
 INAOE_FEET = INAOE / 'extracted/ThermoDataBase'
 WORKBOOK = INAOE_FEET / 'Plantar Thermogram Database.xlsx'

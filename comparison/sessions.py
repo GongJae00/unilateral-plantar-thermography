@@ -1,7 +1,7 @@
-"""The sessions of CINVESTAV's captures. The set names no person, and consecutive captures repeat a foot: 79 captures hold 29
-sessions. Two consecutive captures (by file name) belong to one session when the layer map of either foot, as deviation from
-the foot's own mean, correlates at SAME or more over the cells both captures cover. comparison/criteria.py reads one
-capture of each session and resamples sessions as CINVESTAV's persons.
+"""The sessions of CINVESTAV's captures. The set names no person, and consecutive captures repeat a foot: 103 captures hold 38
+sessions. Two consecutive captures (by file name) belong to one session when the temperatures of either foot on the cells
+correlate at SAME or more over the cells both captures cover. comparison/criteria.py reads one capture of each session and
+resamples sessions as CINVESTAV's persons.
     uv run python -m comparison.sessions --tables <lesions build>     writes <lesions build>/cinvestav_sessions.csv
 """
 import argparse
@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from comparison.references import deviation
 from lesions.build import stored_cells, stored_reads
 
 SAME = 0.9          # correlation of two captures' layer maps from which they are one session
@@ -35,12 +34,12 @@ def sessions(maps):
 
 
 def capture_maps(directory):
-    """{capture: its feet's lesion-free layer maps} of CINVESTAV in a lesions build."""
+    """{capture: its feet's lesion-free temperatures on the cells} of CINVESTAV in a lesions build."""
     reads = stored_reads(directory).query("dataset == 'CINVESTAV' and read == 'free'")
     maps = {}
     for (name, foot), capture in reads.groupby(['name', 'foot']):
         cells = stored_cells(directory, foot, 'CINVESTAV')
-        maps[name] = [deviation(cells['temp'][row].astype(float), cells['mask'][row]) for row in capture.cache_row]
+        maps[name] = [np.where(cells['mask'][row], cells['temp'][row].astype(float), np.nan) for row in capture.cache_row]
     return maps
 
 

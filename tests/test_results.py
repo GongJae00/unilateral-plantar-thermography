@@ -5,22 +5,21 @@ from pathlib import Path
 
 import pytest
 
-from comparison import alarm_rate, cameras, conditions, extent, located, mechanisms, perfusion, references, rivals, territories
+from comparison import alarm_rate, altered_feet, cameras, conditions, located, references, rivals, standup, territories
 from comparison import criteria as C
 from data.inaoe import REPORTED
 
-LESIONS, KINDS = REPORTED / 'lesions', REPORTED / 'kinds'
+TEST, SECOND_SIMULATION = REPORTED / 'test', REPORTED / 'second_simulation'
 RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
-           'alarm': lambda: C.operating_point(LESIONS),
-           'located': lambda: located.located_readouts(LESIONS, KINDS),
-           'cameras': lambda: cameras.camera_leads(C.tables(LESIONS)),
-           'references': lambda: references.reference_residuals(LESIONS),
-           'extent': lambda: extent.extent_readouts(LESIONS),
-           'conditions': lambda: conditions.condition_readouts(LESIONS, REPORTED / 'conditions'),
-           'perfusion': lambda: perfusion.perfusion_readouts(LESIONS),
-           'territories': lambda: territories.territory_readouts(LESIONS),
-           'mechanisms': lambda: mechanisms.mechanism_readouts(REPORTED / 'mechanisms'),
-           'rivals': lambda: rivals.rival_readouts(LESIONS, REPORTED / 'scores', REPORTED / 'second_generator')}
+           'alarm': lambda: C.operating_point(TEST),
+           'located': lambda: located.located_readouts(TEST),
+           'cameras': lambda: cameras.camera_readouts(C.tables(TEST)),
+           'standup': lambda: standup.standup_readouts(C.tables(TEST), C.tables(REPORTED / 'standup')),
+           'references': lambda: references.reference_readouts(TEST),
+           'conditions': lambda: conditions.condition_readouts(TEST, SECOND_SIMULATION),
+           'altered_feet': lambda: altered_feet.altered_readouts(TEST, REPORTED / 'altered_feet'),
+           'territories': lambda: territories.territory_readouts(TEST),
+           'rivals': lambda: rivals.rival_readouts(TEST, SECOND_SIMULATION)}
 
 
 def values(record, prefix=()):

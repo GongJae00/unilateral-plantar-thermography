@@ -1,7 +1,7 @@
 """The model on the measurement layer's cells. A U-Net reads the target foot's cells beside two references and returns at
 every cell the rise in degC it attributes to a lesion, scaled by its own spread on held-out lesion-free feet. A foot
-alarms when the largest output over its toe rows, or over the rest of its reading region, reaches that output's
-threshold (alarm/thresholds.py).
+alarms when the largest output over its reading region reaches the threshold (comparison/criteria.py), and the cell of
+that output is the mark.
 
 Its eight input planes are the target's deviation from its own mean and its valid cells; the mirrored other foot's
 deviation and valid cells; the per-cell mean and SD of that deviation over the lesion-free feet of the training folds;
@@ -22,11 +22,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from layer.cells import TOE_ROWS, reading_region
-from lesions.placement import map_peak
 
 OTHER_FOOT = [2, 3]         # the input planes of the other foot: its deviation and its valid cells
 POPULATION_MIN_FEET = 20    # a cell enters the population reference only where this many feet cover it
-IN_PLANES, WIDTH = 8, 16
+IN_PLANES = 8
 CONFIG = json.loads(Path('configs/alarm.json').read_text())
 READINGS = {reading: CONFIG['model'] | recipe for reading, recipe in CONFIG['readings'].items()}     # the recipe each is read by
 
@@ -123,7 +122,7 @@ def load_nets(folder, fold, device, reader=UNet):
     nets = []
     for path in sorted(Path(folder).glob(f'net_fold{fold}_seed*.pt')):
         stored = torch.load(path, map_location=device, weights_only=False)
-        net = reader(IN_PLANES, WIDTH, 1).to(device)
+        net = reader(IN_PLANES, stored["weights"]["head.weight"].shape[1], 1).to(device)
         net.load_state_dict(stored['weights'])
         nets.append((net.eval(), stored['mean'], stored['sd']))
     return nets
@@ -148,17 +147,3 @@ def fold_alarm_map(nets_by_fold, planes_by_fold):
 
 def scored_region(mask, ref_mask, reads_other_foot):
     return reading_region(mask & ref_mask if reads_other_foot else mask)
-
-
-def toe_body(output, region, zone, cm):
-    """A read's two outputs, the largest over the toe rows and over the rest of its region: inside the lesion's zone (toe,
-    body), anywhere on the foot (toe_foot, body_foot), and the distance in cm from that cell to the lesion's center
-    (toe_peak_cm, body_peak_cm)."""
-    toes = np.zeros_like(region)
-    toes[:TOE_ROWS] = True
-    out = {}
-    for part, cells in dict(toe=region & toes, body=region & ~toes).items():
-        values = np.where(cells, output, -np.inf)
-        out[part] = values[zone].max(initial=-np.inf)
-        out[f'{part}_foot'], out[f'{part}_peak_cm'] = map_peak(values, zone, cm)
-    return out

@@ -1,8 +1,14 @@
-"""What each reference predicts of a lesion-free foot. On INAOE's lesion-free people with diabetes, a foot's deviation from
-its own mean temperature on the layer's cells is predicted by the mirrored other foot's deviation, by the per-cell mean
-deviation of the other people's feet (on the cells at least POPULATION_MIN_FEET of them cover), or by nothing. Per foot,
-on the cells the foot, its other foot and the population cover, each leaves a residual, whose root mean square is given as
-its median over the feet, in degC.
+"""What a lesion stands out from, before any detector reads it. On INAOE's people with diabetes, the mean temperature of a lesion's
+spot (where its warmth is at least half of its peak) is compared with a reference:
+
+  foot's mean           the mean of the whole foot
+  skin around           the skin AROUND_CM beyond the edge of the spot
+  other foot            the same spot of the mirrored other foot, as the 2.2 degC rule compares it
+  skin around, both     the difference from the skin around, minus the same difference on the other foot
+
+A lesion of RISE changes that difference (change), and between the lesion-free feet of other people the same difference varies at the
+same place (sd). The change over the SD is how far the lesion stands out at a place that is known, in SDs of lesion-free feet. Each is
+the mean over a condition's lesions by their weights.
 
 Writes results/references.json:
     uv run python -m comparison.references
@@ -11,43 +17,65 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
-from alarm.net import POPULATION_MIN_FEET
+from comparison import criteria as C
 from data.inaoe import REPORTED
-from lesions.build import stored_cells, stored_reads
+from lesions.build import CONDITIONS, RISE, stored_cells, stored_reads
 
 RESULTS = Path('results/references.json')
+AROUND_CM = (1.0, 3.0)
+REFERENCES = ["foot's mean", 'skin around', 'other foot', 'skin around, both']
 
 
-def deviation(temperature, mask):
-    """Temperature minus the mean over the foot's mask; NaN outside it."""
-    return np.where(mask, temperature - temperature[mask].mean(), np.nan)
+def place_means(temperature, mask, places):
+    """The mean over the cells of every place that a foot covers, feet x places; NaN where it covers none."""
+    return np.divide(np.where(mask, temperature, 0) @ places.T, covered := mask.astype(np.float32) @ places.T, where=covered > 0, out=np.full(covered.shape, np.nan))
 
 
-def residuals(directory):
-    """{reference: the root mean square of its residual on each lesion-free foot}."""
-    reads = stored_reads(directory)
-    free = reads[(reads.dataset == 'INAOE') & (reads.read == 'free')]
-    cells = [stored_cells(directory, foot) for foot in free.foot]
-    own = np.stack([deviation(c['temp'][row], c['mask'][row]) for c, row in zip(cells, free.cache_row)])
-    other = np.stack([deviation(c['ref_temp'][0], c['ref_mask'][0]) for c in cells])
-
-    out = {'population': [], 'no reference': [], 'other foot': []}
-    for foot, person in enumerate(free.unit):
-        others = own[(free.unit != person).to_numpy()]
-        covered = (~np.isnan(others)).sum(0) >= POPULATION_MIN_FEET
-        population = np.nanmean(np.where(covered, others, np.nan), 0)
-        compared = covered & ~np.isnan(own[foot]) & ~np.isnan(other[foot])
-        for reference, residual in {'population': own[foot] - population, 'no reference': own[foot], 'other foot': own[foot] - other[foot]}.items():
-            out[reference].append(np.sqrt(np.mean(residual[compared] ** 2)))
-    return out
+def differences(feet, spots, around):
+    """Each reference's difference at every spot of every foot, references x feet x spots. feet holds flat temp, mask, ref_temp and
+    ref_mask, and spots and the skin around them are places x cells."""
+    temp, mask, other, other_mask = feet
+    both, whole = mask & other_mask, np.ones((1, temp.shape[1]), np.float32)
+    spot, from_around = place_means(temp, mask, spots), place_means(temp, mask, spots) - place_means(temp, mask, around)
+    other_spot, other_around = place_means(other, both, spots), place_means(other, both, around)
+    return np.stack([spot - place_means(temp, mask, whole), from_around, place_means(temp, both, spots) - other_spot, from_around - (other_spot - other_around)])
 
 
-def reference_residuals(directory):
-    residual = residuals(directory)
-    return dict(feet=len(residual['population']), median_rms={reference: float(np.median(rms)) for reference, rms in residual.items()})
+def standing_out(directory):
+    """One row per lesion of RISE: its condition and weight, and each reference's change and SD."""
+    rows = stored_reads(directory)
+    rows = rows[rows.dataset == 'INAOE']
+    free, lesions = rows[rows.read == 'free'], rows[rows.rise_c == RISE].reset_index(drop=True)
+    cells = {foot: stored_cells(directory, foot) for foot in free.foot}
+    flat = lambda foot, read: [c[k][i].reshape(1, -1) for c in [cells[foot]] for k, i in (('temp', read), ('mask', read), ('ref_temp', 0), ('ref_mask', 0))]
+    lesion_free = [np.concatenate(v) for v in zip(*(flat(foot, read) for foot, read in zip(free.foot, free.cache_row)))]
+
+    change, sd = np.empty((2, len(lesions), len(REFERENCES)))
+    for foot, of_foot in lesions.groupby('foot'):
+        spots = cells[foot]['zone'][of_foot.cache_row]
+        beyond = np.stack([ndimage.distance_transform_edt(~spot, sampling=cells[foot]['cm'][0]) for spot in spots])
+        around = (beyond > AROUND_CM[0]) & (beyond <= AROUND_CM[1])
+        spots, around = (places.reshape(len(places), -1).astype(np.float32) for places in (spots, around))
+        unchanged = differences(flat(foot, 0), spots, around)[:, 0]
+        others = (free.unit != of_foot.unit.iloc[0]).to_numpy()
+        sd[of_foot.index] = np.nanstd(differences([v[others] for v in lesion_free], spots, around), 1).T
+        for k, (lesion, read) in enumerate(zip(of_foot.index, of_foot.cache_row)):
+            change[lesion] = differences(flat(foot, read), spots[[k]], around[[k]])[:, 0, 0] - unchanged[:, k]
+    return lesions[['condition', 'weight']], change, sd
+
+
+def reference_readouts(directory):
+    lesions, change, sd = standing_out(directory)
+    out = {}
+    for condition in CONDITIONS:
+        of_condition = (lesions.condition == condition).to_numpy() & np.isfinite(change / sd).all(1)
+        mean = lambda values: dict(zip(REFERENCES, np.average(values[of_condition], axis=0, weights=lesions.weight[of_condition])))
+        out[condition] = dict(lesions=of_condition.sum(), change_c=mean(change), sd_c=mean(sd), sds=mean(change / sd))
+    return C.plain(out)
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(reference_residuals(REPORTED / 'lesions'), indent=1) + '\n')
+    RESULTS.write_text(json.dumps(reference_readouts(REPORTED / 'test'), indent=1) + '\n')
     print('wrote', RESULTS)

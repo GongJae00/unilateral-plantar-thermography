@@ -13,7 +13,7 @@ from layer.atlas import GRID
 def reported():
     """The folder of the run the paper reports. A test that reads it, or a fixture below, is skipped where it is not there."""
     if not REPORTED.exists():
-        pytest.skip('needs the reported run in runs/reported')
+        pytest.skip(f'needs the reported run in {REPORTED}')
     return REPORTED
 
 
@@ -32,7 +32,7 @@ def other_cameras(reported):
 
 @pytest.fixture(scope='session')
 def lesion_table(reported):
-    return C.tables(reported / 'lesions')
+    return C.tables(reported / 'test')
 
 
 @pytest.fixture

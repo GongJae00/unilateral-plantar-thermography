@@ -18,62 +18,55 @@ pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')     # statisti
 
 @pytest.mark.parametrize('dataset, name', FEET)
 def test_statistics_equal_the_reported_table(dataset, name, reported, inaoe_thermograms, other_cameras, assert_reported_scores):
-    reads = stored_reads(reported / 'lesions').query('dataset == @dataset and name == @name')
+    reads = stored_reads(reported / 'test').query('dataset == @dataset and name == @name')
     atlases, folds = R.lesion_free_atlases(), person_folds()
     if dataset == 'INAOE':
-        mine = pd.concat([R.inaoe_statistics(reported / 'lesions', reads[reads.foot == foot], atlases[folds[foot]]) for foot in FEET[dataset, name]])
+        mine = pd.concat([R.inaoe_statistics(reported / 'test', reads[reads.foot == foot], atlases[folds[foot]]) for foot in FEET[dataset, name]])
     else:
-        mine = R.capture_statistics(reported / 'lesions', reads, atlases['all'], CAPTURE[dataset](name))
+        mine = R.capture_statistics(reported / 'test', reads, atlases['all'], CAPTURE[dataset](name))
     assert len(mine) == len(reads)
-    assert_reported_scores(mine, 'lesions/rules.csv', atol=5e-6)     # the table's float32 text
+    assert_reported_scores(mine, 'test/rules.csv', atol=5e-6)     # the table's float32 text
 
 
 def test_peak_distance(planted_foot):
-    """From a cell to the centroid of the zone's cells, in cm along each axis's own cell size."""
+    """0 on the lesion, and from a cell beside it the distance to the centroid of the zone's cells, in cm along each axis's own cell size."""
     _, _, zones, cm = planted_foot
     assert peak_distance((60, 24), zones['far'], cm) == pytest.approx(5.0)
     assert peak_distance((60, 24), zones['near'], cm) == pytest.approx(1.0)
     assert peak_distance((56, 21), zones['on'], cm) == pytest.approx(np.hypot(1.0, 1.5))
+    assert peak_distance((61, 25), zones['on'], cm) == 0
 
 
-def test_one_foot_rules_peak_at_the_hot_cell(planted_foot):
-    """In the zone each rule reads the plain foot; over the foot, the hot cell, 5 cm from a zone beside it."""
-    temp, mask, zones, cm = planted_foot
-    atlas = np.zeros(GRID), np.ones(GRID)
-    far, on = (R.one_foot(temp, mask, atlas, zones[z], cm) for z in ('far', 'on'))
-    assert (far['one_hottest'], far['one_hottest_foot'], far['one_range'], far['one_range_foot']) == (28.0, 30.0, 0.0, 2.0)
-    assert far['one_atlas_foot'] == 2.0 and all(far[f'{r}_peak_cm'] == pytest.approx(5.0) for r in ('one_range', 'one_atlas', 'one_hottest'))
-    assert (on['one_hottest'], on['one_hottest_peak_cm']) == (30.0, 0.0)
+def read_rules(planted_foot, zone, sites, ref_temp=None, temp=None):
+    """Every statistic of a planted foot at the sites' cells against an other foot, uniform unless given."""
+    planted, mask, zones, cm = planted_foot
+    temp, atlas = planted if temp is None else temp, (np.zeros(GRID), np.ones(GRID))
+    ref_temp = np.where(mask, 28.0, 0.0) if ref_temp is None else ref_temp
+    return R.two_foot(temp, mask, ref_temp, mask, cm, zones[zone], sites) | R.one_foot(temp, mask, cm, zones[zone], sites, atlas)
 
 
-def test_two_foot_rules_peak_at_the_hot_cell(planted_foot):
-    """Against a uniform other foot, the tolerant rule peaks at the hot cell; the anatomic rule at its warmest site."""
-    temp, mask, zones, cm = planted_foot
-    ref_temp = np.where(mask, 28.0, 0.0)
-    out = R.readouts(temp, mask, ref_temp, mask, cm, zones['far'])
-    offset = 2.0 / mask.sum()
-    assert out['tolerant_foot'] == pytest.approx(2.0 - offset) and out['tolerant'] == pytest.approx(-offset)
-    assert out['tolerant_peak_cm'] == pytest.approx(5.0)
-    sites = dict(hallux=(20, 24), MTH1=(60, 24), heel=(100, 24))
-    out = R.anatomic(temp, mask, ref_temp, mask, sites, zones['far'], cm)
-    assert (out['anatomic'], out['anatomic_foot'], out['anatomic_peak_cm']) == (-np.inf, 2.0, pytest.approx(5.0))
+SITES = dict(hallux=(20, 24), MTH1=(60, 24), heel=(100, 24))
+
+
+def test_rules_mark_the_hot_cell(planted_foot):
+    """Every rule that reads the cells or the site there reads the hot cell's 2 degC and marks it, 5 cm from the lesion beside it."""
+    out = read_rules(planted_foot, 'far', SITES)
+    offset = 2.0 / planted_foot[1].sum()
+    assert (out['one_hottest'], out['one_range'], out['one_atlas'], out['one_itr'], out['anatomic']) == (30.0, 2.0, 2.0, 2.0, 2.0)
+    assert out['tolerant'] == pytest.approx(2.0 - offset)
+    assert all(out[f'{rule}_cm'] == pytest.approx(5.0) for rule in ('one_hottest', 'one_range', 'one_atlas', 'one_itr', 'anatomic', 'tolerant'))
+    assert read_rules(planted_foot, 'on', SITES)['one_hottest_cm'] == 0
 
 
 def test_site_rules_read_nothing_without_a_site(planted_foot):
-    temp, mask, zones, cm = planted_foot
-    out = R.anatomic(temp, mask, temp, mask, dict(hallux=(0, 0)), zones['on'], cm)
-    assert out['anatomic'] == out['anatomic_foot'] == -np.inf and np.isnan(out['anatomic_peak_cm'])
+    out = read_rules(planted_foot, 'on', dict(hallux=(0, 0)))
+    assert out['anatomic'] == out['one_itr'] == -np.inf and np.isnan(out['anatomic_cm']) and np.isnan(out['one_itr_cm'])
+    assert read_rules(planted_foot, 'on', dict(MTH1=(60, 24)))['one_itr'] == -np.inf       # one site has no range
 
 
-def test_site_range_credit(planted_foot):
-    """The range of the sites counts at the lesion only when its warmest site is in the zone or, with none in it, is
-    the site nearest to it; over the foot it always counts, its peak at the warmest site."""
+def test_site_range_is_marked_at_the_warmest_site(planted_foot):
     _, mask, zones, cm = planted_foot
     temp = np.where(mask, 28.0, 0.0)
-    sites = dict(hallux=(20, 24), MTH1=(60, 24), heel=(100, 24))
     temp[20, 24], temp[100, 24] = 31.0, 27.0
-    beside_hallux = np.zeros(GRID, bool)
-    beside_hallux[26:29, 23:26] = True
-    assert R.site_range(temp, mask, sites, zones['on'], cm) == dict(one_itr=-np.inf, one_itr_foot=4.0, one_itr_peak_cm=pytest.approx(10.0))
-    assert R.site_range(temp, mask, sites, beside_hallux, cm) == dict(one_itr=4.0, one_itr_foot=4.0, one_itr_peak_cm=pytest.approx(1.75))
-    assert R.site_range(temp, mask, dict(MTH1=(60, 24)), zones['on'], cm)['one_itr_foot'] == -np.inf
+    out = read_rules(planted_foot, 'on', SITES, temp=temp)
+    assert (out['one_itr'], out['one_itr_cm']) == (4.0, pytest.approx(10.0))

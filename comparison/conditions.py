@@ -1,14 +1,11 @@
-"""The comparison under the conditions of lesions/conditions.py, on INAOE at RISE: each detector's located share, both
-leads and the model with both feet minus the model with one.
+"""The comparison on the six conditions of lesions/law.py, five of which the model was not trained on, and on lesions made another
+way, on INAOE.
 
-  mirrored warmth  the reported build (share 0) and each mirrored build
-  cut feet         each cut build, its thresholds set on the cut lesion-free feet, beside the reported build read on the
-                   same lesions (uncut)
-  flat other foot  the model with both feet minus the same with a flat other foot, each at its own lesion-free
-                   thresholds, on the same lesions: what it takes from the other foot's temperatures
-  cooled territory the territory cooled on the right foot or on both: each detector's share of lesion-free people alarmed at
-                   the reported thresholds, beside the reported share, and the comparison with the thresholds set again on
-                   the cooled lesion-free feet; first the territory's share of a foot's cells, the median over the feet
+  by_condition       at every rise, the share of the condition's lesions that reach it and both leads on them
+  on_the_foot        the same when an alarm anywhere on the foot counts: an infection, osteomyelitis or a Charcot foot warms the foot
+                     as a whole, and an alarm on the right foot is already of use
+  second_simulation  both leads on the lesions of lesions/second_simulation.py, whose heat solution and shapes the model was not
+                     trained on, at every rise
 
 Writes results/conditions.json:
     uv run python -m comparison.conditions
@@ -20,61 +17,29 @@ import numpy as np
 
 from comparison import criteria as C
 from data.inaoe import REPORTED
-from layer.cells import inaoe_pairs
-from lesions import conditions as L
-from lesions.build import RISE
+from lesions.build import CONDITIONS, RISES
 
 RESULTS = Path('results/conditions.json')
 
 
-def readouts(table):
-    free, lesions = C.free_units(table, 'INAOE'), C.lesion_reads(table)
-    return dict(located={d: found.mean() for d, found in C.located_by(free, lesions, C.DETECTORS).items()},
-                **{reading: C.lead(free, lesions, reading, rules) for reading, rules in C.RULES.items()},
-                second_foot=C.lead(free, lesions, 'two_foot', ['one_foot']))
-
-
-def mirrored_warmth(reported, folder):
-    return {'0': readouts(reported)} | {f'{share:g}': readouts(C.tables(folder / f'mirror_{share:g}')) for share in L.MIRROR_SHARES}
-
-
-def cut_feet(reported, folder):
-    out = {}
-    for cut, zones in L.CUT_ZONES.items():
-        uncut = reported[~reported.zone.isin(zones)]
-        out[cut] = dict(lesions=(uncut.read == 'lesion').sum(), cut=readouts(C.tables(folder / f'cut_{cut}')), uncut=readouts(uncut))
+def by_rise(table, condition='pre_ulcer', rises=RISES, **operating_point):
+    free, feet, out = C.free_units(table), table[table.read == 'free'].foot.nunique(), {}
+    for rise in rises:
+        lesions = C.lesion_reads(table, rise, condition=condition)
+        out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions),
+                                **{reading: C.lead(free, lesions, reading, rules, **operating_point) for reading, rules in C.RULES.items()})
     return out
 
 
-def flat_other_foot(reported, folder):
-    """The flat build's reads are matched to the reported ones by foot, zone and draw."""
-    flat = C.tables(folder / 'flat_other_foot')
-    match = ['foot', 'read', 'zone', 'k']
-    outputs = [c for c in flat if c.startswith('two_foot_')]
-    reads = reported.merge(flat[[*match, *outputs]].rename(columns=lambda c: c.replace('two_foot', 'flat')), on=match, validate='one_to_one')
-    return C.lead(C.free_units(reads, 'INAOE'), C.lesion_reads(reads), 'two_foot', ['flat'])
-
-
-def cooled_territory(reported, folder):
-    free = C.free_units(reported, 'INAOE')
-    thresholds = {detector: C.detector_thresholds(free, detector) for detector in C.DETECTORS}
-    pairs, feet = inaoe_pairs()[0], reported.foot[reported.read == 'free']
-    out = dict(share_of_foot=np.median((L.posterior_tibial(pairs).sum((1, 2)) / pairs['mask'].sum((1, 2)))[feet]))
-    for name in L.COOLINGS:
-        table = C.tables(folder / f'cooled_{name}')
-        cooled = C.free_units(table, 'INAOE')
-        out[name] = dict(alarm_rate={d: dict(reported=C.fires(free, t).mean(), cooled=C.fires(cooled, t).mean()) for d, t in thresholds.items()},
-                         **readouts(table))
-    return out
-
-
-def condition_readouts(directory, folder):
+def condition_readouts(directory, second_simulation):
     table = C.tables(directory)
-    reported = table[(table.dataset == 'INAOE') & ((table.read == 'free') | (table.amplitude == RISE))]
-    return C.plain({'mirrored warmth': mirrored_warmth(reported, folder), 'cut feet': cut_feet(reported, folder),
-                    'flat other foot': flat_other_foot(reported, folder), 'cooled territory': cooled_territory(reported, folder)})
+    table = table[table.dataset == 'INAOE']
+    return C.plain(dict(by_condition={condition: by_rise(table, condition) for condition in CONDITIONS},
+                        on_the_foot={condition: by_rise(table, condition, radius_cm=np.inf) for condition in CONDITIONS},
+                        second_simulation=by_rise(C.tables(second_simulation))))
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(condition_readouts(REPORTED / 'lesions', REPORTED / 'conditions'), indent=1) + '\n')
+    readouts = condition_readouts(REPORTED / 'test', REPORTED / 'second_simulation')
+    RESULTS.write_text(json.dumps(readouts, indent=1) + '\n')
     print('wrote', RESULTS)

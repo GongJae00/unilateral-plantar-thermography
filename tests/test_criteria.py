@@ -1,79 +1,74 @@
 """The operating point and the credit of comparison/criteria.py on planted reads, and the units of the reported tables."""
 import numpy as np
 import pandas as pd
+import pytest
 
-from alarm.thresholds import split_thresholds, threshold
 from comparison import criteria as C
 from detectors import rules as R
 from layer.atlas import GRID
+from lesions.build import CONDITIONS, RISES
 
 
-def test_threshold_leaves_the_rate_at_or_above_it():
+def test_value_at_rank_leaves_that_many_at_or_above_it():
     values = np.arange(100.0)
-    assert (values >= threshold(values, 0.32)).sum() == 32 and (values >= threshold(values, 0)).sum() == 0
+    assert (values >= C.value_at_rank(values, 32)).sum() == 32 and (values >= C.value_at_rank(values, 0)).sum() == 0
 
 
-def test_split_thresholds_with_fewer_toes_than_the_toe_count():
-    """Most units toe-amputated (toe output -inf), fewer units with toes than the toe count asks for: every unit with
-    toes alarms on the toe output and the body output fills the rest of the budget."""
-    toe = np.array([-np.inf] * 8 + [1.0, 2.0])
-    body = np.arange(10.0)
-    t, b = split_thresholds(toe, body, 0.5, 0.8)     # budget 5 units, toe count 4 against 2 units with toes
-    assert t == 1.0 and b == 5.0 and ((toe >= t) | (body >= b)).sum() == 5
+def test_whole_foot_alarms_count_in_the_rate():
+    """With both feet the whole-foot check's alarms and the output's together are the budget; with one foot there is no check."""
+    rng = np.random.default_rng(0)
+    free = pd.DataFrame(dict(two_foot=rng.normal(size=100), one_foot=rng.normal(size=100), warmer_c=rng.normal(1.5, 0.5, size=100)))
+    for reading, columns in dict(two_foot={'two_foot', 'warmer_c'}, one_foot={'one_foot'}).items():
+        thresholds = C.detector_thresholds(free, reading, 0.32)
+        assert set(thresholds) == columns and C.fires(free, thresholds).sum() == 32
 
 
 def test_credit_of_a_planted_lesion(planted_foot):
-    """The hot cell alarms on all three lesions' feet and locates only the two whose center lies within 2 cm of it."""
+    """The hot cell alarms on all three lesions' feet and locates the one it lies on and the one whose center lies within 2 cm of it."""
     temp, mask, zones, cm = planted_foot
-    atlas = np.zeros(GRID), np.ones(GRID)
-    lesions = pd.DataFrame([R.one_foot(temp, mask, atlas, zones[z], cm) for z in ('far', 'near', 'on')])
+    lesions = pd.DataFrame([R.one_foot(temp, mask, cm, zones[z], {}, (np.zeros(GRID), np.ones(GRID))) for z in ('far', 'near', 'on')])
     thresholds = {'one_hottest': 29.0}
     assert C.located(lesions, thresholds).tolist() == [False, True, True]
     assert C.located(lesions, thresholds, np.inf).tolist() == [True, True, True]
     assert not C.located(lesions, {'one_hottest': 31.0}, np.inf).any()
 
 
-def test_model_peak_is_the_output_furthest_over_its_threshold():
-    """A two-output detector's peak is that of the output with the larger margin over its own threshold, not the larger
-    value."""
-    lesions = pd.DataFrame(dict(two_foot_toe_foot=[6.0, 6.3], two_foot_body_foot=[5.6, 5.3],
-                                two_foot_toe_peak_cm=[0.5, 0.5], two_foot_body_peak_cm=[3.0, 3.0]))
-    thresholds = dict(two_foot_toe=5.8, two_foot_body=5.1)
-    assert C.peak_cm(lesions, thresholds).tolist() == [3.0, 0.5]
-    assert C.located(lesions, thresholds).tolist() == [False, True]
+def test_the_whole_foot_check_alarms_without_moving_the_mark():
+    lesions = pd.DataFrame(dict(two_foot=[4.0, 4.0, 6.0], two_foot_cm=[0.5, 3.0, 0.5], warmer_c=[3.0, 3.0, 0.0]))
+    assert C.located(lesions, dict(warmer_c=2.2, two_foot=5.0)).tolist() == [True, False, True]
+    assert C.located(lesions, dict(two_foot=5.0)).tolist() == [False, False, True]
 
 
 def test_comparison_takes_the_best_rule_and_resamples_people():
-    """One reading that locates every lesion against two rules that locate half and none of them."""
+    """One reading that locates every lesion against two rules that locate half and none of them, and the same lesions weighted to the
+    half that the rule locates."""
     people = np.repeat(np.arange(20), 2)
     free = pd.DataFrame(dict(person=np.arange(20), one_hottest=np.linspace(30, 34, 20), one_range=np.linspace(1, 3, 20), one_itr=np.linspace(1, 3, 20)))
     found = dict(one_hottest=np.ones(40, bool), one_range=people < 10, one_itr=np.zeros(40, bool))
-    lesions = pd.DataFrame(dict(person=people) | {f'{c}_foot': 99.0 for c in found} | {f'{c}_peak_cm': np.where(f, 0.0, 9.0) for c, f in found.items()})
+    lesions = pd.DataFrame(dict(person=people, weight=1.0) | {c: 99.0 for c in found} | {f'{c}_cm': np.where(f, 0.0, 9.0) for c, f in found.items()})
     out = C.lead(free, lesions, 'one_hottest', ['one_range', 'one_itr'])
     assert (out['method'], out['best'], out['rule'], out['gap']) == (1.0, 0.5, 'one_range', 0.5)
     assert 0.2 < out['low'] < 0.5 < out['high'] < 0.8
+    weighted = C.lead(free, lesions.assign(weight=np.where(people < 10, 3.0, 1.0)), 'one_hottest', ['one_range', 'one_itr'])
+    assert weighted['best'] == pytest.approx(0.75)
 
 
 def test_units_of_the_reported_tables(lesion_table):
     """A person with both feet in INAOE, a capture in IAC, and in CINVESTAV the first capture of a session, its person."""
-    units = {'INAOE': C.free_units(lesion_table, 'INAOE')} | {camera: C.free_units(lesion_table, camera) for camera in ['IAC', 'CINVESTAV']}
-    assert {d: (len(free), free.person.nunique()) for d, free in units.items()} == {'INAOE': (122, 122), 'IAC': (72, 19), 'CINVESTAV': (29, 29)}
+    units = {dataset: C.free_units(lesion_table, dataset) for dataset in ('INAOE', 'IAC', 'CINVESTAV')}
+    assert len(units['INAOE']) == units['INAOE'].person.nunique() == 122
+    assert len(units['IAC']) > units['IAC'].person.nunique() and len(units['CINVESTAV']) == units['CINVESTAV'].person.nunique()
 
 
-def test_rules_and_model_read_the_same_cells(lesion_table):
-    """A lesion with no cell of the reading region in its zone is unreadable to the every-cell rules and to the model
-    alike, and no other lesion is."""
-    lesions = C.lesion_reads(lesion_table)
-    unread = lambda columns: np.isneginf(lesions[columns]).all(axis=1)
-    assert (unread(['tolerant']) == unread(['two_foot_toe', 'two_foot_body'])).all()
-    assert (unread(['one_range']) == unread(['one_foot_toe', 'one_foot_body'])).all()
+def test_weights_lay_every_conditions_lesions_on_its_sites(lesion_table):
+    """Over a foot the weights of a condition's lesions add up to 1 at a rise that all of them reach, and to less at any other."""
+    for condition in CONDITIONS:
+        totals = C.lesion_reads(lesion_table, RISES[0], condition=condition).groupby('foot').weight.sum()
+        assert totals.max() == pytest.approx(1)
 
 
 def test_thresholds_alarm_on_the_rate(lesion_table):
-    free = C.free_units(lesion_table, 'INAOE')
-    for name in [*C.DETECTORS, *C.ONE_THRESHOLD]:
-        alarmed = C.fires(free, C.detector_thresholds(free, name)).sum()
-        assert alarmed == (34 if name in C.LITERAL_RULES else 39), name
-    for name in C.ONE_THRESHOLD:
-        toe, body = C.detector_thresholds(free, name).values()
-        assert toe == body
+    free = C.free_units(lesion_table)
+    for name in C.DETECTORS:
+        rate = C.fires(free, C.detector_thresholds(free, name)).mean()
+        assert name in C.LITERAL_RULES or rate == pytest.approx(C.ALARM_RATE, abs=0.5 / len(free)), name

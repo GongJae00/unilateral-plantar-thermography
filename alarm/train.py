@@ -1,88 +1,69 @@
 """Training of the model (alarm/net.py) on the measurement layer's INAOE cells, under configs/alarm.json.
 
-Hotspots are planted into real lesion-free feet, and the net regresses the planted rise a * h in degC by squared error over
-the alarm region, with cells where h > SIGNAL_FLOOR weighing SIGNAL_WEIGHT so that the many zero cells do not shrink faint
-peaks. Each training foot gets SHAPES_PER_FOOT unit hotspots: Gaussian sources of TRAIN_SOURCES cm FWHM at TRAIN_DEPTHS mm
-through the layered bioheat profiles of lesions/hotspots.py, at random cells of its alarm region, a share toe_sites of them
-in its toe rows, where about half of ulcers arise and the region's cells are few. Half of each batch of BATCH feet is
-warmed, with amplitudes log-uniform in AMPLITUDE_RANGE; the rest stay lesion-free. INAOE's people with and without
-diabetes are both used.
+Pre-ulcerative lesions of lesions/law.py are planted into real lesion-free feet (the training build of lesions/build.py), each at a
+fresh peak rise, log-uniform over the build's range, every time it is drawn, so that faint and strong lesions of every shape are
+equally common. The net regresses the lesion's warmth in degC at every cell. The squared error is taken over the alarm region, every
+cell weighing 1, and the cells where the warmth exceeds SIGNAL_FLOOR of its peak share LESION_WEIGHT more. A lesion thus weighs the
+same whichever its area, and the many cells without warmth do not shrink faint or small peaks.
+Half of each batch of BATCH feet is warmed. The cooling of a lesion's callus stays on the other half, so that a cool patch is no sign
+of a lesion. INAOE's people with and without diabetes are both used.
 
 One set of weights gives two readings (alarm/net.py). On other_foot_dropout of each batch's items the other foot's two
-planes are zero, so that the weights read a foot with or without its pair (ModDrop, Neverova et al. 2016). The dropout
-draws come from a generator of their own. Each reading gets its own scaling and file.
+planes are zero, so that the weights read a foot with or without its pair (ModDrop, Neverova et al. 2016), and those items are
+trained over the target foot's own cells. Each reading gets its own scaling and file.
 
 Part of every batch is read as if by another camera (CAMERA_*): both feet's deviations from their own means times one
 gain, blurred inside each mask, given white noise; the rise is added after, so the label is unchanged. A smooth
 lesion-free field is added to the target foot before the rise (REGION_*): a toe-level offset, a heel-to-toe slope and a
 medial-to-lateral slope, each on REGION_P of a batch and uniform within its limit. It stands for the regional differences
-between a person's feet and between a foot and other people's, which a lesion must not be confused with.
+between a person's feet and between a foot and other people's, which a lesion must not be confused with. After the rise, what lies
+behind a foot is let in at its outline on EDGE_P of a batch (surroundings_let_in), since a camera's blur and an outline a few
+millimeters off make a warm or cold rim that is no lesion.
 
-Per held-out fold of INAOE's five folds of people, SCALING_SHARE of the training people are held out of training, the same
-for every seed; each net's output is centered and divided by its mean and SD over the lesion-free alarm-region cells of
-those people who have diabetes, so the seeds and folds share one scale. Seeds change the initialization and the training
-draws. AdamW, cosine learning rate.
-
-The tests (tests/test_alarm.py) pin by sha256 the hotspot bank, the input planes and loss gradients of every batch, and
-the weights before every step and after the last, for fold 0, seed 0 over a few steps on the CPU; the full training is
-not rerun, since GPU training is not bit-reproducible.
+Per held-out fold of INAOE's five folds of people, the development people (layer.cells.development_feet) are held out of
+training, the same for every seed; each net's output is centered and divided by its mean and SD over the lesion-free
+alarm-region cells of those people who have diabetes, so the seeds and folds share one scale. Seeds change the initialization
+and the training draws. AdamW, cosine learning rate.
 """
 import argparse
 from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from scipy import ndimage
 
-from alarm.net import IN_PLANES, OTHER_FOOT, READINGS, WIDTH, UNet, alarm_planes, population_reference, predict
-from data.inaoe import N_FOLDS
-from layer.cells import TOE_ROWS, inaoe_pairs, person_folds
-from lesions.hotspots import hotspot_profiles, site_of, unit_hotspot
+from alarm.net import IN_PLANES, OTHER_FOOT, READINGS, UNet, alarm_planes, population_reference, predict
+from data.inaoe import N_FOLDS, REPORTED
+from layer.cells import TOE_ROWS, development_feet, inaoe_pairs, person_folds
+from lesions.build import TRAINING
 
 SEED = 20261004
 DROPOUT_STREAM = 347                       # the other-foot dropout generator's key beside SEED
-TRAIN_SOURCES, TRAIN_DEPTHS = [0.75, 1.0, 1.25, 1.75, 2.0, 2.5, 3.0, 3.5], [1.5, 3.0, 6.0]
-SHAPES_PER_FOOT = 48
-EROSION_CELLS = 2                          # the alarm region: the cells both feet cover, this many cells inside their edge
+EROSION_CELLS = 2                          # the alarm region: the cells this many cells inside the feet's edge
 BATCH = 32
-AMPLITUDE_RANGE = (0.15, 5.0)
-SIGNAL_WEIGHT, SIGNAL_FLOOR = 10.0, 0.1
-SCALING_SHARE = 0.2
+LESION_WEIGHT, SIGNAL_FLOOR = 3600.0, 0.1   # in cells; the share of a lesion's peak that its cells exceed
 LEARNING_RATE, WEIGHT_DECAY = 1e-3, 1e-4
 CAMERA_P, CAMERA_GAIN, CAMERA_NOISE_C = 0.8, (0.8, 1.4), 0.08   # share of a batch, deviation gain, white noise SD (degC)
 BLUR_P, BLUR_CELLS = 0.3, (0.3, 1.0)                              # a blurrier camera: probability per batch, sigma in cells
 REGION_P, REGION_C = 0.8, dict(toes=2.5, length=2.0, width=1.0)   # share of a batch per component; limits (degC) of the toe offset
                                                                   # and of each slope's end-to-end difference over the grid
 TOE_EDGE_CELLS = 3                                                # the toe offset fades over this many rows at TOE_ROWS
+EDGE_P, SURROUND_C, EDGE_CELLS, EDGE_SOFT = 0.5, (18.0, 36.0), (-2.5, 2.0), (0.3, 0.8)   # share of a batch whose outlines let the surroundings in: their
+                                                                    # temperature, how far in they reach (cells) and over how many cells they fade
 
 
-def alarm_region(mask, ref_mask):
-    return ndimage.binary_erosion(mask & ref_mask, iterations=EROSION_CELLS)
-
-
-def hotspot_bank(pairs, scale, regions, rng, toe_sites):
-    """Per foot, SHAPES_PER_FOOT unit hotspots of random source and depth at random cells of its alarm region; a share
-    toe_sites of them is drawn from the region's toe-row cells alone."""
-    profiles = hotspot_profiles(TRAIN_SOURCES, TRAIN_DEPTHS)
-    bank = np.zeros((len(regions), SHAPES_PER_FOOT, *regions[0].shape), np.float16)
-    for i, region in enumerate(regions):
-        cells = np.argwhere(region)
-        toes = cells[cells[:, 0] < TOE_ROWS]
-        row_cm, col_cm = scale[i]
-        for k in range(SHAPES_PER_FOOT):
-            pool = toes if len(toes) and rng.random() < toe_sites else cells
-            center = tuple(pool[rng.integers(len(pool))])
-            source, depth = TRAIN_SOURCES[rng.integers(len(TRAIN_SOURCES))], TRAIN_DEPTHS[rng.integers(len(TRAIN_DEPTHS))]
-            bank[i, k] = unit_hotspot(center, profiles[source, depth][site_of(center, region.shape)], row_cm, col_cm, pairs['mask'][i])
-    return bank
+def alarm_regions(mask, ref_mask):
+    """The cells trained on, with the other foot (those both feet cover) and without it, per foot."""
+    inside = lambda valid: np.array([ndimage.binary_erosion(v, iterations=EROSION_CELLS) for v in valid])
+    return inside(mask & ref_mask), inside(mask)
 
 
 def masked_blur(deviation, mask, sigma):
     r = int(np.ceil(3 * sigma))
     k = torch.exp(-torch.arange(-r, r + 1, device=deviation.device, dtype=torch.float32) ** 2 / (2 * sigma ** 2))
     k = k / k.sum()
-    conv = lambda v: torch.nn.functional.conv2d(torch.nn.functional.conv2d(v[:, None], k[None, None, :, None], padding=(r, 0)),
-                                                k[None, None, None, :], padding=(0, r))[:, 0]
+    conv = lambda v: F.conv2d(F.conv2d(v[:, None], k[None, None, :, None], padding=(r, 0)), k[None, None, None, :], padding=(0, r))[:, 0]
     return conv(deviation * mask) / conv(mask).clamp_min(1e-3)
 
 
@@ -114,31 +95,53 @@ def regional_pattern(rng, target):
             + draw(REGION_C['width']) * (col / (width - 1) - 0.5))
 
 
-def training_batch(rng, dropout_rng, tensors, bank, regions, fit_feet, recipe, population):
-    """One batch: (input planes, inserted rise, loss weight, alarm region)."""
-    temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
+def surroundings_let_in(rng, temp, mask, *other):
+    """The outermost cells of each foot mixed with what lies behind it, as a camera's blur and an outline a few millimeters off mix them: an
+    ankle warmer than a cold foot on one side, a cold background on another. The surroundings' temperature and how far in they reach vary
+    smoothly along the outline; on about half of it they do not reach the foot."""
+    n, rows, cols = temp.shape
+    draw = lambda *size: torch.tensor(rng.random(size, dtype=np.float32), device=temp.device)
+    between = lambda u, limits: limits[0] + (limits[1] - limits[0]) * u
+    along = lambda limits: F.interpolate(between(draw(n, 1, 6, 3), limits), size=(rows, cols), mode='bilinear', align_corners=True)[:, 0]
+    let_in, soft, out = (draw(n) < EDGE_P).float()[:, None, None], between(draw(n, 1, 1), EDGE_SOFT), []
+    for foot, valid in ((temp, mask), *zip(other[::2], other[1::2])):
+        inside, depth = valid.float()[:, None], torch.zeros_like(foot)
+        for _ in range(int(EDGE_CELLS[1]) + 4):                      # cells from the outline, 1 for the outermost
+            depth, inside = depth + inside[:, 0], -F.max_pool2d(F.pad(-inside, (1, 1, 1, 1)), 3, 1)
+        out.append(foot + let_in * torch.sigmoid((along(EDGE_CELLS) + 0.5 - depth) / soft) * (along(SURROUND_C) - foot))
+    return out
+
+
+def training_batch(rng, dropout_rng, tensors, lesions, fit_feet, recipe, population):
+    """One batch: (input planes, the lesions' warmth, loss weight, alarm region)."""
+    temp, mask, ref_temp, ref_mask, row_cm, col_cm, region, own_region = tensors
+    device = temp.device
     idx = rng.choice(fit_feet, BATCH)
-    h = torch.tensor(bank[idx, rng.integers(SHAPES_PER_FOOT, size=BATCH)].astype(np.float32), device=temp.device)
-    warm = rng.random(BATCH) < 0.5
-    amplitude = np.where(warm, np.exp(rng.uniform(*np.log(AMPLITUDE_RANGE), BATCH)), 0.0)
-    a = torch.tensor(amplitude, dtype=torch.float32, device=temp.device)[:, None, None]
-    target, other = camera_augmented(rng, temp[idx], mask[idx], ref_temp[idx], ref_mask[idx])
+    k = rng.integers(lesions['warmth'].shape[1], size=BATCH)
+    warmth, cooling = (torch.tensor(lesions[name][idx, k].astype(np.float32), device=device) for name in ('warmth', 'cooling'))
+    rise = np.exp(rng.uniform(*np.log(TRAINING['rise_c']), BATCH)) * (rng.random(BATCH) < 0.5)
+    warmth = warmth * (torch.tensor(rise, dtype=torch.float32, device=device)[:, None, None] / warmth.amax((1, 2), keepdim=True))
+
+    target, target_mask, other, other_mask = temp[idx], mask[idx], ref_temp[idx], ref_mask[idx]
+    target, other = camera_augmented(rng, target, target_mask, other, other_mask)
     target = regional_pattern(rng, target)
-    rise = a * h
-    planes = alarm_planes(target + rise, mask[idx], other, ref_mask[idx], row_cm[idx], col_cm[idx], population, recipe)
-    kept = torch.tensor(dropout_rng.random(BATCH) >= recipe['other_foot_dropout'], device=temp.device)
+    target = target + cooling + warmth
+    target, other = surroundings_let_in(rng, target, target_mask, other, other_mask)
+    planes = alarm_planes(target, target_mask, other, other_mask, row_cm[idx], col_cm[idx], population, recipe)
+    kept = torch.tensor(dropout_rng.random(BATCH) >= recipe['other_foot_dropout'], device=device)
     planes[:, OTHER_FOOT] *= kept[:, None, None, None].float()
-    weight = 1 + (SIGNAL_WEIGHT - 1) * ((h > SIGNAL_FLOOR) & (a > 0)).float()
-    return planes, rise, weight, regions[idx]
+    lesion = warmth > SIGNAL_FLOOR * warmth.amax((-2, -1), keepdim=True)
+    weight = 1 + LESION_WEIGHT * lesion / lesion.sum((-2, -1), keepdim=True).clamp_min(1)
+    return planes, warmth, weight, torch.where(kept[:, None, None], region[idx], own_region[idx])
 
 
-def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng, dropout_rng, reader, clip_norm):
-    net = reader(IN_PLANES, WIDTH, 1).to(tensors[0].device)
+def fit_net(tensors, lesions, fit_feet, recipe, population, rng, dropout_rng, reader, clip_norm):
+    net = reader(IN_PLANES, recipe['width'], 1).to(tensors[0].device)
     optimizer = torch.optim.AdamW(net.parameters(), LEARNING_RATE, weight_decay=WEIGHT_DECAY)
     steps = recipe['steps']
     for step in range(steps):
-        planes, rise, weight, region = training_batch(rng, dropout_rng, tensors, bank, regions, fit_feet, recipe, population)
-        loss = (weight * (net(planes)[0] - rise) ** 2)[region].sum() / weight[region].sum()
+        planes, warmth, weight, region = training_batch(rng, dropout_rng, tensors, lesions, fit_feet, recipe, population)
+        loss = (weight * (net(planes)[0] - warmth) ** 2)[region].sum() / weight[region].sum()
         optimizer.zero_grad()
         loss.backward()
         if clip_norm:
@@ -152,42 +155,41 @@ def fit_net(tensors, bank, regions, fit_feet, recipe, population, rng, dropout_r
 
 
 @torch.no_grad()
-def scaling(net, tensors, scaling_feet, regions, recipe, population):
-    """Mean and SD of the net's output over the lesion-free alarm-region cells of the scaling subjects who have diabetes."""
-    temp, mask, ref_temp, ref_mask, row_cm, col_cm = tensors
-    values = []
-    for i in scaling_feet:
-        planes = alarm_planes(temp[[i]], mask[[i]], ref_temp[[i]], ref_mask[[i]], row_cm[[i]], col_cm[[i]], population, recipe)
-        cells = np.argwhere(regions[i])
-        values.append(predict(net, planes)[:, cells[:, 0], cells[:, 1]].cpu().numpy()[0])
-    values = np.concatenate(values)
-    return values.mean(), values.std()
+def scaling(net, tensors, scaling_feet, recipe, population):
+    """Mean and SD of the net's output over the lesion-free alarm-region cells of the development people who have diabetes."""
+    temp, mask, ref_temp, ref_mask, row_cm, col_cm, region, own_region = tensors
+    regions = region if recipe['reads_other_foot'] else own_region
+    planes = alarm_planes(temp[scaling_feet], mask[scaling_feet], ref_temp[scaling_feet], ref_mask[scaling_feet], row_cm[scaling_feet], col_cm[scaling_feet],
+                          population, recipe)
+    values = predict(net, planes)[regions[scaling_feet]].double()
+    return values.mean().item(), values.std().item()
 
 
-def fit_fold(fold, pairs, scale, folds, recipe, saved, device, reader=UNet, clip_norm=None, reference=population_reference):
+def training_lesions():
+    """The training build's warmth and cooling of every lesion, feet x lesions x cells."""
+    return dict(np.load(REPORTED / 'training/training.npz'))
+
+
+def fit_fold(fold, pairs, scale, folds, recipe, saved, device, lesions, reader=UNet, clip_norm=None, reference=population_reference):
     """The recipe's seed nets for one held-out fold, saved as net_fold{fold}_seed{seed}.pt in each folder of `saved`
     with the scaling of the reading it maps to ({folder: that reading's recipe}). reader builds the net; clip_norm bounds
     the gradient's global norm; reference gives the mean and SD of the training feet."""
-    regions = np.array([alarm_region(m, r) for m, r in zip(pairs['mask'], pairs['ref_mask'])])
+    regions = alarm_regions(pairs['mask'], pairs['ref_mask'])
     tensors = [torch.tensor(np.asarray(v), device=device) for v in
-               [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32), scale[:, 1].astype(np.float32)]]
-    training = np.where(folds != fold)[0]
-    subjects = np.unique(pairs['subject'][training])
-    scaling_subjects = np.random.default_rng([SEED, int(fold)]).choice(subjects, int(round(SCALING_SHARE * len(subjects))), replace=False)
-    held_for_scaling = np.isin(pairs['subject'][training], scaling_subjects)
-    fit_feet = training[~held_for_scaling]
-    scaling_feet = [i for i in training[held_for_scaling] if pairs['group'][i] == 'DM']
+               [pairs['temp'], pairs['mask'], pairs['ref_temp'], pairs['ref_mask'], scale[:, 0].astype(np.float32), scale[:, 1].astype(np.float32), *regions]]
+    training, development = folds != fold, development_feet(fold)
+    fit_feet, scaling_feet = np.flatnonzero(training & ~development), np.flatnonzero(development & (pairs['group'] == 'DM'))
     population = reference(pairs['temp'][training], pairs['mask'][training], device)
     for seed in recipe['seeds']:
-        rng = np.random.default_rng([SEED, seed, int(fold)])
-        dropout_rng = np.random.default_rng([SEED, DROPOUT_STREAM, seed, int(fold)])
-        torch.manual_seed(SEED + 100 * seed + int(fold))
-        bank = hotspot_bank(pairs, scale, regions, rng, recipe['toe_sites'])
-        net = fit_net(tensors, bank, torch.tensor(regions, device=device), fit_feet, recipe, population, rng, dropout_rng, reader, clip_norm)
+        rng = np.random.default_rng([SEED, seed, fold])
+        dropout_rng = np.random.default_rng([SEED, DROPOUT_STREAM, seed, fold])
+        torch.manual_seed(SEED + 100 * seed + fold)
+        net = fit_net(tensors, lesions, fit_feet, recipe, population, rng, dropout_rng, reader, clip_norm)
         for folder, read in saved.items():
-            mean, sd = scaling(net, tensors, scaling_feet, regions, read, population)
-            torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), Path(folder) / f'net_fold{fold}_seed{seed}.pt')
-            print(f'fold {fold} seed {seed} {Path(folder).name}: scaling mean {mean:+.3f} SD {sd:.3f}', flush=True)
+            mean, sd = scaling(net, tensors, scaling_feet, read, population)
+            folder.mkdir(parents=True, exist_ok=True)
+            torch.save(dict(weights=net.state_dict(), mean=mean, sd=sd), folder / f'net_fold{fold}_seed{seed}.pt')
+            print(f'fold {fold} seed {seed} {folder.name}: scaling mean {mean:+.3f} SD {sd:.3f}', flush=True)
 
 
 if __name__ == '__main__':
@@ -196,7 +198,5 @@ if __name__ == '__main__':
     parser.add_argument('--device', default='cuda')
     a = parser.parse_args()
     saved = {a.out / reading: recipe for reading, recipe in READINGS.items()}
-    for folder in saved:
-        folder.mkdir(parents=True, exist_ok=True)
     for fold in range(N_FOLDS):      # trained on the two-foot planes, the other foot's zeroed at the dropout rate
-        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, a.device)
+        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, a.device, training_lesions())

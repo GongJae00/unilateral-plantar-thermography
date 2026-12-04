@@ -53,3 +53,10 @@ def test_probe_reads_a_feature_that_marks_lesions_and_nothing_from_noise():
     marked = np.c_[noise, 3 * lesion + RNG.normal(size=2000)]
     assert I.auc(I.probe(marked, lesion, group), lesion) > 0.95
     assert I.auc(I.probe(noise, lesion, group), lesion) == pytest.approx(0.5, abs=0.05)
+
+
+def test_a_person_s_own_cells_do_not_enter_the_probe_that_reads_them():
+    lesion, group, cells = RNG.random(500) < 0.5, RNG.integers(0, I.PERSON_GROUPS, 500), RNG.normal(size=(500, 6))
+    other = np.where(group == 0, ~lesion, lesion)
+    assert np.allclose(I.fitted_probe(cells, lesion, group, 0)(cells), I.fitted_probe(cells, other, group, 0)(cells))
+    assert not np.allclose(I.fitted_probe(cells, lesion, group, 1)(cells), I.fitted_probe(cells, other, group, 1)(cells))

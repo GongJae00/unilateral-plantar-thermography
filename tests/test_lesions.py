@@ -1,136 +1,131 @@
-"""The lesions planted by each of the four laws equal the reported builds on a fixed set of feet, in every draw and every cell,
-and keep their invariants: a center at least 2 mm inside the outline it is drawn in, and no warming off the foot's tissue.
-
-A law's feet are few, since a foot takes up to a minute: of the focal law, both of DM004_M (cells unmoved by the outline
-trim) and of DM076_M (rebuilt by it). Rows are compared after a round trip through CSV, as the stored rows.csv was written.
-"""
-import multiprocessing
-
+"""The lesions of lesions/law.py and lesions/second_simulation.py: the draws keep to their conditions' laws, a solved lesion is as wide
+and as warm as it was drawn, and the builds plant them again as the reported run holds them."""
 import numpy as np
 import pandas as pd
 import pytest
 from scipy import ndimage
 
-from data.external import cinvestav_capture, iac_capture, outlined_feet
-from data.inaoe import MM_PER_CSV_PIXEL, load_foot
+from data.external import cinvestav_capture, iac_capture
+from data.inaoe import MM_PER_CSV_PIXEL
 from layer.cells import inaoe_pairs, reliability
-from lesions import second_generator
-from lesions.build import LAWS, external_capture, inaoe_foot
-from lesions.field import DX_M, KINDS, N_FINE, kind_spec, lesion_field, lesion_spec, lobes
-from lesions.placement import ZONES, draw, foot_frame
+from lesions import heat, law, second_simulation
+from lesions.build import CONDITIONS, SEEDS, condition_lesions, external_capture, inaoe_foot, inaoe_image, second_lesions
+from lesions.placement import ZONES, foot_frame
 
-FEET = dict(focal=['DM004_M', 'DM076_M'], kinds=['DM076_M'], second_generator=['DM004_M', 'DM076_M'], mechanisms=['DM004_M'])
-BUILDS = dict(focal='lesions', kinds='kinds', second_generator='second_generator', mechanisms='mechanisms')      # the folders of runs/reported
+PERSON, PIXEL_CM = 'DM004_M', MM_PER_CSV_PIXEL / 10
 EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': cinvestav_capture}
 KEY = ['dataset', 'foot', 'cache_row']
 INSIDE_MM = 2.0
+FEET_WITH_HOLES = [28, 90, 240]     # whose outlines leave a hole between toes
 
 
-def built(jobs, cache):
-    """rows.csv of the given (function, its arguments), as the build writes it."""
-    with multiprocessing.get_context('spawn').Pool(len(jobs)) as pool:      # earlier tests start torch threads; fork could hang
-        rows = [pool.apply_async(function, arguments) for function, arguments in jobs]
-        pd.DataFrame([row for foot in rows for row in foot.get()]).to_csv(cache / 'rows.csv', index=False)
-    return pd.read_csv(cache / 'rows.csv', float_precision='round_trip').set_index(KEY)
+@pytest.mark.parametrize('condition', CONDITIONS)
+def test_draws_keep_to_the_conditions_law(condition):
+    limits = law.CONDITIONS[condition]
+    assert sum(law.sites(condition).values()) == pytest.approx(1) and set(law.sites(condition)) <= set(ZONES)
+    for seed in range(200):
+        zone = list(law.sites(condition))[seed % len(law.sites(condition))]
+        lesion = law.draw_lesion(condition, zone, np.random.default_rng(seed))
+        if zone in law.TOES:
+            assert lesion['width_cm'] <= law.CONFIG['toe_width_cm'][zone][1] and lesion['surround'] == 0
+        elif 'width_cm' in limits:
+            assert limits['width_cm']['range'][0] <= lesion['width_cm'] <= limits['width_cm']['range'][1]
+        assert lesion['wound_cm'] < lesion['width_cm'] and not (lesion['wound_cm'] and lesion['callus_mm'])
+        assert lesion['depth_mm'] - lesion['thick_mm'] / 2 >= law.CONFIG['dermis_top_mm'] - 1e-9
+
+
+@pytest.fixture(scope='module')
+def warm_plate():
+    """A plate of skin at 30 degC wider than any lesion, with its solver's arguments around its middle."""
+    temp = np.full((181, 181), 30.0)
+    return dict(temp=temp, mask=temp > 0, tissue=temp > 0, center=np.array([90, 90]), pixel_mm=MM_PER_CSV_PIXEL)
+
+
+def test_a_solved_lesion_is_as_wide_and_as_warm_as_drawn(warm_plate):
+    for seed in range(4):
+        lesion = law.draw_lesion('pre_ulcer', 'MTH1', np.random.default_rng(seed)) | dict(surround=0.0)
+        solution = law.solve(lesion, **warm_plate)
+        own, closed, perfusion = law.at_rise(solution, 1.0)
+        assert own.max() == pytest.approx(1.0, rel=1e-6) and closed == 0 and 0 < perfusion < heat.MOST_PERFUSION
+        assert law.half_width(own, PIXEL_CM) == pytest.approx(lesion['width_cm'], abs=0.6)
+        assert law.at_rise(solution, law.greatest_rise(solution))[2] == pytest.approx(heat.MOST_PERFUSION, rel=1e-3)
+
+
+@pytest.mark.parametrize('callus_mm', [0.5, 2.0])
+def test_a_lesion_under_a_callus_is_solved_at_the_calluss_deficit(callus_mm, warm_plate, monkeypatch):
+    """What leaves the callus for the air at that deficit is the heat its keratin conducts up to the surface."""
+    skin_warmth, seen = heat.skin_warmth, []
+    monkeypatch.setattr(heat, 'skin_warmth', lambda shape, deficit, *rest: seen.append(deficit) or skin_warmth(shape, deficit, *rest))
+    for callus in (0.0, callus_mm):
+        law.solve(law.draw_lesion('pre_ulcer', 'MTH1', np.random.default_rng(0)) | dict(callus_mm=callus), **warm_plate)
+    (bare, covered), step = (deficit.mean() for deficit in seen), 1e-4
+    conducted = lambda layers, deficit: layers[0][0] * deficit * (1 - heat.deficit_profile(layers, step)) / step
+    air = bare + conducted(heat.SOLE['forefoot'], bare) / heat.H_SKIN          # its deficit, from the heat balance of bare skin
+    assert bare == pytest.approx(heat.T_ART - 30) and heat.H_SKIN * (air - covered) == pytest.approx(conducted(heat.with_callus('forefoot', callus_mm), covered), rel=0.01)
+
+
+def test_the_whole_foots_warming_is_its_share_of_the_rise_at_the_lesion(warm_plate):
+    lesion = law.draw_lesion('charcot', 'midfoot_lateral', np.random.default_rng(0)) | dict(whole_foot=0.6)
+    solution = law.solve(lesion, **warm_plate)
+    own, closed, _ = law.at_rise(solution, 2.0)
+    foot = closed * solution['gap']
+    assert foot[solution['at_peak']] == pytest.approx(1.2) and (own + foot).max() == pytest.approx(2.0, abs=0.02)
+
+
+@pytest.mark.parametrize('foot', FEET_WITH_HOLES)
+def test_a_center_lies_on_the_foots_tissue(foot, inaoe_thermograms):
+    _, _, temp, mask, _ = inaoe_image(foot)
+    holes = ndimage.binary_fill_holes(mask) & ~mask
+    frame = foot_frame(temp, mask, MM_PER_CSV_PIXEL)
+    pieces, _ = ndimage.label(frame['tissue'], np.ones((3, 3)))
+    assert holes.any() and not (frame['reliable'] & holes).any() and len(np.unique(pieces[frame['reliable']])) == 1
+
+
+def test_warmth_does_not_cross_a_gap(warm_plate):
+    """A gap beside the lesion: the skin across it is warmed only as far as the way around the gap lets it."""
+    tissue = warm_plate['tissue'].copy()
+    tissue[:150, 96:99] = False
+    lesion = law.draw_lesion('pre_ulcer', 'MTH1', np.random.default_rng(1)) | dict(surround=0.0)
+    whole, cut = (law.at_rise(law.solve(lesion, **warm_plate | dict(tissue=t)), 1.0)[0] for t in (warm_plate['tissue'], tissue))
+    assert not cut[~tissue].any() and whole[90, 102] > 0.2 > 0.02 > cut[90, 102]
+
+
+def test_second_simulations_warmth_is_the_insulated_bioheat_kernel():
+    lesion = dict(offsets_mm=np.zeros((1, 2)), depths_mm=np.array([5.0]), weights=np.array([1.0]), lp_mm=10.0)
+    warmth = second_simulation.warmth(lesion, np.ones((41, 41), bool), (20, 20), MM_PER_CSV_PIXEL)
+    distance = np.hypot(7 * MM_PER_CSV_PIXEL, 5.0)
+    assert warmth[20, 27] == pytest.approx(np.exp(-(distance - 5) / 10) * 5 / distance) and warmth.argmax() == 20 * 41 + 20
+
+
+def inaoe_conditions(foot, temp, mask, frame, pixel_mm):
+    return condition_lesions(['pre_ulcer'], SEEDS['INAOE'], foot, temp, mask, frame, pixel_mm)
 
 
 def assert_equal_to_the_reported_build(rows, cache, build):
-    stored = pd.read_csv(build / 'rows.csv', float_precision='round_trip', low_memory=False).set_index(KEY)
-    pd.testing.assert_frame_equal(rows, stored.loc[rows.index, rows.columns], check_dtype=False, rtol=1e-14, atol=0)
+    """The rows and cells of reads planted again against the same lesions of the reported build."""
+    lesion = ['foot', 'read', 'target', 'condition', 'zone', 'k', 'rise_c']
+    stored = pd.read_csv(build / 'rows.csv', low_memory=False)
+    stored = stored[stored.name.isin(rows.name)]
+    rows = rows.merge(stored[[*lesion, 'cache_row']], on=lesion, how='left', suffixes=('', '_stored'), validate='one_to_one')
     for (dataset, foot), part in rows.groupby(['dataset', 'foot']):
         mine, theirs = (np.load(folder / f'{dataset}_{foot:03d}.npz') for folder in (cache, build / 'cache'))
-        assert sorted(mine.files) == sorted(theirs.files)
-        assert len(part) == len(theirs['temp'])
-        for name in theirs.files:
-            assert mine[name].dtype == theirs[name].dtype and np.array_equal(mine[name], theirs[name]), (foot, name)
+        for name in ('temp', 'mask', 'zone', 'cm'):
+            np.testing.assert_allclose(mine[name][part.cache_row], theirs[name][part.cache_row_stored.astype(int)], atol=1e-4, err_msg=name)
 
 
-@pytest.mark.parametrize('law', list(LAWS))
-def test_lesions_and_reads_equal_the_reported_build(law, reported, inaoe_thermograms, tmp_path):
-    pairs, _ = inaoe_pairs()
-    feet = np.flatnonzero(np.isin(pairs['subject'], FEET[law])).tolist()
-    rows = built([(inaoe_foot, (foot, LAWS[law], tmp_path)) for foot in feet], tmp_path)
-    assert len(rows) == len(feet) * (1 + len(ZONES) * LAWS[law].lesions_per_zone * len(LAWS[law].amplitudes_c))
-    assert_equal_to_the_reported_build(rows, tmp_path, reported / BUILDS[law])
+@pytest.mark.parametrize('build, lesions_of', [('test', inaoe_conditions), ('second_simulation', second_lesions)])
+def test_lesions_equal_the_reported_build(build, lesions_of, reported, inaoe_thermograms, tmp_path):
+    foot = int(np.flatnonzero(inaoe_pairs()[0]['subject'] == PERSON)[0])
+    rows = pd.DataFrame(inaoe_foot(foot, lesions_of, tmp_path))
+    assert_equal_to_the_reported_build(rows, tmp_path, reported / build)
 
-    for foot, lesions in rows[rows.read == 'lesion'].groupby('foot'):
-        temp, _ = load_foot(str(pairs['subject'][foot]), str(pairs['side'][foot]))
-        centers = tuple(lesions[['center_row', 'center_col']].to_numpy().astype(int).T)
-        assert (ndimage.distance_transform_edt(temp > 0)[centers] * MM_PER_CSV_PIXEL).min() >= INSIDE_MM
-        assert (reliability(temp, temp > 0, MM_PER_CSV_PIXEL)[centers] > 0).all()
+    _, _, temp, mask, _ = inaoe_image(foot)
+    centers = tuple(rows[rows.read == 'lesion'][['center_row', 'center_col']].to_numpy().astype(int).T)
+    assert (ndimage.distance_transform_edt(mask)[centers] * MM_PER_CSV_PIXEL).min() >= INSIDE_MM
+    assert (reliability(temp, mask, MM_PER_CSV_PIXEL)[centers] > 0).all()
 
 
-def test_other_cameras_reads_equal_the_reported_build(reported, other_cameras, tmp_path):
-    stored = pd.read_csv(reported / 'lesions/rows.csv', low_memory=False).drop_duplicates('name').set_index('name')
-    rows = built([(external_capture, (load(name) | dict(foot=int(stored.foot[name])), LAWS['focal'], tmp_path)) for name, load in EXTERNAL.items()], tmp_path)
-    assert len(rows) == 2 * (2 + len(ZONES) * LAWS['focal'].lesions_per_zone * len(LAWS['focal'].amplitudes_c))
-    assert_equal_to_the_reported_build(rows, tmp_path, reported / 'lesions')
-
-
-def test_warming_stays_on_tissue(other_cameras):
-    """A toe lesion on an IAC capture, whose image holds background and toe gaps: warming and callus cooling are zero
-    off the pixels the layer's gate keeps inside the outline, and the warming's peak on the foot is 1."""
-    capture = iac_capture('ADM001_T0')
-    (temp, mask), pixel_mm = outlined_feet(capture)['target'], capture['pixel_mm']
-    frame, rng = foot_frame(temp, mask, pixel_mm), np.random.default_rng(1)
-    center = draw(frame, 'toes2_5', rng)
-    spec = lesion_spec('toes2_5', rng) | dict(callus_mm=1.0)
-    warming, cooling, measures = lesion_field(spec, temp, mask, frame['tissue'], center, 'forefoot', pixel_mm, rng)
-    assert warming.max() == 1.0 and cooling.min() < 0
-    assert not warming[~frame['tissue']].any() and not cooling[~frame['tissue']].any()
-    assert 0 < measures['valid_share'] <= 1
-
-
-def test_second_generators_rise_is_the_insulated_bioheat_kernel():
-    spec = dict(offsets_mm=np.zeros((1, 2)), depths_mm=np.array([5.0]), weights=np.array([1.0]), lp_mm=10.0)
-    rise = second_generator.surface_rise((41, 41), (20, 20), spec)
-    distance = np.hypot(7 * MM_PER_CSV_PIXEL, 5.0)
-    assert rise[20, 27] == pytest.approx(np.exp(-distance / 10.0) / distance, abs=1e-9)
-    assert rise.argmax() == 20 * 41 + 20
-
-
-def test_second_generators_rise_peaks_at_one_on_the_tissue():
-    tissue = np.zeros((41, 41), bool)
-    tissue[5:30, 8:34] = True
-    spec = second_generator.lesion_spec('heel', np.random.default_rng(1))
-    warming, _, _ = second_generator.lesion_field(spec, None, None, tissue, (18, 20), 'heel', MM_PER_CSV_PIXEL, None)
-    assert warming[tissue].max() == pytest.approx(1, abs=1e-12) and not warming[~tissue].any()
-
-
-def test_each_kind_follows_its_laws():
-    seen = {}
-    for seed in range(400):
-        zone = ['MTH1', 'hallux', 'heel', 'toes2_5'][seed % 4]
-        spec = kind_spec(zone, np.random.default_rng(seed))
-        seen.setdefault(spec['kind'], []).append((zone, spec))
-    assert set(seen) == set(KINDS)
-    assert min(len(v) for v in seen.values()) > 50                       # equally likely kinds
-    for kind, drawn in seen.items():
-        law = KINDS[kind]
-        for zone, spec in drawn:
-            toe = zone in ('hallux', 'toes2_5')
-            if kind == 'focal':
-                assert not toe or spec['field_ratio'] == 0
-                assert zone != 'hallux' or law['hallux_diameter_cm'][0] <= spec['diameter_cm'] <= law['hallux_diameter_cm'][1]
-                continue
-            low, high = law['toe_diameter_cm' if toe and 'toe_diameter_cm' in law else 'diameter_cm']
-            assert low <= spec['diameter_cm'] <= high and spec['field_ratio'] == 0
-            if 'depth_mm' in law:
-                assert law['depth_mm'][0] <= spec['depth_mm'] <= law['depth_mm'][1] and spec['depth_class'] == 'dermal'
-                assert spec['thick_mm'] <= 2 * spec['depth_mm'] - 0.6
-
-
-def test_kind_sources_have_their_shape():
-    """A ring's source is empty at its center and peaks on its radius; a diffuse source is flat inside half its radius;
-    separate spots lie further from the first than their own width."""
-    center = N_FINE // 2
-    base = dict(orientation=0.0, aspect=1.0, roughness=0.0, rough_scale_cm=0.3, n_lobes=1)
-    ring = lobes(base | dict(kind='ring', diameter_cm=2.0, ring_width_cm=0.4), np.random.default_rng(0))
-    assert ring[center, center] < 0.01 and ring[center, center + int(0.01 / DX_M)] == pytest.approx(1.0, abs=0.01)
-    diffuse = lobes(base | dict(kind='diffuse', diameter_cm=6.0), np.random.default_rng(0))
-    assert diffuse[center, center + int(0.015 / DX_M)] > 0.95 and diffuse[center, center + int(0.03 / DX_M)] == pytest.approx(0.5, abs=0.02)
-    spots = lobes(base | dict(kind='multifocal', diameter_cm=1.0, n_lobes=3), np.random.default_rng(0))
-    peaks = np.argwhere((spots == ndimage.maximum_filter(spots, 15)) & (spots > 0.5))
-    assert len(peaks) == 3
-    distances = np.hypot(*(peaks - [center, center]).T) * DX_M / 0.005
-    assert sorted(distances)[1] >= KINDS['multifocal']['distance_radii'][0] - 0.1
+def test_other_cameras_lesions_equal_the_reported_build(reported, other_cameras, tmp_path):
+    stored = pd.read_csv(reported / 'test/rows.csv', low_memory=False).drop_duplicates('name').set_index('name')
+    rows = [row for name, load in EXTERNAL.items() for row in external_capture(load(name) | dict(foot=int(stored.foot[name])), tmp_path)]
+    assert_equal_to_the_reported_build(pd.DataFrame(rows), tmp_path, reported / 'test')

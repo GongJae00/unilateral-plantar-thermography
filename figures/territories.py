@@ -17,13 +17,12 @@ from comparison.territories import RESULTS, cold_part, lesion_free_feet
 from data.inaoe import ANGIOSOMES, REPORTED
 from figures.style import MM, MODEL, OTHER, TEXT_MM, ZERO, group_heading, save
 from layer.atlas import ATLAS_OUTLINE, GRID
-from layer.cells import TOE_ROWS
 
 READING = 'one_foot'
 CASES = {'uncooled': '(b) Uncooled', 'plantar arteries': '(c) Plantar arteries', 'PT': '(d) Posterior tibial artery', 'lateral heel': '(e) Lateral heel'}
 HEIGHT_MM, TOP_MM, SOLE_MM = 82, 12, 53
 LEFT_MM = {'territories': 2, 'uncooled': 34, 'plantar arteries': 76, 'PT': 108, 'lateral heel': 149}    # room for the labels right of (b) and (d)
-COLD = LinearSegmentedColormap.from_list('cold', ['white', '#3b6ea8'])
+COLD = LinearSegmentedColormap.from_list('cold', ['white', '#9db7d5'])    # light enough for the marks
 OTHER_PEAK = dict(marker='o', ls='none', ms=3.0, mfc='white', mec=MODEL, mew=0.5)
 ADDED_PEAK = dict(marker='o', ls='none', ms=3.2, mfc=MODEL, mec='white', mew=0.3)
 LABELS = {'MPA,\nLPA': (28, 8.3), 'LPA': (40, 31), 'MPA': (50, 8.1), 'MCA': (99, 12), 'LCA': (99, 30)}    # the cell each name is centered on
@@ -67,14 +66,13 @@ def territories_panel(ax, patch, border, cm):
 
 
 def alarm_panel(ax, patch, case, record, feet, border, cm):
-    """The cooling averaged over the feet, the lateral heel's border, the toe rows' lower edge and the alarms' peaks."""
+    """The cooling averaged over the feet, the lateral heel's border and the alarms' marks."""
     length, width = GRID[0] * cm[0], GRID[1] * cm[1]
     covered = np.sum([foot['mask'] for foot in feet.values()], 0)
     cooling = np.zeros(GRID) if case == 'uncooled' else -np.sum([cold_part(case, foot) for foot in feet.values()], 0) / np.maximum(covered, 1)
-    shown = ax.imshow(cooling, extent=(0, width, length, 0), cmap=COLD, vmin=0, vmax=4, interpolation='bilinear', aspect='auto')
+    shown = ax.imshow(cooling, extent=(0, width, length, 0), cmap=COLD, vmin=0, vmax=2, interpolation='bilinear', aspect='auto')
     shown.set_clip_path(patch)
-    for x, y, style in (([border['calcaneal']] * 2 + [width], [length] + [border['heel']] * 2, '-'), ([0, width], [TOE_ROWS * cm[0]] * 2, (0, (2, 1.5)))):
-        ax.plot(x, y, color=MODEL, lw=0.5, ls=style)[0].set_clip_path(patch)
+    ax.plot([border['calcaneal']] * 2 + [width], [length] + [border['heel']] * 2, color=MODEL, lw=0.5)[0].set_clip_path(patch)
     alarms = record['uncooled' if case == 'uncooled' else f'{case}, both_feet']
     for peaks, style in ((alarms['other_peaks'], OTHER_PEAK), (alarms['added_peaks'], ADDED_PEAK)):
         rows, cols = np.unravel_index(np.array(peaks, int), GRID)
@@ -92,7 +90,7 @@ def label(ax, text, cell, row, cm):
 
 
 def territories(out):
-    feet = lesion_free_feet(REPORTED / 'lesions')
+    feet = lesion_free_feet(REPORTED / 'test')
     cm = np.median([foot['cm'] for foot in feet.values()], 0)
     border = borders(feet, cm)
     record = json.loads(RESULTS.read_text())['alarms'][READING]
@@ -107,9 +105,9 @@ def territories(out):
             shown = alarm_panel(panels[case], patch, case, record, feet, border, cm)
     group_heading(fig, panels['plantar arteries'], panels['lateral heel'], 'Cooled part of both feet', above_mm=6.0)
     left, right = panels['plantar arteries'].get_position().x0, panels['lateral heel'].get_position().x1
-    bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(5))
+    bar = fig.colorbar(shown, cax=fig.add_axes([left, 8.4 / HEIGHT_MM, right - left, 1.8 / HEIGHT_MM]), orientation='horizontal', ticks=range(3))
     bar.set_label('Cooling (°C)')
-    for case, text, cell, row in [('uncooled', 'toe rows', (20, 36), 20), ('uncooled', 'alarm', (49, 42), 49),
+    for case, text, cell, row in [('uncooled', 'alarm', (49, 42), 49),
                                   ('uncooled', 'lateral heel', (90, 37), 90), ('PT', 'alarm,\nuncooled too', (45, 42), 45),
                                   ('PT', 'alarm only\nwhen cooled', (92, 37), 92)]:
         label(panels[case], text, cell, row, cm)

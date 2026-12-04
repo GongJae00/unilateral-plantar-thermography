@@ -10,8 +10,8 @@ alarm/train.py), its zeroing of the other foot on half of each batch included, a
 
     uv run python -m detectors.ablations train linear|no_people --weights <folder> [--device cuda]
     OMP_NUM_THREADS=1 uv run python -m detectors.ablations score linear|no_people --out <folder> [--weights <folder>] [--tables <lesions build>]
-`train` writes <folder>/two_foot and <folder>/one_foot, as alarm.train does. `score` writes <name>_scores.csv, the columns alarm/score.py
-gives the model in each reading, on the build's lesion-free reads and its lesion reads at RISE, on the CPU.
+`train` writes <folder>/two_foot and <folder>/one_foot, as alarm.train does. `score` writes <name>_scores.csv, the columns that
+alarm/score.py gives the model in each reading, with the name before them, on the build's lesion-free reads and its lesion reads at RISE, on the CPU.
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ from torch import nn
 
 from alarm import score as S
 from alarm.net import READINGS, UNet
-from alarm.train import fit_fold
+from alarm.train import fit_fold, training_lesions
 from data.inaoe import N_FOLDS, REPORTED
 from layer.cells import inaoe_pairs, person_folds
 from lesions.build import main_reads, stored_cells, stored_reads
@@ -54,10 +54,8 @@ TRAINING = dict(linear=json.loads(Path('configs/detectors.json').read_text())['l
 def train(name, out, device, folds=range(N_FOLDS)):
     """The recipe's seed nets of each held-out fold, saved in a folder of `out` per reading with that reading's scaling."""
     saved = {out / reading: recipe for reading, recipe in READINGS.items()}
-    for folder in saved:
-        folder.mkdir(parents=True, exist_ok=True)
     for fold in folds:
-        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, device, **TRAINING[name], **ABLATIONS[name])
+        fit_fold(fold, *inaoe_pairs(), person_folds(), READINGS['two_foot'], saved, device, training_lesions(), **TRAINING[name], **ABLATIONS[name])
 
 
 def hold_nets(name, weights):
@@ -70,9 +68,7 @@ def foot_scores(name, directory, foot, rows):
     """The columns of alarm.score.foot_scores for the given cache rows of one INAOE foot, read by its own fold's nets."""
     cells = {array: values[rows] if array in READ_ARRAYS else values for array, values in stored_cells(directory, foot).items()}
     out = pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows))
-    for reading, recipe in READINGS.items():
-        out = out.join(S.foot_scores(cells, [person_folds()[foot]], *MODELS[reading], recipe, 'cpu').add_prefix(f'{name}_{reading}_'))
-    return out
+    return out.join([S.foot_scores(cells, [person_folds()[foot]], *MODELS[reading], reading, 'cpu').add_prefix(f'{name}_') for reading in READINGS])
 
 
 def score(name, directory, reads, weights, workers):
@@ -91,7 +87,7 @@ if __name__ == '__main__':
     train_parser.add_argument('--device', default='cpu')
     score_parser.add_argument('--out', type=Path, required=True)
     score_parser.add_argument('--weights', type=Path)
-    score_parser.add_argument('--tables', type=Path, default=REPORTED / 'lesions')
+    score_parser.add_argument('--tables', type=Path, default=REPORTED / 'test')
     score_parser.add_argument('--workers', type=int, default=6)
     args = parser.parse_args()
     torch.set_num_threads(1)
