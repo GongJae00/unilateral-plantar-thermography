@@ -98,14 +98,17 @@ Training takes a GPU. The rough outlines of two cameras, `visible_*` and `therma
 R=runs/final
 uv run python -m data.outlines
 uv run python -m layer.cells --out $R/cells
-for B in training second_simulation test standup; do
+for B in training second_simulation test whole_foot standup; do
   uv run python -m lesions.build --build $B --out $R/$B
 done
 uv run python -m lesions.mirrored_warmth --out $R/mirrored_warmth
-uv run python -m comparison.sessions --tables $R/test
+for B in test whole_foot; do
+  uv run python -m comparison.sessions --tables $R/$B
+done
 
 uv run python -m alarm.train --out $R/weights
-for B in $R/test $R/second_simulation $R/standup $R/mirrored_warmth/*; do
+for B in $R/{test,whole_foot,second_simulation,standup} \
+         $R/mirrored_warmth/*; do
   uv run python -m detectors.rules --tables $B
   uv run python -m alarm.score --tables $B
 done

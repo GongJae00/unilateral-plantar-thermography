@@ -29,12 +29,13 @@ def one_foot(out):
     fig, (rise_axes, rate_axes), row_axes = three_panels()
     forms = [([record['located'][rule] for record in rises.values()], dict(color=OTHER, lw=0.6, zorder=1)) for rule in RULES['one_foot']]
     both_feet = [record['two_foot']['all']['best'] for record in rises.values()]
-    rule, model, with_both, form, *_ = comparison_panels(rise_axes, at, by_rise, by_rise, '(a) By peak rise', 'Peak rise (\N{DEGREE SIGN}C)', [f'{rise:g}' for rise in at],
+    rule, _, with_both, form, *_ = comparison_panels(rise_axes, at, by_rise, by_rise, '(a) By peak rise', 'Peak rise (\N{DEGREE SIGN}C)', [f'{rise:g}' for rise in at],
                                                          differences, [(both_feet, dict(color=RULE, **OTHER_READING)), *forms])
     comparison_panels(rate_axes, levels, by_rate, by_rate, '(b) By alarm rate', 'Alarm rate (%)', [f'{100 * rate:.0f}' for rate in levels], differences)
     guide(rise_axes, RISE, 'main comparison', UNDER_KEY)
     guide(rate_axes, ALARM_RATE, 'rule’s rate')
-    key(rise_axes[0], [with_both, rule, form, model], ['best rule, both feet', 'best one-foot rule', 'each one-foot rule', 'model'])
+    key(rise_axes[0], [with_both, rule, form], ['best rule, both feet', 'best one-foot rule', 'one-foot rules'])
+    line_name(rise_axes[0], RISE, rises[f'{RISE:g}']['one_foot']['all']['method'], 'model', MODEL, offset=(-5, 1), ha='right')
     for name, whose, color in (('model', 'method', MODEL), ('best rule', 'best', RULE)):
         line_name(rate_axes[0], levels[-2], curves(by_rate)[whose][-2], name, color)
     rise_axes[0].set_ylabel('Located sensitivity (%)')

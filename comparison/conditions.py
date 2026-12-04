@@ -30,28 +30,27 @@ RESULTS = Path('results/conditions.json')
 WHOLE_FOOT = ['one_level', *(f'{reading}_whole_c' for reading in READINGS)]      # how warm a foot is: its level, above its own pattern, above the other foot
 
 
-def by_rise(table, condition='pre_ulcer', **operating_point):
-    free, feet, out = C.free_units(table), table[table.read == 'free'].foot.nunique(), {}
+def by_rise(table, condition='pre_ulcer', dataset='INAOE', **operating_point):
+    free, feet, out = C.free_units(table, dataset), table[(table.read == 'free') & (table.dataset == dataset)].foot.nunique(), {}
     for rise in RISES:
-        lesions = C.lesion_reads(table, rise, condition=condition)
+        lesions = C.lesion_reads(table, rise, dataset, condition)
         out[f'{rise:g}'] = dict(reached=lesions.weight.sum() / feet, lesions=len(lesions), second_foot=C.second_foot(free, lesions, **operating_point),
                                  **C.overall_leads(free, lesions, **operating_point))
     return out
 
 
-def whole_foot(table, condition):
-    free, at_rise = C.free_units(table), {f'{rise:g}': C.lesion_reads(table, rise, condition=condition) for rise in RISES}
+def whole_foot(table, condition, dataset='INAOE'):
+    free, at_rise = C.free_units(table, dataset), {f'{rise:g}': C.lesion_reads(table, rise, dataset, condition) for rise in RISES}
     return {rise: {reading: C.lead(free, lesions, f'{reading}_whole_c', ['one_level'], radius_cm=np.inf) for reading in READINGS} for rise, lesions in at_rise.items()}
 
 
 def whole_foot_alone(table):
-    free, people = table[table.read == 'free'], C.free_units(table)
+    free, people = table[(table.read == 'free') & (table.dataset == 'INAOE')], C.free_units(table)
     return {column: dict(sd_c=free[column].std(), threshold_c=C.value_at_rank(people[column], round(C.ALARM_RATE * len(people)))) for column in WHOLE_FOOT}
 
 
 def condition_readouts(directory, second_simulation, workers=6):
     table = C.tables(directory)
-    table = table[table.dataset == 'INAOE']
     with Pool(workers) as pool:
         over = lambda conditions, readout: dict(zip(conditions, pool.map(readout, conditions, chunksize=1)))
         return C.plain(dict(by_condition=over(CONDITIONS, partial(by_rise, table)), on_the_foot=over(CONDITIONS, partial(by_rise, table, radius_cm=np.inf)),

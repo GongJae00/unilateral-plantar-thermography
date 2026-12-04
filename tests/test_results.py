@@ -13,7 +13,7 @@ TEST, SECOND_SIMULATION = REPORTED / 'test', REPORTED / 'second_simulation'
 RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,
            'alarm': lambda: C.operating_point(TEST),
            'located': lambda: located.located_readouts(TEST),
-           'cameras': lambda: cameras.camera_readouts(C.tables(TEST)),
+           'cameras': lambda: cameras.camera_readouts(TEST, REPORTED / 'whole_foot'),
            'standup': lambda: standup.standup_readouts(C.tables(TEST), C.tables(REPORTED / 'standup')),
            'references': lambda: references.reference_readouts(TEST),
            'conditions': lambda: conditions.condition_readouts(TEST, SECOND_SIMULATION),

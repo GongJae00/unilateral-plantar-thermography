@@ -8,14 +8,25 @@ comparison.criteria's, over people, or CINVESTAV's sessions.
                      chosen again on each resample, and the share of the camera's lesion-free captures each alarms on. They leave out
                      the one-foot alarm of the whole foot, which reads a foot's level, since a camera and its room shift that level
 
+  whole_foot         for the conditions that warm the foot as a whole, the lesions build whole_foot, at every rise and the camera's own
+                     thresholds: how often the foot alarms at all (on_the_foot) and how often it does by how warm it is alone (alone), as
+                     comparison/conditions.py reads INAOE
+
 Writes results/cameras.json:
-    uv run python -m comparison.cameras
+    uv run python -m comparison.cameras [--workers 6]
 """
+import argparse
 import json
+from itertools import product
+from multiprocessing import Pool
 from pathlib import Path
 
+import numpy as np
+
 from comparison import criteria as C
+from comparison.conditions import by_rise, whole_foot
 from data.inaoe import REPORTED
+from lesions.build import WHOLE_FOOT_CONDITIONS
 
 RESULTS = Path('results/cameras.json')
 CAMERAS = ['IAC', 'CINVESTAV']
@@ -40,11 +51,23 @@ def camera_lead(thresholds, free, lesions):
                 inaoe_thresholds=with_alarm_rates(C.overall_leads(free, lesions, thresholds=thresholds), thresholds, free))
 
 
-def camera_readouts(table):
+def warm_foot(table, camera, condition):
+    return dict(on_the_foot=by_rise(table, condition, camera, radius_cm=np.inf), alone=whole_foot(table, condition, camera))
+
+
+def camera_readouts(directory, warm_feet, workers=6):
+    table = C.tables(directory)
     thresholds = inaoe_thresholds(table)
-    return C.plain({camera: camera_lead(thresholds, C.free_units(table, camera), C.lesion_reads(table, dataset=camera)) for camera in CAMERAS})
+    cases = list(product([C.tables(warm_feet)], CAMERAS, WHOLE_FOOT_CONDITIONS))
+    with Pool(workers) as pool:
+        warm = dict(zip([case[1:] for case in cases], pool.starmap(warm_foot, cases, chunksize=1)))
+    return C.plain({camera: camera_lead(thresholds, C.free_units(table, camera), C.lesion_reads(table, dataset=camera))
+                    | dict(whole_foot={condition: warm[camera, condition] for condition in WHOLE_FOOT_CONDITIONS}) for camera in CAMERAS})
 
 
 if __name__ == '__main__':
-    RESULTS.write_text(json.dumps(camera_readouts(C.tables(REPORTED / 'test')), indent=1) + '\n')
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--workers', type=int, default=6)
+    readouts = camera_readouts(REPORTED / 'test', REPORTED / 'whole_foot', parser.parse_args().workers)
+    RESULTS.write_text(json.dumps(readouts, indent=1) + '\n')
     print('wrote', RESULTS)

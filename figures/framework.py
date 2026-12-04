@@ -87,8 +87,9 @@ def color_strip(name, cmap, n=1200):
 
 
 def degree_ticks(low, high):
-    """The even degrees inside a color bar's range, for TikZ."""
-    return ', '.join(str(degree) for degree in range(2 * int(np.ceil(low / 2)), int(high) + 1, 2))
+    """The degrees inside a color bar's range, for TikZ: the even ones where there are three of them or more."""
+    every, even = (range(step * int(np.ceil(low / step)), int(high) + 1, step) for step in (1, 2))
+    return ', '.join(map(str, even if len(even) > 2 else every))
 
 
 def capture_panel():
