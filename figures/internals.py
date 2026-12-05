@@ -68,8 +68,8 @@ def separation_panel(fig, record):
     """The AUC by stage of the model and condition."""
     (left, width), top, height = CURVES_MM['separation'], CURVES_MM['top'], CURVES_MM['height']
     ax, stages = axes_at(fig, left, top, width, height), ['place', *LEVELS, 'output']
-    for condition, style in STYLES.items():
-        values, at = [record['separation'][condition][stage] for stage in stages], np.arange(len(stages)) + 0.5
+    for shift, (condition, style) in zip(np.linspace(-0.15, 0.15, len(STYLES)), STYLES.items()):      # each condition a little apart, so that equal values do not hide each other
+        values, at = [record['separation'][condition][stage] for stage in stages], np.arange(len(stages)) + 0.5 + shift
         ax.plot(at[1:-1], values[1:-1], color='black', label=NAMES[condition], **style)      # the levels follow on each other, the location and the output stand by themselves
         ax.plot(at[[0, -1]], [values[0], values[-1]], color='black', **style | dict(ls='none'))
     for (x, y), warmed in KINDS.items():

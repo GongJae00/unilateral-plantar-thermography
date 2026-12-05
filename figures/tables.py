@@ -66,7 +66,7 @@ def datasets():
             *(' & '.join([*map(str, group[:4]), padded(group[4], 3), padded(group[5]) if str(group[5]).isdigit() else group[5], str(group[6]), padded(group[7], 3)]) + r' \\' for group in groups)]
     note = latex(
         f"Ages are means (SD), for IAC-TecMed of {len(iac_ages)} people, and a dash is a value not reported, as STANDUP's SD is not. "
-        f"CINVESTAV names no person, so one thermogram from each of {ALARM['cinvestav_sessions']} series of the same feet counted as a person.")
+        f"CINVESTAV does not link thermograms to people, so its alarm rates count one thermogram from each of {ALARM['cinvestav_sessions']} series.")
     return table('Datasets.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}llllcclr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'])
 
 
@@ -91,14 +91,14 @@ def lesion_conditions():
         return ' & '.join([name, span(middle), span(published) if published else '---', '\N{EN DASH}'.join(f'{top:g}' for top in sorted({tops.min(), tops.max()})),
                            percent(calluses), percent(wounds), percent(limits.get('whole_foot', dict(share=0))['share']), percent(reached)]) + r' \\'
 
-    header = [r' & \multicolumn{2}{c}{Width, cm} & & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
-              latex(rf'Condition & Simulated & Published & Depth, mm & Callus & Wound & Warm foot & Reaching {RISE:g} °C \\'), r'\midrule']
+    header = [r'\multirow{2}{*}{Condition} & \multicolumn{2}{c}{Width, cm} & \multirow{2}{*}{Depth, mm} & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
+              latex(rf' & Simulated & Published & & Callus & Wound & Warm foot & Reaching {RISE:g} °C \\'), r'\midrule']
     note = latex(
-        f"The width is that of the lesion's own warmth at half of its peak, for the middle 90% of the simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
-        'The depth is that of the top of the inflamed tissue. In a warm foot, at least half of the peak rise is warmth of the whole foot. '
-        f'The last column is the share able to reach {RISE:g} °C at the perfusion limit. '
+        f"Width is that of the lesion's own warmth at half its peak, for the middle 90% of simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
+        'Depth is to the top of the inflamed tissue. In a warm foot, at least half of the peak rise warms the whole foot. '
+        f'The last column is the share that can reach {RISE:g} °C at the perfusion limit. '
         'Depths, calluses, shares with a wound, Charcot widths and the sites of deep tissue injury and osteomyelitis are assumed.')
-    return table('Conditions of the Simulated Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lccccccr@{}}', [*header, *(row(*named) for named in NAMES.items())], [note])
+    return table('Conditions of the Simulated Lesions.', 'conditions', r'{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}', [*header, *(row(*named) for named in NAMES.items())], [note])
 
 
 def procedure():
@@ -161,15 +161,15 @@ def by_dataset():
         cells = [[percent(leads[reading][share]) for share in ('best_alarm', 'method_alarm', 'best', 'method')] + [difference(leads[reading])] for reading in FEET]
         return latex(' & '.join([name, padded(people, 3), *cells[0], *cells[1]])) + r' \\'
 
-    rows = [r' & & \multicolumn{5}{c}{One foot} & \multicolumn{5}{c}{Both feet} \\', r'\cmidrule(lr){3-7}\cmidrule(l){8-12}',
-            ' & ' + r' & \multicolumn{2}{c}{Alarm rate, \%} & \multicolumn{2}{c}{Located, \%} & ' * 2 + r' \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){8-9}\cmidrule(lr){10-11}',
-            'Dataset & People' + ' & Rule & Model & Rule & Model & Difference' * 2 + r' \\',
+    rows = [r'\multirow{3}{*}{Dataset} & \multirow{3}{*}{People} & \multicolumn{5}{c}{One foot} & \multicolumn{5}{c}{Both feet} \\', r'\cmidrule(lr){3-7}\cmidrule(l){8-12}',
+            ' & & ' + ' & '.join([r'\multicolumn{2}{c}{Alarm rate, \%} & \multicolumn{2}{c}{Located, \%} & \multirow{2}{*}{Difference}'] * 2) + r' \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){8-9}\cmidrule(lr){10-11}',
+            ' & ' + ' & Rule & Model & Rule & Model & ' * 2 + r' \\',
             r'\midrule', r'\multicolumn{12}{@{}l}{Thresholds set on the dataset} \\', *(row(*of) for of in own),
             r'\midrule', r'\multicolumn{12}{@{}l}{Thresholds carried over from INAOE} \\', *(row(*of) for of in of_inaoe)]
     note = latex(
-        "The rule is the best one of each row. Differences are in percentage points, the model's lesions located minus the rule's, with 95% CIs. "
-        'INAOE\'s thresholds were carried over, with one foot without the alarm of the whole foot, since the expected mean depends on the camera and the room. '
-        f"STANDUP's groups by risk share the thresholds set on all its people. Alarm rates count IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and CINVESTAV's {CAMERAS['CINVESTAV']['people']} series, which its CIs resample.")
+        "The rule is the best one of each row. Differences are the model's lesions located minus the rule's, in percentage points with 95% CIs. "
+        'With INAOE\'s thresholds, one foot has no alarm of the whole foot, whose expected mean depends on the camera and the room. '
+        f"STANDUP's risk groups share the thresholds set on all its people. Alarm rates count IAC-TecMed's {CAMERAS['IAC']['captures']} thermograms and CINVESTAV's {CAMERAS['CINVESTAV']['people']} series, which its CIs resample.")
     return table(f'Pre-Ulcerative Lesions of {RISE:g} °C Located on Each Dataset.', 'datasets', r'{\textwidth}{@{\extracolsep{\fill}}lcccccl@{\hspace{6pt}}ccccl@{}}', rows, [note], size=r'\small\setlength{\tabcolsep}{1.5pt}')
 
 
@@ -185,7 +185,7 @@ def detectors():
         return [r'\addlinespace', rf'\multicolumn{{4}}{{@{{}}l}}{{{name}}} \\']
     model = RIVALS['test']['one_foot']['best rule']
     free = [side for lead in RIVALS['test']['one_foot'].values() for side in lead['lesion_free_foot'].values()]
-    rows = [r' & \multicolumn{2}{c}{Percentage} & \\', r'\cmidrule(lr){2-3}', r'Detector & Alarmed & Located & Difference \\', r'\midrule',
+    rows = [r'Detector & Alarmed & Located & Difference \\', r'\midrule',
             row('Best one-foot rule', 'best rule'),
             *block('Classical'),
             row(r'\enspace Angiosome estimator', 'angiosome_one_foot'),
@@ -201,8 +201,8 @@ def detectors():
             row(r'\enspace U-Net without mean and SD', 'no_people_one_foot'),
             rf"\enspace The model & {percent(model['on_the_foot']['method'])} & {percent(model['method'])} & Reference \\"]
     note = latex(
-        "Alarmed are the feet with a lesion on which the detector alarmed anywhere. Differences are in percentage points, the model's lesions located minus the detector's, with 95% CIs. "
-        f"All detectors alarmed on {percent(criteria.ALARM_RATE)}% of lesion-free people and on {percent(min(free))}% to {percent(max(free))}% of lesion-free feet.")
+        "Alarmed and located are the percentages of feet with a lesion on which the detector alarmed anywhere and of lesions located. Differences are the model's lesions located minus the detector's, in percentage points with 95% CIs. "
+        f"All detectors alarmed on {percent(criteria.ALARM_RATE)}% of lesion-free people and {percent(min(free))}% to {percent(max(free))}% of lesion-free feet.")
     return table(f'Other Detectors with One Foot, on Pre-Ulcerative Lesions of {RISE:g} °C.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lccl@{}}', rows, [note], size=r'\small\setlength{\tabcolsep}{1pt}')
 
 

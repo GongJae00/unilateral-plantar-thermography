@@ -201,18 +201,22 @@ def framework(out):
     lefts['e'] = of_others + ARROW_MM
     arrow(page, (of_others + 1.2, through), (lefts['e'] - 1.2, through))
     edges = inputs(fig, case, lefts['e'])
-    start, end, turn = (registered[1][0] + registered[2][1]) / 2, (edges[2][0] + edges[3][1]) / 2, TOPS_MM[0] + FOOT_MM + 7.6
-    page.plot([start, start, end, end], [TOPS_MM[0] + FOOT_MM + 4.8, turn, turn, turn + 1], color='black', lw=0.8, solid_joinstyle='miter')
-    arrow(page, (end, turn + 1), (end, TOPS_MM[1] - 1.2))
+    pair, end = [(left + right) / 2 for left, right in registered[1:3]], (edges[2][0] + edges[3][1]) / 2      # the two feet on the atlas, and where both enter the inputs
+    under, turn, over, past = TOPS_MM[0] + FOOT_MM + 5.2, TOPS_MM[0] + FOOT_MM + 8, TOPS_MM[1] - 1.2, TEXT_MM - 1.6      # the rise of the whole foot goes past the model
+    line = dict(color='black', lw=0.8, solid_capstyle='butt')
+    page.plot(pair, [under] * 2, **line)
+    page.plot([sum(pair) / 2] * 2, [under, turn], **line)
+    page.plot([end, past], [turn] * 2, **line)
+    page.plot([edges[2][0] + 1, edges[3][1] - 1], [over] * 2, **line)
+    arrow(page, (end, turn), (end, over))
 
     width = MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2
     lefts['f'], lefts['g'] = edges[-1][1] + ARROW_MM, TEXT_MM - width
     right, through = u_net(page, lefts['f'])
     arrow(page, (edges[-1][1] + 1.2, through), (lefts['f'] - 0.3, through))
     arrow(page, (right + 0.3, through), (lefts['g'] - 1.2, through))
-    past = TEXT_MM - 1.6      # the foot's mean goes past the model
-    arrow(page, (past, TOPS_MM[0] + FOOT_MM + 4.8), (past, TOPS_MM[1] - 1.2))
-    page.text(past - 1.4, TOPS_MM[0] + FOOT_MM + 11.4, 'Rise of the whole foot', ha='right')
+    arrow(page, (past, turn), (past, TOPS_MM[1]))
+    page.text(past - 1.4, turn + 3.6, 'Rise of the whole foot', ha='right')
     ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)

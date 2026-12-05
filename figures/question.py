@@ -14,7 +14,7 @@ from data.inaoe import MM_PER_CSV_PIXEL, load_foot
 from detectors.rules import foot_sites
 from figures.example import BUILD, case_cells, detector_tile, example_lesion, model_map, planted_thermogram
 from figures.feet import cell_xy, cells_grid, close_to_foot, lesion_ring, thermogram
-from figures.style import COLUMN_MM, canvas, color_bar, letter_at, save, text_at, tile_at
+from figures.style import COLUMN_MM, canvas, color_bar, letter_at, save, tile_at
 from layer.cells import INAOE_FIT_PIXEL_MM, trimmed_outline
 from layer.atlas import cell_points
 from lesions.placement import lesion_center
@@ -59,8 +59,7 @@ def question(out):
             lesion_free_temp, _ = load_foot(lesion.unit, side)
             ax.plot(*np.transpose([cell_xy(cell, cells['cm']) for cell in foot_sites(lesion_free_temp, lesion_free_temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values()]), **SITES)
         as_seen(ax, side)
-    color_bar(fig, shown, BAR_MM, TOP_MM, HEIGHT_MM, range(int(np.ceil(low)), int(high) + 1, 2), '')
-    text_at(fig, BAR_MM, TOP_MM - 1.4, '°C')
+    color_bar(fig, shown, BAR_MM, TOP_MM, HEIGHT_MM, range(int(np.ceil(low)), int(high) + 1, 2), '°C')
     detector_tile(tiles[3], 'one_foot', model_map(lesion, cells), thresholds, cells, foot, extent)
     lesion_ring(tiles[3], lesion_at)
     as_seen(tiles[3], lesion.side)

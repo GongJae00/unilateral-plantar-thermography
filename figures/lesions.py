@@ -22,7 +22,7 @@ from lesions import law
 from lesions.build import RISE, SEEDS, planted_lesion, stored_reads
 from lesions.placement import TOE_ZONES, foot_frame
 
-WARMING, OVER_MEAN = dict(low=0, high=3), dict(low=-5, high=6)                # degC, what the lesion adds and the foot over its mean
+WARMING, OVER_MEAN = dict(low=0, high=3), dict(low=-5, high=5)                # degC, what the lesion adds and the foot over its mean
 SKIN_MM, FAT_MM = 2.1, dict(forefoot=12.1, heel=19.1)      # how deep the skin and the fat reach
 LAYERS = {'Skin': 1.0, 'Fat': 7, 'Muscle\nor bone': 21}                   # the names of the tissue and how deep they are written beside the last section
 SECTION = (96, 30)                                         # the width and the depth in mm of a section

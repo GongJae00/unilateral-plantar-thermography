@@ -15,7 +15,7 @@ from figures.style import NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key_row
 from lesions.build import RISES
 
 MEASURES = dict(by_condition='Lesions located (%)', on_the_foot='Feet alarmed (%)')
-LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10, 39)
+LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10, 40.5)
 
 
 def conditions(out):

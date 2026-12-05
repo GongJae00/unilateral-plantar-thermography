@@ -19,7 +19,7 @@ from layer.atlas import GRID
 
 TOP_MM, SOLE_MM, LEFT_MM = 5, 40, (9, 41, 65)
 COOLED = '#d0d0d0'
-NAMES = {'MPA,\nLPA': (30, 0), 'MPA': (63, 0), 'MCA': (105, 0), 'LPA': (45, 1), 'LCA': (105, 1)}      # the row of each territory's name and whether it stands at the lateral edge
+NAMES = (('MPA,\nLPA', False), ('MPA', False), ('LPA', True), ('MCA', False), ('LCA', True))      # each territory's name and whether it stands at the lateral side
 
 
 def borders(feet, cm):
@@ -55,9 +55,16 @@ def territories_panel(fig, left, border, cm):
     for x, y in (((border['plantar'],) * 2, (0, border['heel'])), ((0, border['plantar']), (border['both'],) * 2), ((0, width), (border['heel'],) * 2), ((border['calcaneal'],) * 2, (border['heel'], length))):
         ax.plot(x, y, color='black', lw=0.6)[0].set_clip_path(patch)
     edge = patch.get_xy()
-    for name, (row, lateral) in NAMES.items():
-        at_row = edge[abs(edge[:, 1] - row * cm[0]) < 3 * cm[0], 0]
-        ax.text(at_row.max() + 0.5 if lateral else at_row.min() - 0.5, row * cm[0], name, ha='left' if lateral else 'right', va='center', linespacing=1.05)
+    across = lambda y, inner, outer: (inner + outer(edge[abs(edge[:, 1] - y) < 2 * cm[0], 0])) / 2      # the middle between a border and the outline
+    heel = border['heel'] + 0.4 * (length - border['heel'])
+    places = ((across(0.6 * border['both'], border['plantar'], min), 0.6 * border['both']),
+              (across((border['both'] + border['heel']) / 2, border['plantar'], min), (border['both'] + border['heel']) / 2),
+              (across(0.45 * border['heel'], border['plantar'], max), 0.45 * border['heel']),
+              (across(heel, border['calcaneal'], min), heel), (across(heel, border['calcaneal'], max), heel))
+    columns = edge[:, 0].min() - 0.5, edge[:, 0].max() + 0.5      # the names stand in a column at each side, each with a line into its territory
+    for (name, lateral), (x, y) in zip(NAMES, places):
+        ax.plot([columns[lateral], x], [y, y], color='black', lw=0.5, clip_on=False)
+        ax.text(columns[lateral] + (0.25 if lateral else -0.25), y, name, ha='left' if lateral else 'right', va='center', linespacing=1.05)
 
 
 def alarms_panel(fig, left, border, cm, record, case, name):
