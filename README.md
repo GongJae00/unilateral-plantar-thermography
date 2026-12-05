@@ -1,4 +1,4 @@
-<h1 align="center">Detecting Early Diabetic Foot Lesions by<br>Plantar Thermography of One Foot Alone:<br>A Feasibility Study</h1>
+<h1 align="center">Plantar Thermography for Early Lesions<br>in People With Only One Foot:<br>A Feasibility Study</h1>
 
 <p align="center">
 YoungJae Cho<sup>1</sup>, Su-yeong Oh<sup>2</sup>, Hwan Jun Choi<sup>3,&#42;</sup>, Dae-Yeol Kim<sup>1,&#42;</sup><br>
