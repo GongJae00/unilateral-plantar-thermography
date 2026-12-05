@@ -59,7 +59,7 @@ def question(out):
             lesion_free_temp, _ = load_foot(lesion.unit, side)
             ax.plot(*np.transpose([cell_xy(cell, cells['cm']) for cell in foot_sites(lesion_free_temp, lesion_free_temp > 0, MM_PER_CSV_PIXEL, INAOE_FIT_PIXEL_MM).values()]), **SITES)
         as_seen(ax, side)
-    color_bar(fig, shown, BAR_MM, TOP_MM, HEIGHT_MM, range(int(np.ceil(low)), int(high) + 1, 2), '°C')
+    color_bar(fig, shown, BAR_MM, TOP_MM, HEIGHT_MM, range(int(np.ceil(low)), int(high) + 1, 2), '°C', apart=5.6)
     detector_tile(tiles[3], 'one_foot', model_map(lesion, cells), thresholds, cells, foot, extent)
     lesion_ring(tiles[3], lesion_at)
     as_seen(tiles[3], lesion.side)

@@ -105,7 +105,7 @@ def principal_components(maps):
     return shown * np.where(np.nanmean(shown[:, :32], (1, 2)) < 0, -1, 1)[:, None, None], scale ** 2 / (scale ** 2).sum()
 
 
-WARM_OVER_MEAN = dict(low=-5, high=7)      # degC, of feet with a lesion over their mean without it
+WARM_OVER_MEAN = dict(low=-5, high=5)      # degC, of feet with a lesion over their mean without it, as in every figure
 TILE_MM, SIGNED = 17, 'RdBu_r'               # the width of a map on the sole, and the colors of what adds to or takes from the mean
 
 
@@ -179,7 +179,7 @@ def planted(out, table):
     text_at(fig, left - 1.5, top - 1.4, 'Peak rise', ha='right')
     for k, rise in enumerate(RISES):
         text_at(fig, left + (k + 0.5) * RISE_FEET * (width + 0.3) + k * apart, top - 1.4, f'{rise:g} °C', ha='center')
-    color_bar(fig, shown, left + len(RISES) * (RISE_FEET * (width + 0.3) + apart) + 0.3, top + 2 * height, 2 * height, [-4, -2, 0, 2, 4, 6], '°C')
+    color_bar(fig, shown, left + len(RISES) * (RISE_FEET * (width + 0.3) + apart) + 0.3, top + 2 * height, 2 * height, [-4, -2, 0, 2, 4], '°C')
     save(fig, out, 'figS3_planted')
 
 

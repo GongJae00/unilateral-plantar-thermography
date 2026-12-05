@@ -20,9 +20,9 @@ from figures.style import MM, NAMES, TEXT_MM, axes_at, canvas, color_bar, letter
 
 CHANNELS = ['16', '32', '64', '128', '64', '32', '16']      # of LEVELS
 HALVES = {'Encoder channels': (0, 4), 'Decoder channels': (4, 7)}      # the first level and the one after the last
-STYLES = dict(zip(NAMES, [dict(marker=marker, ls=ls, mfc=fill) for fill in ('black', 'white') for marker, ls in (('o', '-'), ('^', (0, (4, 2))), ('D', ':'))]))
+STYLES = dict(zip(NAMES, [dict(marker=marker, color=color, mfc=color, mec=color) for color in ('black', '#8c8c8c') for marker in 'o^D']))      # the conditions that warm one spot in black, the whole foot in gray
 SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
-LIMITS = dict(low=-3, high=3.5)                             # degC over the foot's mean, the thermogram's
+LIMITS = dict(low=-5, high=5)                               # degC over the foot's mean, the thermogram's, as in every figure
 TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 29.5), 0.3
 KINDS = {(2.6, 0.95): 'Warm one spot', (6, 0.765): 'Warm the whole foot'}      # the conditions above and below, named where the plot is free
 CURVES_MM = dict(top=45.5, height=31, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
@@ -70,11 +70,12 @@ def separation_panel(fig, record):
     ax, stages = axes_at(fig, left, top, width, height), ['place', *LEVELS, 'output']
     for shift, (condition, style) in zip(np.linspace(-0.15, 0.15, len(STYLES)), STYLES.items()):      # each condition a little apart, so that equal values do not hide each other
         values, at = [record['separation'][condition][stage] for stage in stages], np.arange(len(stages)) + 0.5 + shift
-        ax.plot(at[1:-1], values[1:-1], color='black', label=NAMES[condition], **style)      # the levels follow on each other, the location and the output stand by themselves
-        ax.plot(at[[0, -1]], [values[0], values[-1]], color='black', **style | dict(ls='none'))
+        ax.plot(at[1:-1], values[1:-1], label=NAMES[condition], **style)      # the levels follow on each other, the location and the output stand by themselves
+        ax.plot(at[[0, -1]], [values[0], values[-1]], **style | dict(ls='none'))
     for (x, y), warmed in KINDS.items():
         ax.text(x, y, warmed, ha='center', va='center')
     ax.axhline(0.5, color='black', lw=0.5, zorder=0)
+    ax.text(len(stages) / 2, 0.505, 'Chance', ha='center', va='bottom')
     ax.set(xlim=(0, len(stages)), ylim=(0.4, 1), yticks=[0.4, 0.6, 0.8, 1], ylabel='AUC')
     ax.set_xticks(np.arange(len(stages)) + 0.5, ['Location', *CHANNELS, 'Output'])
     ax.tick_params(axis='x', pad=4.5)

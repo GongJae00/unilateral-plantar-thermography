@@ -28,7 +28,7 @@ from lesions.placement import foot_frame, lesion_center
 
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
 NAMES = dict(a='Segmentation', b='Simulated lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
-WARMING_C, SPREAD_C = 2.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
+WARMING_C, SPREAD_C = 3.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
 TOPS_MM, FOOT_MM, MAP_MM = (4.5, 60), 38, 34        # the tops of the rows, and the height of the feet in the first and of the maps in the second
 TILE_MM, SIGN_MM, ARROW_MM, LINES = 16.8, 5.2, 10, 8      # the width of a foot's tile, what a sign of the sum and an arrow take, and the cells between two lines of the atlas's grid
 OTHERS, SEED = (3, 5), 5                            # lesion-free feet drawn, down and across
@@ -201,22 +201,24 @@ def framework(out):
     lefts['e'] = of_others + ARROW_MM
     arrow(page, (of_others + 1.2, through), (lefts['e'] - 1.2, through))
     edges = inputs(fig, case, lefts['e'])
-    pair, end = [(left + right) / 2 for left, right in registered[1:3]], (edges[2][0] + edges[3][1]) / 2      # the two feet on the atlas, and where both enter the inputs
-    under, turn, over, past = TOPS_MM[0] + FOOT_MM + 5.2, TOPS_MM[0] + FOOT_MM + 8, TOPS_MM[1] - 1.2, TEXT_MM - 1.6      # the rise of the whole foot goes past the model
-    line = dict(color='black', lw=0.8, solid_capstyle='butt')
-    page.plot(pair, [under] * 2, **line)
-    page.plot([sum(pair) / 2] * 2, [under, turn], **line)
-    page.plot([end, past], [turn] * 2, **line)
-    page.plot([edges[2][0] + 1, edges[3][1] - 1], [over] * 2, **line)
-    arrow(page, (end, turn), (end, over))
-
     width = MAP_MM * GRID[1] * cells['cm'][1] / (GRID[0] * cells['cm'][0]) + 2
     lefts['f'], lefts['g'] = edges[-1][1] + ARROW_MM, TEXT_MM - width
     right, through = u_net(page, lefts['f'])
     arrow(page, (edges[-1][1] + 1.2, through), (lefts['f'] - 0.3, through))
     arrow(page, (right + 0.3, through), (lefts['g'] - 1.2, through))
-    arrow(page, (past, turn), (past, TOPS_MM[1]))
-    page.text(past - 1.4, turn + 3.6, 'Rise of the whole foot', ha='right')
+
+    # the two feet on the atlas go down to the inputs, and past the model to the alarm as the rise of the whole foot, which joins the model's output
+    pair, end, rise = [(left + right) / 2 for left, right in registered[1:3]], (edges[2][0] + edges[3][1]) / 2, (right + lefts['g']) / 2 - 0.5
+    assert pair[0] < rise < pair[1]
+    under, turn, over = TOPS_MM[0] + FOOT_MM + 5.2, TOPS_MM[0] + FOOT_MM + 8, TOPS_MM[1] - 0.9
+    line = dict(color='black', lw=0.8, solid_capstyle='butt')
+    page.plot(pair, [under] * 2, **line)
+    page.plot([rise] * 2, [under, turn], **line)
+    page.plot([end, rise], [turn] * 2, **line)
+    page.plot([edges[2][0] + 1, edges[2][0] + 1, edges[3][1] - 1, edges[3][1] - 1], [TOPS_MM[1] - 0.2, over, over, TOPS_MM[1] - 0.2], **line)
+    arrow(page, (end, turn), (end, over))
+    arrow(page, (rise, turn), (rise, through - 0.2))
+    page.text(rise - 1.2, turn + 1.3, 'Rise of the\nwhole foot', ha='right', va='top', linespacing=1.1)
     ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)

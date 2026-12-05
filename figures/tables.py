@@ -67,7 +67,7 @@ def datasets():
     note = latex(
         f"Ages are means (SD), for IAC-TecMed of {len(iac_ages)} people, and a dash is a value not reported, as STANDUP's SD is not. "
         f"CINVESTAV does not link thermograms to people, so its alarm rates count one thermogram from each of {ALARM['cinvestav_sessions']} series.")
-    return table('Datasets.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}llllcclr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'])
+    return table('Datasets.', 'data', r'{\textwidth}{@{\extracolsep{\fill}}llllcccr@{}}', rows, [note, 'Abbreviation: SD, standard deviation.'])
 
 
 def lesion_conditions():
@@ -91,7 +91,7 @@ def lesion_conditions():
         return ' & '.join([name, span(middle), span(published) if published else '---', '\N{EN DASH}'.join(f'{top:g}' for top in sorted({tops.min(), tops.max()})),
                            percent(calluses), percent(wounds), percent(limits.get('whole_foot', dict(share=0))['share']), percent(reached)]) + r' \\'
 
-    header = [r'\multirow{2}{*}{Condition} & \multicolumn{2}{c}{Width, cm} & \multirow{2}{*}{Depth, mm} & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
+    header = [r'Condition & \multicolumn{2}{c}{Width, cm} & Depth, mm & \multicolumn{4}{c}{Share of lesions, \%} \\', r'\cmidrule(lr){2-3}\cmidrule(l){5-8}',
               latex(rf' & Simulated & Published & & Callus & Wound & Warm foot & Reaching {RISE:g} °C \\'), r'\midrule']
     note = latex(
         f"Width is that of the lesion's own warmth at half its peak, for the middle 90% of simulated lesions of {RISE:g} °C and in one to four published thermograms \\cite{{renero2018,koerner2019,bougrine2022,hutting2020}}. "
@@ -161,8 +161,8 @@ def by_dataset():
         cells = [[percent(leads[reading][share]) for share in ('best_alarm', 'method_alarm', 'best', 'method')] + [difference(leads[reading])] for reading in FEET]
         return latex(' & '.join([name, padded(people, 3), *cells[0], *cells[1]])) + r' \\'
 
-    rows = [r'\multirow{3}{*}{Dataset} & \multirow{3}{*}{People} & \multicolumn{5}{c}{One foot} & \multicolumn{5}{c}{Both feet} \\', r'\cmidrule(lr){3-7}\cmidrule(l){8-12}',
-            ' & & ' + ' & '.join([r'\multicolumn{2}{c}{Alarm rate, \%} & \multicolumn{2}{c}{Located, \%} & \multirow{2}{*}{Difference}'] * 2) + r' \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){8-9}\cmidrule(lr){10-11}',
+    rows = [r'Dataset & People & \multicolumn{5}{c}{One foot} & \multicolumn{5}{c}{Both feet} \\', r'\cmidrule(lr){3-7}\cmidrule(l){8-12}',
+            ' & & ' + ' & '.join([r'\multicolumn{2}{c}{Alarm rate, \%} & \multicolumn{2}{c}{Located, \%} & Difference'] * 2) + r' \\', r'\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){8-9}\cmidrule(lr){10-11}',
             ' & ' + ' & Rule & Model & Rule & Model & ' * 2 + r' \\',
             r'\midrule', r'\multicolumn{12}{@{}l}{Thresholds set on the dataset} \\', *(row(*of) for of in own),
             r'\midrule', r'\multicolumn{12}{@{}l}{Thresholds carried over from INAOE} \\', *(row(*of) for of in of_inaoe)]
@@ -201,7 +201,7 @@ def detectors():
             row(r'\enspace U-Net without mean and SD', 'no_people_one_foot'),
             rf"\enspace The model & {percent(model['on_the_foot']['method'])} & {percent(model['method'])} & Reference \\"]
     note = latex(
-        "Alarmed and located are the percentages of feet with a lesion on which the detector alarmed anywhere and of lesions located. Differences are the model's lesions located minus the detector's, in percentage points with 95% CIs. "
+        "Alarmed is the percentage of feet with a lesion on which the detector alarmed anywhere. Differences are the model's lesions located minus the detector's, in percentage points with 95% CIs. "
         f"All detectors alarmed on {percent(criteria.ALARM_RATE)}% of lesion-free people and {percent(min(free))}% to {percent(max(free))}% of lesion-free feet.")
     return table(f'Other Detectors with One Foot, on Pre-Ulcerative Lesions of {RISE:g} °C.', 'detectors', r'{\textwidth}{@{\extracolsep{\fill}}lccl@{}}', rows, [note], size=r'\small\setlength{\tabcolsep}{1pt}')
 

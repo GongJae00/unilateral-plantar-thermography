@@ -15,7 +15,7 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
   <img src="figures/fig2_framework.png" alt="The framework in seven panels: the segmented feet, a simulated lesion added to one, both feet on the atlas, lesion-free feet of other people, the model's inputs, the U-Net, and its output with the alarm." width="100%">
 </p>
 
-<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added to one foot, and the circle is 2 cm around its center. The other foot is read where it is imaged. The numbers at the U-Net are its channels. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
+<p align="center"><em>From a thermogram to an alarm. The warmth of a simulated 2 °C lesion is added to one foot, and the circle is 2 cm around its center. The other foot is read where it is imaged, and a foot warmer as a whole than its pattern leads one to expect also alarms. The numbers at the U-Net are its channels. The thermogram is from IAC-TecMed (Arteaga-Marrero et al., 2021, CC BY 4.0).</em></p>
 
 <br>
 
