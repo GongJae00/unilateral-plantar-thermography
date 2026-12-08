@@ -1,7 +1,7 @@
 <h1 align="center">Unilateral Plantar Thermography for Localizing<br>Simulated Pre-Ulcerative Lesions in Diabetes:<br>A Feasibility Study</h1>
 
 <p align="center">
-YoungJae Cho<sup>1</sup>, Su-yeong Oh<sup>2</sup>, Hwan Jun Choi<sup>3,&#42;</sup>, Dae-Yeol Kim<sup>1,&#42;</sup><br>
+YoungJae Cho<sup>1</sup>, SuYeong Oh<sup>2</sup>, Hwan Jun Choi<sup>3,&#42;</sup>, Dae-Yeol Kim<sup>1,&#42;</sup><br>
 <sup>1</sup>University of Ulsan &nbsp; <sup>2</sup>Innopia Technologies Inc. &nbsp; <sup>3</sup>Soonchunhyang University Cheonan Hospital<br>
 <sup>&#42;</sup>Corresponding authors<br>
 Submitted to the Journal of Diabetes Science and Technology
