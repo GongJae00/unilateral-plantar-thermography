@@ -28,12 +28,12 @@ from lesions.placement import foot_frame, lesion_center
 BUILD = REPORTED / 'test'
 PLACES = dict(hallux='Hallux', MTH1='1st head', MTH3_4='3rd–4th head', MTH5='5th head', midfoot_lateral='Midfoot', heel='Heel')
 OTHER_PLACES = dict(toes2_5='Lesser toes', MTH2='2nd head', MTH1='1st head', MTH3_4='3rd–4th head', MTH5='5th head', midfoot_central='Midfoot')      # of a lesion that the model does not locate
-NOT_LOCATED, MISSED = 'Not located', 2      # the heading of the lesions that the model does not locate and how many are drawn, beside one located at every place
-GROUPS = {'Located by the model': (0, 6), NOT_LOCATED: (6, 8)}      # the first tile under each heading and the one after the last
+NOT_LOCATED, MISSED = 'Not localized', 2      # the heading of the lesions that the model does not locate and how many are drawn, beside one located at every place
+GROUPS = {'Localized by the model': (0, 6), NOT_LOCATED: (6, 8)}      # the first tile under each heading and the one after the last
 EXAMPLE = 'DM055_F'
 # People with diabetes whose outlines show the toes.
 TOES_SHOWN = {5, 8, 12, 13, 23, 24, 25, 30, 32, 34, 36, 41, 43, 56, 57, 78, 91, 93, 95, 102, 104, 105, 110, 114, 118, 121}
-ROWS = dict(thermogram='Thermogram', one_itr='Best rule', one_foot='Model')
+ROWS = dict(thermogram='Thermogram', one_itr='Best unilateral rule', one_foot='Model')
 OVER_MEAN = dict(low=-5, high=5)                  # degC, of a thermogram over the foot's mean, as in every figure
 FULL = 1.5                                        # thresholds, the bright end of a detector's map
 ALARM = dict(marker='+', ls='none', ms=4.4, mew=0.9, color='black', path_effects=[withStroke(linewidth=1.9, foreground='white')])

@@ -38,7 +38,7 @@ def curves_panel(ax, located):
             ax.plot(*np.transpose(points), color=SIDES[side]['color'], ls=style['ls'])
             with_ends(ax, [C.ALARM_RATE + BESIDE[reading]], [lead[side]], [lead[f'{side}_ends']], zorder=3, **SIDES[side] | style)
     ax.axvline(C.ALARM_RATE, color='#8c8c8c', lw=0.8, ls=(0, (1, 1.5)), zorder=0)
-    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='Alarm rate (%)', ylabel='Lesions located (%)')
+    ax.set(xlim=(0, 1), xticks=np.linspace(0, 1, 6), xlabel='False-positive rate (%)', ylabel='LLR (%)')
     percent(ax.xaxis)
 
 

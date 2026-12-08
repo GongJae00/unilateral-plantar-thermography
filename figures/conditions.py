@@ -14,7 +14,7 @@ from comparison.criteria import RESULTS as ALARM
 from figures.style import NAMES, READS, SIDES, TEXT_MM, axes_at, canvas, key_row, letter_at, percent, save, text_at
 from lesions.build import RISES
 
-MEASURES = dict(by_condition='Lesions located (%)', on_the_foot='Feet alarmed (%)')
+MEASURES = dict(by_condition='LLR (%)', on_the_foot='Sensitivity (%)')
 LEFT_MM, PITCH_MM, PANEL_MM, TOPS_MM = 12.5, 27.1, (26, 24.5), (10, 40.5)
 
 
@@ -29,7 +29,7 @@ def conditions(out):
             for side, look in SIDES.items():
                 for reading, style in READS.items():
                     ax.plot(RISES, [record[measure][condition][f'{rise:g}'][reading][side] for rise in RISES], clip_on=False, zorder=3, **look | style)
-            ax.set(xlim=(0.7, 4.3), ylim=(0, 1), xticks=[1, 2, 3, 4], yticks=np.linspace(0, 1, 6))
+            ax.set(xlim=(0.7, 4.3), ylim=(-0.03, 1.03), xticks=[1, 2, 3, 4], yticks=np.linspace(0, 1, 6))
             percent(ax.yaxis)
             if measure == 'on_the_foot':
                 ax.axhline(lesion_free['one_foot'], color='#8c8c8c', lw=0.8, ls=(0, (1, 1.5)), zorder=0)
@@ -40,7 +40,7 @@ def conditions(out):
             else:
                 ax.set_ylabel(label)
     key_row(panels['by_condition', 'pre_ulcer'])
-    text_at(fig, LEFT_MM + (5 * PITCH_MM + width) / 2, TOPS_MM[1] + height + 7, 'Peak rise (°C)', ha='center')
+    text_at(fig, LEFT_MM + (5 * PITCH_MM + width) / 2, TOPS_MM[1] + height + 7, 'Peak temperature elevation (°C)', ha='center')
     for top, letter in zip(TOPS_MM, 'ab'):
         letter_at(fig, 0, top - 1.6, letter)
     save(fig, out, 'fig4_conditions')

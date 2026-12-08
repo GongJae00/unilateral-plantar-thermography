@@ -24,7 +24,7 @@ STYLES = dict(zip(NAMES, [dict(marker=marker, color=color, mfc=color, mec=color)
 SIMILARITY = dict(low=-1, high=4)                           # SDs over the foot
 LIMITS = dict(low=-5, high=5)                               # degC over the foot's mean, the thermogram's, as in every figure
 TOP_MM, TILE_MM, GAP_MM = 8, (17.2, 29.5), 0.3
-KINDS = {(2.6, 0.95): 'Warm one spot', (6, 0.765): 'Warm the whole foot'}      # the conditions above and below, named where the plot is free
+KINDS = {(2.6, 0.95): 'Localized elevation', (6, 0.765): 'Diffuse elevation'}      # the conditions above and below, named where the plot is free
 CURVES_MM = dict(top=45.5, height=31, separation=(12, 72), response=(136, 34))      # the left edge and the width of each panel
 
 
@@ -61,7 +61,7 @@ def response_panel(fig, record):
     ax = axes_at(fig, CURVES_MM['response'][0], CURVES_MM['top'], CURVES_MM['response'][1], CURVES_MM['height'])
     ax.axhline(0, color='black', lw=0.5)
     ax.plot(np.mean(rings, 1), list(record['response']['change_by_distance_cm'].values()), color='black', marker='o')
-    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance to the warmer skin (cm)', ylabel='Output change (SD)')
+    ax.set(xlim=(0, 10), xticks=range(0, 11, 2), ylim=(-0.16, 0.34), yticks=[-0.1, 0, 0.1, 0.2, 0.3], xlabel='Distance to the warmer skin (cm)', ylabel='Estimate change (SD)')
 
 
 def separation_panel(fig, record):

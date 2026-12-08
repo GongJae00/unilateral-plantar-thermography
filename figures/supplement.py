@@ -176,7 +176,7 @@ def planted(out, table):
             shown, foot = thermogram(ax, temp - (temp - change)[outline].mean(), outline, points, extent, **WARM_OVER_MEAN)
             close_to_foot(ax, foot, extent)
             lesion_ring(ax, (np.array(center[::-1]) + 0.5) * PIXEL_CM)
-    text_at(fig, left - 1.5, top - 1.4, 'Peak rise', ha='right')
+    text_at(fig, left - 1.5, top - 1.4, 'Peak elevation', ha='right')
     for k, rise in enumerate(RISES):
         text_at(fig, left + (k + 0.5) * RISE_FEET * (width + 0.3) + k * apart, top - 1.4, f'{rise:g} °C', ha='center')
     color_bar(fig, shown, left + len(RISES) * (RISE_FEET * (width + 0.3) + apart) + 0.3, top + 2 * height, 2 * height, [-4, -2, 0, 2, 4], '°C')
@@ -232,7 +232,7 @@ def channels(out, table):
     ax = axes_at(fig, 122, top, 50, height)
     shares, y = [record['located_without'][part] for part in WITHOUT], np.arange(len(WITHOUT))
     ax.plot(shares, y, 'o', color=MODEL)
-    ax.set(xlim=(0, 0.6), xticks=np.linspace(0, 0.6, 4), xlabel='Lesions located (%)', ylim=(len(WITHOUT) - 0.5, -0.5))
+    ax.set(xlim=(0, 0.6), xticks=np.linspace(0, 0.6, 4), xlabel='LLR (%)', ylim=(len(WITHOUT) - 0.5, -0.5))
     ax.set_yticks(y, WITHOUT.values())
     ax.tick_params(axis='y', length=0)
     percent(ax.xaxis)

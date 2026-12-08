@@ -27,7 +27,7 @@ from lesions.build import RISE, SEEDS, planted_lesion, stored_cells
 from lesions.placement import foot_frame, lesion_center
 
 CAPTURE, ZONE = 'NRT001_T0', 'MTH3_4'
-NAMES = dict(a='Segmentation', b='Simulated lesion', c='Atlas registration', d='Lesion-free feet', e='Inputs', f='U-Net', g='Alarm')
+NAMES = dict(a='Segmentation', b='Simulated lesion', c='Atlas registration', d='Baseline feet', e='Inputs', f='U-Net', g='Output')
 WARMING_C, SPREAD_C = 3.0, 1.8                      # the bright ends of the planted warming and of the SD of lesion-free feet
 TOPS_MM, FOOT_MM, MAP_MM = (4.5, 60), 38, 34        # the tops of the rows, and the height of the feet in the first and of the maps in the second
 TILE_MM, SIGN_MM, ARROW_MM, LINES = 16.8, 5.2, 10, 8      # the width of a foot's tile, what a sign of the sum and an arrow take, and the cells between two lines of the atlas's grid
@@ -97,7 +97,7 @@ def planted_tiles(fig, case, left, scale):
 def registered_tiles(fig, case, left, scale):
     """The atlas, and the foot and the other one as its affine map lays them on the atlas, a right foot mirrored; returns the edges of each."""
     pixel_mm, other, edges = case['capture']['pixel_mm'], outlined_feet(case['capture'])['other'], []
-    for name, image, outline in (('Atlas', None, None), ('Foot', case['warmed'], case['trimmed']), ('Other foot', other[0], trimmed_outline(*other, pixel_mm))):
+    for name, image, outline in (('Atlas', None, None), ('Foot', case['warmed'], case['trimmed']), ('Contralateral', other[0], trimmed_outline(*other, pixel_mm))):
         start = left + len(edges) * (TILE_MM + 0.4)
         ax, cm = tile_at(fig, start, TOPS_MM[0], TILE_MM, FOOT_MM), case['cells']['cm']
         if image is None:
@@ -113,7 +113,8 @@ def registered_tiles(fig, case, left, scale):
         ax.vlines(np.arange(0, GRID[1] + 1, LINES) * cm[1], 0, length, color='white', lw=0.35, alpha=0.8)
         half = 0.53 * length
         ax.set(xlim=(width / 2 - half * TILE_MM / FOOT_MM, width / 2 + half * TILE_MM / FOOT_MM), ylim=(length / 2 + half, length / 2 - half))
-        text_at(fig, start + TILE_MM / 2, TOPS_MM[0] + FOOT_MM + 3.6, name, ha='center')
+        last = name == 'Contralateral'      # at the figure's right edge, so its name ends there instead of centering under the tile
+        text_at(fig, min(start + TILE_MM, TEXT_MM - 0.4) if last else start + TILE_MM / 2, TOPS_MM[0] + FOOT_MM + 3.6, name, ha='right' if last else 'center')
         edges.append((start, start + TILE_MM))
     return edges
 
@@ -137,7 +138,7 @@ def inputs(fig, case, left):
     planes, cells, edges, right = case['planes'], case['cells'], [], left - 0.8
     other = cells['ref_temp'] - cells['ref_temp'][cells['ref_mask']].mean()
     for plane, valid, style, name in ((planes[P_MEAN], cells['mask'], OVER_MEAN, 'Mean'), (planes[P_SD], cells['mask'], dict(low=0, high=SPREAD_C), 'SD'),
-                                      (planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Other foot')):
+                                      (planes[D], cells['mask'], OVER_MEAN, 'Foot'), (other, cells['ref_mask'], OVER_MEAN, 'Contralateral')):
         start = right + 0.8
         right = map_tile(fig, start, TOPS_MM[1], MAP_MM, cells['cm'], np.where(valid, plane, 0), valid, **style)
         edges.append((start, right))
@@ -218,7 +219,7 @@ def framework(out):
     page.plot([edges[2][0] + 1, edges[2][0] + 1, edges[3][1] - 1, edges[3][1] - 1], [TOPS_MM[1] - 0.2, over, over, TOPS_MM[1] - 0.2], **line)
     arrow(page, (end, turn), (end, over))
     arrow(page, (rise, turn), (rise, through - 0.2))
-    page.text(rise - 1.2, turn + 1.3, 'Rise of the\nwhole foot', ha='right', va='top', linespacing=1.1)
+    page.text(rise - 1.2, turn + 1.3, 'Whole-foot\ncriterion', ha='right', va='top', linespacing=1.1)
     ax = tile_at(fig, lefts['g'], TOPS_MM[1], width, MAP_MM)
     points, extent = cells_grid(case['points'], cells['cm'])
     detector_tile(ax, 'two_foot', case['output'], case['thresholds'], cells, smooth_outline(case['trimmed'], points), extent)
