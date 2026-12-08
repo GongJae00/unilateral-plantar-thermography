@@ -10,7 +10,7 @@ does not resolve single toes and a toe is compared with the other foot's toe whe
 
 One set of weights gives two readings (configs/alarm.json): the two-foot reading takes the other foot's planes, the
 one-foot reading sets them to zero. The model learns both because training zeroes them on a share of its items
-(alarm/train.py). It is read over the layer's reading region (layer.cells.reading_region) of the cells both feet cover,
+(alarm/train.py). It is read over the layer's reading region (data.layer.cells.reading_region) of the cells both feet cover,
 or with one foot of the target's own. Beside it, each reading has an alarm of the whole foot (alarm/whole_foot.py).
 """
 import json
@@ -21,7 +21,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from layer.cells import TOE_ROWS, reading_region
+from data.layer.cells import TOE_ROWS, reading_region
 
 # The input planes by number: the target foot's deviation from its own mean (d) and its valid cells, the other foot's (r) and its valid cells, the
 # mean and SD of other people's lesion-free feet (p), and the cell size in cm along and across the foot.

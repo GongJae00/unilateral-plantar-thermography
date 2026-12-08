@@ -1,11 +1,11 @@
-"""The located readouts of comparison/located.py where each has a value known without it: at the comparison's own rise and alarm rate
+"""The located readouts of comparison/performance/located.py where each has a value known without it: at the comparison's own rise and alarm rate
 every readout is the main lead."""
 import numpy as np
 import pytest
 
 from comparison import criteria as C
-from comparison import located as L
-from lesions.build import RISE
+from comparison.performance import located as L
+from lesions.planting.build import RISE
 
 DRAWS = 100      # of the intervals compared with each other
 

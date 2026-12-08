@@ -13,17 +13,17 @@ import pandas as pd
 from scipy import ndimage
 
 from comparison import criteria as C
-from comparison.internals import LEVELS, RESULTS, block_outputs
-from data.external import CAPTURES, read_outlines
-from data.inaoe import REPORTED, load_foot
-from figures.example import BUILD, case_cells, case_planes, example_lesion, planted_thermogram
+from comparison.interpretability.internals import LEVELS, RESULTS, block_outputs
+from data.layer.atlas import GRID, cell_points
+from data.layer.cells import INAOE_FIT_PIXEL_MM, inaoe_pairs
+from data.sets.external import CAPTURES, read_outlines
+from data.sets.inaoe import REPORTED, load_foot
+from figures.article.example import BUILD, case_cells, case_planes, example_lesion, planted_thermogram
+from figures.article.framework import SPREAD_C
+from figures.article.internals import CHANNELS, halves
 from figures.feet import PIXEL_CM, cells_grid, close_to_foot, computed, filled, mean_sole, lesion_ring, pixel_grid, smooth_outline, thermogram
-from figures.framework import SPREAD_C
-from figures.internals import CHANNELS, halves
 from figures.style import MODEL, NAMES, TEXT_MM, THERMAL, axes_at, canvas, color_bar, letter_at, percent, save, text_at, tile_at
-from layer.atlas import GRID, cell_points
-from layer.cells import INAOE_FIT_PIXEL_MM, inaoe_pairs
-from lesions.build import RISES, stored_cells
+from lesions.planting.build import RISES, stored_cells
 
 SEED = 20261204
 SETS = dict(INAOE='INAOE', IAC='IAC-TecMed', CINVESTAV='CINVESTAV', STANDUP='STANDUP')

@@ -1,12 +1,12 @@
-"""The angiosome estimators (detectors/angiosomes.py): on a made pair of feet each names the territory or the cell it should, at
+"""The angiosome estimators (detectors/images/angiosomes.py): on a made pair of feet each names the territory or the cell it should, at
 the value worked out by hand, and every read of the first fold equals the reported scores."""
 import numpy as np
 import pandas as pd
 
-from detectors import angiosomes as A
-from layer.atlas import GRID
-from layer.cells import inaoe_pairs, person_folds, reading_region
-from lesions.build import main_reads, stored_reads
+from data.layer.atlas import GRID
+from data.layer.cells import inaoe_pairs, person_folds, reading_region
+from detectors.images import angiosomes as A
+from lesions.planting.build import main_reads, stored_reads
 
 
 def test_warm_territory_and_hot_spot():

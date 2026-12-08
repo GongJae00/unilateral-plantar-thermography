@@ -5,9 +5,9 @@ import pytest
 
 from alarm.net import READINGS
 from comparison import criteria as C
+from data.layer.atlas import GRID
 from detectors import rules as R
-from layer.atlas import GRID
-from lesions.build import CONDITIONS, RISES
+from lesions.planting.build import CONDITIONS, RISES
 
 
 def test_value_at_rank_leaves_that_many_at_or_above_it():

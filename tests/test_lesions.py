@@ -1,16 +1,16 @@
-"""The lesions of lesions/law.py and lesions/second_simulation.py: the draws keep to their conditions' laws, a solved lesion is as wide
+"""The lesions of lesions/simulation/law.py and lesions/simulation/second_simulation.py: the draws keep to their conditions' laws, a solved lesion is as wide
 and as warm as it was drawn, and the builds plant them again as the reported run holds them."""
 import numpy as np
 import pandas as pd
 import pytest
 from scipy import ndimage
 
-from data.external import cinvestav_capture, iac_capture
-from data.inaoe import MM_PER_CSV_PIXEL
-from layer.cells import inaoe_pairs, reliability
-from lesions import heat, law, second_simulation
-from lesions.build import CONDITIONS, SEEDS, condition_lesions, external_capture, inaoe_foot, inaoe_image, second_lesions
-from lesions.placement import TOE_ZONES, ZONES, foot_frame
+from data.layer.cells import inaoe_pairs, reliability
+from data.sets.external import cinvestav_capture, iac_capture
+from data.sets.inaoe import MM_PER_CSV_PIXEL
+from lesions.planting.build import CONDITIONS, SEEDS, condition_lesions, external_capture, inaoe_foot, inaoe_image, second_lesions
+from lesions.planting.placement import TOE_ZONES, ZONES, foot_frame
+from lesions.simulation import heat, law, second_simulation
 
 PERSON, PIXEL_CM = 'DM004_M', MM_PER_CSV_PIXEL / 10
 EXTERNAL = {'ADM001_T0': iac_capture, 'IR000062': cinvestav_capture}

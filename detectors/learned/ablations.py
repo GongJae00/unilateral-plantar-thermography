@@ -1,0 +1,88 @@
+"""The model with one part taken away. Its recipe, folds, scaling and training draws are the model's (configs/alarm.json,
+alarm/train.py), its zeroing of the other foot on half of each batch included, and one set of weights gives it the model's two readings.
+
+  linear      without the nonlinearity: alarm.net.UNet's topology with the group normalizations and SiLUs removed and max pooling
+              replaced by average pooling, so that the output is affine in the eight input planes (nearest upsampling and the skip
+              concatenations are linear already)
+  no_people   without other people's lesion-free feet: the planes of their mean and SD are zero in training, in the scaling and in
+              every read.
+
+    uv run python -m detectors.learned.ablations train linear|no_people --weights <folder> [--device cuda]
+    OMP_NUM_THREADS=1 uv run python -m detectors.learned.ablations score linear|no_people --out <folder> [--weights <folder>] [--tables <lesions build>]
+`train` writes <folder>/two_foot and <folder>/one_foot, as alarm.train does. `score` writes <name>_scores.csv, the columns that
+alarm/score.py gives the model in each reading, with the name before them, on the build's lesion-free reads and its lesion reads at RISE, on the CPU.
+"""
+import argparse
+from multiprocessing import Pool
+from pathlib import Path
+
+import pandas as pd
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+from alarm import score as S
+from alarm.net import READINGS, UNet
+from alarm.train import train
+from data.layer.cells import person_folds
+from data.sets.inaoe import REPORTED
+from lesions.planting.build import main_reads, stored_cells, stored_reads
+
+
+class LinearUNet(UNet):
+    """alarm.net.UNet, affine in its input."""
+    pool = staticmethod(F.avg_pool2d)
+
+    @staticmethod
+    def block(in_ch, out_ch):
+        return nn.Sequential(nn.Conv2d(in_ch, out_ch, 3, padding=1), nn.Conv2d(out_ch, out_ch, 3, padding=1))
+
+
+def no_people(temp, mask, device):
+    """alarm.net.population_reference of nobody."""
+    return torch.zeros(2, *temp.shape[1:], device=device).unbind()
+
+
+ABLATIONS = dict(linear=dict(reader=LinearUNet), no_people=dict(reference=no_people))      # what each changes in training and in reading
+
+
+def hold_nets(name, weights):
+    """Pool initializer: every scoring worker holds the nets once, not once per foot."""
+    global MODELS
+    MODELS = {reading: S.fold_nets(weights / reading, 'cpu', **ABLATIONS[name]) for reading in READINGS}
+
+
+def foot_scores(name, directory, foot, rows):
+    """The columns of alarm.score.foot_scores for the given cache rows of one INAOE foot, read by its own fold's nets."""
+    cells = stored_cells(directory, foot, reads=rows)
+    out = pd.DataFrame(dict(dataset='INAOE', foot=foot, cache_row=rows))
+    return out.join([S.foot_scores(cells, [person_folds()[foot]], *MODELS[reading], reading, 'cpu').add_prefix(f'{name}_') for reading in READINGS])
+
+
+def score(name, directory, reads, weights, workers):
+    """The scores of the reads ({foot: cache rows}) of a lesions build, from the nets saved in `weights`."""
+    with Pool(workers, initializer=hold_nets, initargs=(name, weights)) as pool:
+        return pd.concat(pool.starmap(foot_scores, [(name, directory, foot, rows) for foot, rows in reads.items()], chunksize=1), ignore_index=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest='command', required=True)
+    train_parser, score_parser = commands.add_parser('train'), commands.add_parser('score')
+    for command in (train_parser, score_parser):
+        command.add_argument('name', choices=list(ABLATIONS))
+    train_parser.add_argument('--weights', type=Path, required=True)
+    train_parser.add_argument('--device', default='cpu')
+    score_parser.add_argument('--out', type=Path, required=True)
+    score_parser.add_argument('--weights', type=Path)
+    score_parser.add_argument('--tables', type=Path, default=REPORTED / 'test')
+    score_parser.add_argument('--workers', type=int, default=6)
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    if args.command == 'train':
+        train(args.weights, args.device, **ABLATIONS[args.name])
+    else:
+        args.out.mkdir(parents=True, exist_ok=True)
+        scores = score(args.name, args.tables, main_reads(stored_reads(args.tables)), args.weights or S.WEIGHTS / args.name, args.workers)
+        scores.to_csv(args.out / f'{args.name}_scores.csv', index=False)
+        print('wrote', args.out / f'{args.name}_scores.csv')

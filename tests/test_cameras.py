@@ -2,8 +2,8 @@
 import numpy as np
 import pandas as pd
 
-from comparison import cameras as K
 from comparison import criteria as C
+from comparison.generalization import cameras as K
 
 
 def test_leads_at_fixed_thresholds():

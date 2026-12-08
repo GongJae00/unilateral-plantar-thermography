@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-import layer.cells as L
-from data.inaoe import MM_PER_CSV_PIXEL, load_foot
-from layer.atlas import ATLAS_OUTLINE, cell_points, cells_origin, inaoe_outlines, mean_sole_outline
+import data.layer.cells as L
+from data.layer.atlas import ATLAS_OUTLINE, cell_points, cells_origin, inaoe_outlines, mean_sole_outline
+from data.sets.inaoe import MM_PER_CSV_PIXEL, load_foot
 
 
 def test_atlas_outline_is_the_mean_inaoe_sole(inaoe_thermograms):

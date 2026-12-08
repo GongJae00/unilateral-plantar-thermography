@@ -1,4 +1,4 @@
-"""The model with one part taken away (detectors/ablations.py): the linear reader is affine, its scores of the first fold equal the
+"""The model with one part taken away (detectors/learned/ablations.py): the linear reader is affine, its scores of the first fold equal the
 reported ones, and each ablation's first training steps end at the weights of the path that trained its nets."""
 import hashlib
 
@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 import torch
 
-import detectors.ablations as A
+import detectors.learned.ablations as A
 from alarm.net import D, P_MEAN, P_SD, READINGS, alarm_planes
 from alarm.train import train
-from layer.cells import person_folds
-from lesions.build import main_reads, stored_reads
+from data.layer.cells import person_folds
+from lesions.planting.build import main_reads, stored_reads
 
 STEPS = 3
 AFTER_STEPS = dict(linear='c708adac1c5d3551befb8349e726d9afa94e9e4c90710345380f409d3454cc32',        # sha256 of the weights

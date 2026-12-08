@@ -4,11 +4,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from comparison.sessions import capture_maps, sessions
-from data.external import captures, outlined_feet
-from data.inaoe import WORKBOOK, load_foot
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, foot_cells
-from lesions.build import stored_cells, stored_reads
+from comparison.generalization.sessions import capture_maps, sessions
+from data.layer.cells import EXTERNAL_FIT_PIXEL_MM, foot_cells
+from data.sets.external import captures, outlined_feet
+from data.sets.inaoe import WORKBOOK, load_foot
+from lesions.planting.build import stored_cells, stored_reads
 
 
 def test_outlines_give_the_reported_cells(reported, other_cameras):

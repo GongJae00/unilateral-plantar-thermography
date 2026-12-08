@@ -21,7 +21,7 @@ Before a foot ulcer opens, the skin above it can warm. The clinical rule looks f
 
 ## How it works
 
-1. **One atlas for every sole (`data/`, `layer/`).** Feet differ in size, pose and outline, so one atlas of 128 × 48 cells is registered to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin.
+1. **One atlas for every sole (`data/`).** Feet differ in size, pose and outline, so one atlas of 128 × 48 cells is registered to every foot, and a cell lies at about the same place of the sole on all of them. A pixel at the outline or in a gap between toes mixes skin with background, so each cell is the mean of its pixels weighted by how reliably they measure skin.
 2. **Lesions after six conditions (`lesions/`).** A lesion is a slab of inflamed tissue in a layered sole. Raised perfusion warms it by the Pennes bioheat equation, up to the perfusion measured in inflamed skin, and the camera blurs what reaches the surface. Pre-ulcerative inflammation is the main test. Deep tissue injury, open ulcers, infection, osteomyelitis and Charcot feet follow, each with the sites, widths, wounds and warming of the whole foot that clinical studies report where they do (`configs/lesions.json` gives each range with its source or as this study's choice). A second simulation with other physics is never trained on.
 3. **One model, one foot or both (`alarm/`).** The model learns to estimate the temperature elevation of pre-ulcerative lesions added anywhere on baseline feet and never trains on the five other conditions. It reads a foot's departure from its own mean beside the mean and standard deviation of other people's baseline feet at the same cells. The contralateral foot is hidden from half of its training thermograms, so the same weights read a foot alone (`one_foot`) or with its pair (`two_foot`). A condition that warms the whole foot leaves little local contrast, so each reading also tests positive on how warm the foot is: with both feet against the contralateral foot, and with one foot than its own pattern leads one to expect, since a foot that is naturally warm has warm toes as well. A person is always read by weights that never saw that person.
 4. **The methods it is compared with (`detectors/`).** Five unilateral rules read one foot, and six bilateral rules, variants of the 2.2 °C rule, read both. Image analyses without training, anomaly detectors trained on baseline feet alone, and the model with one part taken away show what each part adds.
@@ -43,18 +43,18 @@ On INAOE the model is 37 percentage points ahead of the best unilateral rule (95
 
 ## Where each result comes from
 
-`results/<name>.json` is written by `comparison/<name>.py`, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records, except the curves of Figure 5a, which are read from the run at every false-positive rate. The feet they show, the counts of people and the settings come from the run, the datasets and the code.
+`results/<name>.json` is written by the module of that name in `comparison/` or one of its folders, except `alarm.json`, which `comparison/criteria.py` writes. The figures and tables take every result from these records, except the curves of Figure 5a, which are read from the run at every false-positive rate. The feet they show, the counts of people and the settings come from the run, the datasets and the code.
 
 | In the paper | Drawn by | Records |
 |---|---|---|
-| Figure 1, the question | `figures/question.py` | |
-| Figure 2, the framework | `figures/framework.py` | |
-| Figure 3, the simulated lesions | `figures/lesions.py` | |
-| Figure 4, the six conditions by peak temperature elevation | `figures/conditions.py` | `alarm`, `conditions` |
-| Figure 5, the lesion localization rate by false-positive rate, region and width | `figures/one_foot.py` | `located` |
-| Figure 6, eight lesions as the best unilateral rule and the model read them | `figures/example.py` | |
-| Figure 7, inside the model | `figures/internals.py` | `internals` |
-| Figure 8, cooled angiosomes | `figures/territories.py` | `territories` |
+| Figure 1, the question | `figures/article/question.py` | |
+| Figure 2, the framework | `figures/article/framework.py` | |
+| Figure 3, the simulated lesions | `figures/article/lesions.py` | |
+| Figure 4, the six conditions by peak temperature elevation | `figures/article/conditions.py` | `alarm`, `conditions` |
+| Figure 5, the lesion localization rate by false-positive rate, region and width | `figures/article/one_foot.py` | `located` |
+| Figure 6, eight lesions as the best unilateral rule and the model read them | `figures/article/example.py` | |
+| Figure 7, inside the model | `figures/article/internals.py` | `internals` |
+| Figure 8, cooled angiosomes | `figures/article/territories.py` | `territories` |
 | Figures S1 to S4, the supplement | `figures/supplement.py` | `internals` |
 | Table 1, the datasets | `figures/tables.py` | `alarm` |
 | Table 2, the conditions | `figures/tables.py` | `alarm`, `conditions` |
@@ -65,10 +65,10 @@ On INAOE the model is 37 percentage points ahead of the best unilateral rule (95
 
 | Term in the paper | In the code |
 |---|---|
-| Atlas, skin reliability, the rim that is not read | `layer/cells.py`: `cell_temperatures`, `reliability`, `reading_region` |
-| Site of a lesion | `zone` in `lesions/placement.py` |
-| A condition's lesions and their temperature elevation | `lesions/law.py`: `draw_lesion`, `solve`, `at_rise` |
-| The layered sole and the bioheat equation | `lesions/heat.py` |
+| Atlas, skin reliability, the rim that is not read | `data/layer/cells.py`: `cell_temperatures`, `reliability`, `reading_region` |
+| Site of a lesion | `zone` in `lesions/planting/placement.py` |
+| A condition's lesions and their temperature elevation | `lesions/simulation/law.py`: `draw_lesion`, `solve`, `at_rise` |
+| The layered sole and the bioheat equation | `lesions/simulation/heat.py` |
 | The inputs *d*, *p* and *r*, and the model *M* | `alarm/net.py`: `alarm_planes`, `UNet` |
 | The contralateral foot | `ref_temp` and `ref_mask` beside a foot's `temp` and `mask` |
 | The two readings | `configs/alarm.json`: `one_foot`, `two_foot` |
@@ -89,7 +89,7 @@ The four datasets are public and are not redistributed here. Extract them under 
 | [CINVESTAV](https://github.com/malh12/Infrared-thermography-foot-soles-dataset) | 17, as a [review](https://doi.org/10.1177/19322968261432639) counts them | `cinvestav_footsoles/extracted` | CC BY-SA 4.0 |
 | [STANDUP](https://www.standupproject.eu/manager/?conf=default&route=/STANDUP_Database) | 145 with diabetes | `standup` | free for research, with acknowledgement |
 
-The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions added. STANDUP was tested only after the model and every setting were fixed. INAOE comes with each foot cut out. `data/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn automatically and corrected by hand.
+The model is trained and tested on INAOE. The other three come from other cameras, and the same weights read their feet with the same lesions added. STANDUP was tested only after the model and every setting were fixed. INAOE comes with each foot cut out. `data/sets/outlines.py` outlines the feet of IAC-TecMed and CINVESTAV from the thermogram and the visible image beside it, because a toe as warm as what lies ahead of it has no edge in the thermogram and the ankle's skin runs on from the heel in the visible image. It learns from two rough outlines of each thermogram, whose code is not part of this repository. STANDUP's outlines were drawn automatically and corrected by hand.
 
 ## Running it
 
@@ -98,14 +98,19 @@ The run behind the paper is the folder `runs/final/`: the cameras' outlines, the
 ```bash
 uv sync
 export OMP_NUM_THREADS=1
-for M in alarm_rate criteria references located conditions cameras \
-         standup rivals mirrored_warmth internals territories; do
+for M in alarm_rate criteria interpretability.references \
+         performance.located performance.conditions \
+         generalization.cameras generalization.standup \
+         performance.rivals performance.mirrored_warmth \
+         interpretability.internals performance.territories; do
   uv run python -m comparison.$M
 done
 for M in question framework lesions conditions one_foot example \
-         internals territories supplement tables; do
-  uv run python -m figures.$M
+         internals territories; do
+  uv run python -m figures.article.$M
 done
+uv run python -m figures.supplement
+uv run python -m figures.tables
 uv run pytest
 ```
 
@@ -114,18 +119,18 @@ uv run pytest
 
 <br>
 
-Training takes a GPU. The supplement's check with other foot lengths changes `STANDUP_FOOT_CM` in `data/external.py` and repeats the steps that follow it. Its check with less perfusion keeps the lesions of the test whose peak at half of `MOST_PERFUSION` in `lesions/heat.py` still reaches 2 °C. The rough outlines of two cameras, `visible_*` and `thermal_*` in `runs/final/outlines/`, and STANDUP's outlines and listing beside them have to be there first. STANDUP's are not in the release and are given on request to users of the STANDUP data. With the released weights unpacked, the three `train` steps can be skipped.
+Training takes a GPU. The supplement's check with other foot lengths changes `STANDUP_FOOT_CM` in `data/sets/external.py` and repeats the steps that follow it. Its check with less perfusion keeps the lesions of the test whose peak at half of `MOST_PERFUSION` in `lesions/simulation/heat.py` still reaches 2 °C. The rough outlines of two cameras, `visible_*` and `thermal_*` in `runs/final/outlines/`, and STANDUP's outlines and listing beside them have to be there first. STANDUP's are not in the release and are given on request to users of the STANDUP data. With the released weights unpacked, the three `train` steps can be skipped.
 
 ```bash
 R=runs/final
-uv run python -m data.outlines
-uv run python -m layer.cells --out $R/cells
+uv run python -m data.sets.outlines
+uv run python -m data.layer.cells --out $R/cells
 for B in training second_simulation test whole_foot standup; do
-  uv run python -m lesions.build --build $B --out $R/$B
+  uv run python -m lesions.planting.build --build $B --out $R/$B
 done
-uv run python -m lesions.mirrored_warmth --out $R/mirrored_warmth
+uv run python -m lesions.planting.mirrored_warmth --out $R/mirrored_warmth
 for B in test whole_foot; do
-  uv run python -m comparison.sessions --tables $R/$B
+  uv run python -m comparison.generalization.sessions --tables $R/$B
 done
 
 uv run python -m alarm.train --out $R/weights
@@ -136,23 +141,23 @@ for B in $R/{test,whole_foot,second_simulation,standup} \
 done
 
 for A in linear no_people; do
-  uv run python -m detectors.ablations train $A \
+  uv run python -m detectors.learned.ablations train $A \
       --weights $R/weights/$A --device cuda
 done
 for D in inpainting denoising_one_foot denoising_two_foot; do
-  uv run python -m detectors.lesion_free train $D \
+  uv run python -m detectors.learned.lesion_free train $D \
       --weights $R/weights/$D --device cuda
 done
 for B in test second_simulation; do
   S="--tables $R/$B --out $R/$B/scores"
-  uv run python -m detectors.angiosomes $S
-  uv run python -m detectors.filters $S
+  uv run python -m detectors.images.angiosomes $S
+  uv run python -m detectors.images.filters $S
   for A in linear no_people; do
-    uv run python -m detectors.ablations score $A $S
+    uv run python -m detectors.learned.ablations score $A $S
   done
   for D in padim patchcore inpainting \
            denoising_one_foot denoising_two_foot; do
-    uv run python -m detectors.lesion_free score $D $S
+    uv run python -m detectors.learned.lesion_free score $D $S
   done
 done
 ```

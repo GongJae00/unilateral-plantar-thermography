@@ -19,9 +19,9 @@ from scipy import ndimage
 from skimage.registration import optical_flow_tvl1
 from skimage.transform import resize
 
-from data.inaoe import load_foot, subjects
+from data.layer.atlas import GRID
+from data.sets.inaoe import load_foot, subjects
 from detectors.rules import RULE_DEGC, clinical_sites
-from layer.atlas import GRID
 
 RESULTS = Path('results/alarm_rate.json')
 EROSION_PIXELS = 2

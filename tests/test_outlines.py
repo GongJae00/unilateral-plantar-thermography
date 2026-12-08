@@ -1,9 +1,9 @@
-"""The two steps of data/outlines.py that set a foot's outline by geometry: the visible image is laid where it belongs on the
+"""The two steps of data/sets/outlines.py that set a foot's outline by geometry: the visible image is laid where it belongs on the
 thermal image, and an edge moves from the net's outline to the temperature edge beside it."""
 import numpy as np
 import pytest
 
-from data.outlines import foot_outlines, laid, registration
+from data.sets.outlines import foot_outlines, laid, registration
 
 SHAPE = (240, 320)
 

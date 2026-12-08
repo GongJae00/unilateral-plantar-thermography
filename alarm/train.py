@@ -1,6 +1,6 @@
 """Training of the model (alarm/net.py) on the measurement layer's INAOE cells, under configs/alarm.json.
 
-Pre-ulcerative lesions of lesions/law.py are planted into real lesion-free feet (the training build of lesions/build.py), each at a
+Pre-ulcerative lesions of lesions/simulation/law.py are planted into real lesion-free feet (the training build of lesions/planting/build.py), each at a
 fresh peak rise, log-uniform over the build's range, every time it is drawn, so that faint and strong lesions of every shape are
 equally common. The net regresses the lesion's warmth in degC at every cell. The squared error is taken over the alarm region, every
 cell weighing 1, and the cells where the warmth exceeds SIGNAL_FLOOR of its peak share LESION_WEIGHT more. A lesion thus weighs the
@@ -20,7 +20,7 @@ between a person's feet and between a foot and other people's, which a lesion mu
 behind a foot is let in at its outline on EDGE_P of a batch (surroundings_let_in), since a camera's blur and an outline a few
 millimeters off make a warm or cold rim that is no lesion.
 
-Per held-out fold of INAOE's five folds of people, the development people (layer.cells.development_feet) are held out of
+Per held-out fold of INAOE's five folds of people, the development people (data.layer.cells.development_feet) are held out of
 training, the same for every seed; each net's output is centered and divided by its mean and SD over the lesion-free
 alarm-region cells of those people who have diabetes, so the seeds and folds share one scale. Seeds change the initialization
 and the training draws. AdamW, cosine learning rate.
@@ -34,9 +34,9 @@ import torch.nn.functional as F
 from scipy import ndimage
 
 from alarm.net import IN_PLANES, OTHER_FOOT, READINGS, UNet, alarm_planes, foot_mean, population_reference, predict
-from data.inaoe import N_FOLDS, REPORTED
-from layer.cells import TOE_ROWS, development_feet, inaoe_pairs, person_folds
-from lesions.build import TRAINING
+from data.layer.cells import TOE_ROWS, development_feet, inaoe_pairs, person_folds
+from data.sets.inaoe import N_FOLDS, REPORTED
+from lesions.planting.build import TRAINING
 
 SEED = 20261004
 DROPOUT_STREAM = 347                       # the other-foot dropout generator's key beside SEED

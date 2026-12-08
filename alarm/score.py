@@ -1,4 +1,4 @@
-"""The model's output on the lesion reads: for every read in a lesions build's cache (lesions/build.py) and each of the two readings,
+"""The model's output on the lesion reads: for every read in a lesions build's cache (lesions/planting/build.py) and each of the two readings,
 the largest output over the reading region with the distance from its cell to the lesion, and how much warmer the foot is as a whole
 (alarm/whole_foot.py): with one foot than its own pattern leads one to expect, with both than the other foot.
 
@@ -18,10 +18,10 @@ import torch
 
 from alarm.net import READINGS, UNet, fold_alarm_map, foot_planes, load_nets, population_reference, scored_region
 from alarm.whole_foot import above_other, above_pattern, pattern_reference
-from data.inaoe import N_FOLDS, REPORTED
-from layer.cells import inaoe_pairs, person_folds
-from lesions.build import stored_cells
-from lesions.placement import map_peak
+from data.layer.cells import inaoe_pairs, person_folds
+from data.sets.inaoe import N_FOLDS, REPORTED
+from lesions.planting.build import stored_cells
+from lesions.planting.placement import map_peak
 
 WEIGHTS = REPORTED / 'weights'     # a folder of the fifteen seed nets per reading, scaled for it
 
@@ -35,7 +35,7 @@ def fold_nets(folder, device, reader=UNet, reference=population_reference):
 
 
 def foot_scores(cells, folds, nets, populations, reading, device):
-    """The largest output of every read of one foot's cells (lesions.build.stored_cells) and its distance to the lesion in cm, in the
+    """The largest output of every read of one foot's cells (lesions.planting.build.stored_cells) and its distance to the lesion in cm, in the
     columns <reading> and <reading>_cm, read by the given folds' nets."""
     recipe, scores = READINGS[reading], np.empty((len(cells['temp']), 2))
     for ref in np.unique(cells['ref']):

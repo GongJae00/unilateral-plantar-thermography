@@ -5,9 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from comparison import alarm_rate, cameras, conditions, located, mirrored_warmth, references, rivals, standup, territories
+from comparison import alarm_rate
 from comparison import criteria as C
-from data.inaoe import REPORTED
+from comparison.generalization import cameras, standup
+from comparison.interpretability import references
+from comparison.performance import conditions, located, mirrored_warmth, rivals, territories
+from data.sets.inaoe import REPORTED
 
 TEST, SECOND_SIMULATION = REPORTED / 'test', REPORTED / 'second_simulation'
 RECORDS = {'alarm_rate': alarm_rate.rule_alarm_rate,

@@ -17,8 +17,8 @@ from alarm import score as S
 from alarm.net import D, D_VALID, OTHER_FOOT, READINGS, pair_planes, pair_tensors
 from alarm.whole_foot import above_pattern
 from comparison.criteria import KEY, LOCATED_CM
-from layer.cells import inaoe_pairs, person_folds
-from lesions.law import CONFIG as LAW
+from data.layer.cells import inaoe_pairs, person_folds
+from lesions.simulation.law import CONFIG as LAW
 
 STEPS = 3
 PIN_THREADS = 4

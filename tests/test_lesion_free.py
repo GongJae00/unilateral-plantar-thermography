@@ -1,4 +1,4 @@
-"""The detectors learned from lesion-free feet alone (detectors/lesion_free.py) against the reported run: the scores of every
+"""The detectors learned from lesion-free feet alone (detectors/learned/lesion_free.py) against the reported run: the scores of every
 read of the first fold, from the reported nets or from a fit of the feature detectors on the other folds, and the weights
 after the first training steps on the CPU.
 
@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 import torch
 
-from detectors import lesion_free as F
-from layer.cells import person_folds
-from lesions.build import main_reads, stored_reads
+from data.layer.cells import person_folds
+from detectors.learned import lesion_free as F
+from lesions.planting.build import main_reads, stored_reads
 
 STEPS = 3
 AFTER_STEPS = {      # sha256 of the weights after STEPS steps of the first fold, on the path that trained the reported nets

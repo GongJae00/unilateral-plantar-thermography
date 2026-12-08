@@ -4,12 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from data.external import cinvestav_capture, iac_capture
+from data.layer.atlas import GRID
+from data.layer.cells import person_folds
+from data.sets.external import cinvestav_capture, iac_capture
 from detectors import rules as R
-from layer.atlas import GRID
-from layer.cells import person_folds
-from lesions.build import stored_reads
-from lesions.placement import peak_distance
+from lesions.planting.build import stored_reads
+from lesions.planting.placement import peak_distance
 
 FEET = {('INAOE', 'DM004_M'): [96, 97], ('INAOE', 'DM076_M'): [240, 241], ('IAC', 'ADM001_T0'): [0], ('CINVESTAV', 'IR000062'): [44]}
 CAPTURE = dict(IAC=iac_capture, CINVESTAV=cinvestav_capture)

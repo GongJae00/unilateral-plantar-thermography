@@ -1,11 +1,11 @@
-"""lesions/mirrored_warmth.py: the other foot gains the share of the lesion's rise and nothing else changes, and the builds of three people
+"""lesions/planting/mirrored_warmth.py: the other foot gains the share of the lesion's rise and nothing else changes, and the builds of three people
 equal the reported ones."""
 import numpy as np
 import pandas as pd
 import pytest
 
-from lesions.build import main_reads, stored_cells, stored_reads
-from lesions.mirrored_warmth import SHARES, mirrored_build
+from lesions.planting.build import main_reads, stored_cells, stored_reads
+from lesions.planting.mirrored_warmth import SHARES, mirrored_build
 
 PEOPLE = ['DM004_M', 'DM076_M', 'DM101_F']
 

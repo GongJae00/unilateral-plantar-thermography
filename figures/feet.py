@@ -6,10 +6,10 @@ from matplotlib.patheffects import withStroke
 from scipy import ndimage
 
 from comparison.criteria import LOCATED_CM
-from data.inaoe import MM_PER_CSV_PIXEL, load_foot
+from data.layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
+from data.layer.cells import trimmed_outline
+from data.sets.inaoe import MM_PER_CSV_PIXEL, load_foot
 from figures.style import COMPUTED, THERMAL
-from layer.atlas import ATLAS_OUTLINE, GRID, cells_origin
-from layer.cells import trimmed_outline
 
 UPSAMPLE = 8         # display pixels per cell side, or per pixel of an image
 PAD = 7              # empty cells around the atlas's, so that a foot reaching past them is drawn whole (6.3 cells at most, the hallux of CG024)

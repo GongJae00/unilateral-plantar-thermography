@@ -1,4 +1,4 @@
-"""The operating point, the credit and the comparison of two detectors, which every module of this folder reads.
+"""The operating point, the credit and the comparison of two detectors, which every module of comparison/ reads.
 
 Operating point. The unit of a lesion-free alarm is a person, read on both feet, and for another camera a capture. A unit
 alarms when any of its lesion-free reads reaches the detector's threshold. Every detector is set on INAOE's lesion-free
@@ -14,7 +14,7 @@ from those that locate spots.
 Credit. A lesion is located when the detector alarms on its foot and marks it: the cell or site of its largest value lies on the
 lesion, where its own warmth is at least half of its peak, or within LOCATED_CM of the lesion's center.
 
-Lesions. A share of lesions counts each by its weight (lesions/build.py), so that a condition's lesions lie on the sole where
+Lesions. A share of lesions counts each by its weight (lesions/planting/build.py), so that a condition's lesions lie on the sole where
 the condition occurs.
 
 Comparison. The model with one foot is set against the best of RULES['one_foot'] and the model with both feet against the
@@ -26,13 +26,13 @@ best of RULES['two_foot'], the rule that locates the most of the lesions compare
   tolerant                     the largest offset-removed difference to the other foot's maximum nearby
 The interval is the 2.5-97.5 percentile of DRAWS resamples of people with replacement. On each draw the thresholds are
 set again on the people drawn and the best rule is chosen again. CINVESTAV's captures name no person, so a session
-of consecutive captures of a foot stands for one and is read on its first capture (comparison/sessions.py).
+of consecutive captures of a foot stands for one and is read on its first capture (comparison/generalization/sessions.py).
 
 As a script the module writes results/alarm.json: the units and lesions read, each detector's thresholds and the share of
 lesion-free people it alarms on.
     uv run python -m comparison.criteria
-Like every module of this folder it reads the run in data.inaoe.REPORTED. The tables of a lesions build are the lesions'
-rows.csv (lesions/build.py), the rules' rules.csv (detectors/rules.py) and the model's model.csv (alarm/score.py), keyed by
+Like every module of comparison/ it reads the run in data.sets.inaoe.REPORTED. The tables of a lesions build are the lesions'
+rows.csv (lesions/planting/build.py), the rules' rules.csv (detectors/rules.py) and the model's model.csv (alarm/score.py), keyed by
 dataset, foot and cache_row.
 """
 import json
@@ -42,10 +42,10 @@ import numpy as np
 import pandas as pd
 
 from alarm.net import READINGS
-from data.inaoe import REPORTED
-from detectors.angiosomes import ANGIOSOME_DETECTORS
+from data.sets.inaoe import REPORTED
+from detectors.images.angiosomes import ANGIOSOME_DETECTORS
 from detectors.rules import RULE_DEGC, STATISTICS
-from lesions.build import RISE, stored_reads
+from lesions.planting.build import RISE, stored_reads
 
 RESULTS = Path('results/alarm.json')
 ALARM_RATE = round(json.loads(Path('results/alarm_rate.json').read_text())['alarm_rate'], 4)

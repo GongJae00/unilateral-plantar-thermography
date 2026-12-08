@@ -1,11 +1,11 @@
-"""lesions/heat.py against finite volumes about the axis of a round lesion, which share nothing with its Green's functions but the
+"""lesions/simulation/heat.py against finite volumes about the axis of a round lesion, which share nothing with its Green's functions but the
 layers and the resting deficit's profile: the skin's peak and profile with the warmed tissue's term, at two perfusion rises."""
 import numpy as np
 import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from lesions import heat
+from lesions.simulation import heat
 
 PERFUSIONS = np.array([2e-3, heat.MOST_PERFUSION])
 

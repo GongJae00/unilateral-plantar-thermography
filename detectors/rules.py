@@ -1,8 +1,8 @@
 """The clinical rule and its stronger forms, read on the measurement layer's cells.
 Every statistic takes one read: the target foot's cells (temp, mask), the other foot on the same cells (ref_temp, ref_mask),
 the cell size (row_cm, col_cm), and the lesion's zone, the cells where its own warmth reaches half its cell peak. Every rule
-is read over the layer's reading region (layer.cells.reading_region), the cells the model reads, and returns its largest value
-there and, as <statistic>_cm, the distance from the cell or site of that value to the lesion (lesions.placement.peak_distance).
+is read over the layer's reading region (data.layer.cells.reading_region), the cells the model reads, and returns its largest value
+there and, as <statistic>_cm, the distance from the cell or site of that value to the lesion (lesions.planting.placement.peak_distance).
 
   six_site    the clinical rule (Lavery 2019): the largest target-minus-other difference at the six clinical sites,
               fixed cells of the atlas (CLINICAL_SITES); alarms at 2.2 degC, or at a matched threshold;
@@ -12,7 +12,7 @@ there and, as <statistic>_cm, the distance from the cell or site of that value t
   tolerant    every cell's target temperature minus the other foot's maximum within TOLERANCE_CM, minus the pair's mean
               offset over the cells both feet cover, largest over the reading region: the clinical rule read everywhere,
               and tolerant of the misregistration measured on the feet of people without diabetes
-  anatomic    six_site with the sites on the foot's own landmarks (lesions.placement's frame), not fixed atlas cells:
+  anatomic    six_site with the sites on the foot's own landmarks (lesions.planting.placement's frame), not fixed atlas cells:
               the lesions sit on the foot's landmarks, so without it the rule could lose from site misplacement alone
   one_range   one foot: the largest cell temperature above the foot's own median
   one_atlas   one foot: the largest z of (cell - foot median) against the lesion-free feet of INAOE's people with diabetes
@@ -24,7 +24,7 @@ there and, as <statistic>_cm, the distance from the cell or site of that value t
               warm as a whole; INAOE's room is held at 20 degC and the rooms of the other captures are not all known, so it is
               read without it
 
-Run as a stage, it reads every lesion-free and lesion read of a lesions build (lesions/build.py: rows.csv and cache/)
+Run as a stage, it reads every lesion-free and lesion read of a lesions build (lesions/planting/build.py: rows.csv and cache/)
 and writes rules.csv beside them, the statistics keyed by dataset, foot and cache_row; rows.csv is left as built.
     OMP_NUM_THREADS=1 uv run python -m detectors.rules --tables <lesions build> [--workers 6]
 """
@@ -36,12 +36,12 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from data.external import captures, outlined_feet
-from data.inaoe import MM_PER_CSV_PIXEL, load_foot
-from layer.atlas import GRID, cell_points, cells_origin
-from layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, mean_offset, person_folds, reading_region, trimmed_outline
-from lesions.build import stored_cells, stored_reads
-from lesions.placement import LINE_ZONES, foot_frame, map_peak, peak_distance, zone_point
+from data.layer.atlas import GRID, cell_points, cells_origin
+from data.layer.cells import EXTERNAL_FIT_PIXEL_MM, INAOE_FIT_PIXEL_MM, inaoe_pairs, mean_offset, person_folds, reading_region, trimmed_outline
+from data.sets.external import captures, outlined_feet
+from data.sets.inaoe import MM_PER_CSV_PIXEL, load_foot
+from lesions.planting.build import stored_cells, stored_reads
+from lesions.planting.placement import LINE_ZONES, foot_frame, map_peak, peak_distance, zone_point
 
 RULE_DEGC = 2.2
 # Home monitoring compares six plantar sites with the same sites of the other foot (Lavery et al. 2019): hallux, first,
@@ -185,13 +185,13 @@ def inaoe_statistics(directory, reads, atlas):
 
 
 def capture_statistics(directory, reads, atlas, capture):
-    """foot_statistics of another camera's capture (data.external.captures): each foot as the target."""
+    """foot_statistics of another camera's capture (data.sets.external.captures): each foot as the target."""
     sites = {foot: foot_sites(temp, outline, capture['pixel_mm'], EXTERNAL_FIT_PIXEL_MM) for foot, (temp, outline) in outlined_feet(capture).items()}
     return foot_statistics(directory, reads, sites, atlas)
 
 
 def lesion_free_atlases():
-    """The atlases of INAOE's lesion-free feet of people with diabetes as layer/cells.py stored them, so that a build that changes
+    """The atlases of INAOE's lesion-free feet of people with diabetes as data/layer/cells.py stored them, so that a build that changes
     a foot, cut or cooled, is read against unchanged people. The model's population reference (alarm.net) comes from the
     same pairs but from every foot of the other folds, controls included, over the whole outline and centered on its
     mean rather than on the reading region's median."""

@@ -4,9 +4,9 @@ import pytest
 import torch
 
 from comparison import criteria as C
-from data.external import CINVESTAV, IAC
-from data.inaoe import INAOE_FEET, REPORTED
-from layer.atlas import GRID
+from data.layer.atlas import GRID
+from data.sets.external import CINVESTAV, IAC
+from data.sets.inaoe import INAOE_FEET, REPORTED
 
 torch.set_num_threads(1)      # a worker forked from a process whose torch holds more threads can wait on them forever
 

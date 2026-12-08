@@ -1,13 +1,13 @@
-"""The detectors that are not trained (detectors/filters.py): the Woodbury form of the whitened matched filter equals the
+"""The detectors that are not trained (detectors/images/filters.py): the Woodbury form of the whitened matched filter equals the
 same likelihood ratio from the explicit covariance, and every read of the first fold, fitted on the other folds, equals
 the reported scores."""
 import numpy as np
 import pandas as pd
 import pytest
 
-from detectors import filters as F
-from layer.cells import inaoe_pairs, person_folds
-from lesions.build import main_reads, stored_reads
+from data.layer.cells import inaoe_pairs, person_folds
+from detectors.images import filters as F
+from lesions.planting.build import main_reads, stored_reads
 
 pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')    # statistics over cells no foot covers
 

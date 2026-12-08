@@ -12,14 +12,16 @@ from pathlib import Path
 import numpy as np
 
 from alarm.whole_foot import BLOCK
-from comparison import cameras, conditions, criteria, located, rivals, standup
-from data.external import CINVESTAV_PEOPLE, iac_metadata, iac_people, standup_listing
-from comparison.located import width_at_skin
-from data.inaoe import REPORTED, demographics
-from detectors.filters import CENTER_SURROUND
+from comparison import criteria
+from comparison.generalization import cameras, standup
+from comparison.performance import conditions, located, rivals
+from comparison.performance.located import width_at_skin
+from data.sets.external import CINVESTAV_PEOPLE, iac_metadata, iac_people, standup_listing
+from data.sets.inaoe import REPORTED, demographics
+from detectors.images.filters import CENTER_SURROUND
 from figures.style import FEET, NAMES
-from lesions import law
-from lesions.build import RISE, stored_reads
+from lesions.planting.build import RISE, stored_reads
+from lesions.simulation import law
 
 MINUS = '\N{MINUS SIGN}'
 ALARM, RIVALS, CAMERAS, CONDITIONS, LOCATED, STANDUP = (json.loads(module.RESULTS.read_text()) for module in (criteria, rivals, cameras, conditions, located, standup))
@@ -71,8 +73,9 @@ def datasets():
 
 
 def lesion_conditions():
-    """What the law of lesions/law.py draws for each condition beside the sites of Figure 3: how wide its lesions at RISE are at the skin, beside the widths in
-    published thermograms, how deep they lie, and the shares with a callus, a wound and a warm foot and of those that can reach RISE."""
+    """What the law of lesions/simulation/law.py draws for each condition beside the sites of Figure 3: how wide its lesions
+    at RISE are at the skin, beside the widths in published thermograms, how deep they lie, and the shares with a callus,
+    a wound and a warm foot and of those that can reach RISE."""
     rows = stored_reads(REPORTED / 'test')
     planted = rows[(rows.dataset == 'INAOE') & (rows.rise_c == RISE)]
 

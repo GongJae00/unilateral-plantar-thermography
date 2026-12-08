@@ -11,8 +11,8 @@ the unbiased linear estimate of least variance of a shift by the same degrees ev
 """
 import numpy as np
 
-from layer.atlas import GRID
-from layer.cells import mean_offset
+from data.layer.atlas import GRID
+from data.layer.cells import mean_offset
 
 BLOCK = 8            # cells, about 1.2 by 1.4 cm
 MOST_FEET = 0.8      # a block is read where more than this share of the feet cover it

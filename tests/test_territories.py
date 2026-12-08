@@ -1,8 +1,8 @@
-"""comparison/territories.py: the cooled territories are COOLING_DEGC colder on average and nothing off the foot changes."""
+"""comparison/performance/territories.py: the cooled territories are COOLING_DEGC colder on average and nothing off the foot changes."""
 import numpy as np
 import pytest
 
-from comparison import territories as T
+from comparison.performance import territories as T
 
 
 @pytest.mark.parametrize('case', [case for case, names in T.CASES.items() if names])

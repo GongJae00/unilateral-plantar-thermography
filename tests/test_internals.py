@@ -1,13 +1,13 @@
-"""comparison/internals.py: the full model's entry is the paper's, and each readout on a net or features whose answer is known."""
+"""comparison/interpretability/internals.py: the full model's entry is the paper's, and each readout on a net or features whose answer is known."""
 import json
 
 import numpy as np
 import pytest
 import torch
 
-from comparison import internals as I
-from comparison import located
-from lesions.build import RISE
+from comparison.interpretability import internals as I
+from comparison.performance import located
+from lesions.planting.build import RISE
 
 RNG = np.random.default_rng(0)
 
